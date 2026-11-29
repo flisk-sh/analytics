@@ -4,7 +4,8 @@ import { addSite, listDomains, ownerOf } from './sites.js';
 import { snippets } from './ui.js';
 
 const PANEL_NAMES = Object.keys(PANELS);
-const TOOLS = [
+export const SERVER_INFO = { name: 'flisk-analytics', version: '1.0.0' };
+export const TOOLS = [
   { name: 'list_sites', description: 'List your websites with visitors in the last 30 days.', inputSchema: { type: 'object', properties: {} } },
   { name: 'add_site', description: 'Register a website (domain only, like flisk.sh) and get the install snippets. Safe to call again.', inputSchema: { type: 'object', properties: { domain: { type: 'string' } }, required: ['domain'] } },
   { name: 'install_snippet', description: 'The script tag and the one-command Jekyll installer for a site you already added.', inputSchema: { type: 'object', properties: { site: { type: 'string' } }, required: ['site'] } },
@@ -45,7 +46,7 @@ export async function mcpResponse(request, env, login) {
   try { msg = JSON.parse(await request.text()); } catch { return send(fail(null, -32700, 'Parse error'), 400); }
   if (!msg || typeof msg !== 'object' || Array.isArray(msg) || msg.jsonrpc !== '2.0') return send(fail(msg?.id ?? null, -32600, 'Invalid request'), 400);
   if (msg.id === undefined) return new Response(null, { status: 202 }); // a notification
-  if (msg.method === 'initialize') return send(reply(msg.id, { protocolVersion: msg.params?.protocolVersion || '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'flisk-analytics', version: '1.0.0' } }));
+  if (msg.method === 'initialize') return send(reply(msg.id, { protocolVersion: msg.params?.protocolVersion || '2025-03-26', capabilities: { tools: {} }, serverInfo: SERVER_INFO }));
   if (msg.method === 'ping') return send(reply(msg.id, {}));
   if (msg.method === 'tools/list') return send(reply(msg.id, { tools: TOOLS }));
   if (msg.method === 'tools/call') {

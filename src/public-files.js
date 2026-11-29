@@ -1,3 +1,4 @@
+import { serverCardJson } from './server-card.js';
 // Flisk's existing icon: https://github.com/flisk-sh/flisk.si/blob/main/assets/favicon.svg
 const FAVICON = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\" viewBox=\"0 0 64 64\">\n  <defs>\n    <linearGradient id=\"bg\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\">\n      <stop offset=\"0\" stop-color=\"#040A12\"/>\n      <stop offset=\"0.6\" stop-color=\"#07131D\"/>\n      <stop offset=\"1\" stop-color=\"#0B2A22\"/>\n    </linearGradient>\n    <linearGradient id=\"bolt\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\">\n      <stop offset=\"0\" stop-color=\"#6EE7A0\"/>\n      <stop offset=\"1\" stop-color=\"#22C55E\"/>\n    </linearGradient>\n  </defs>\n  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"url(#bg)\"/>\n  <g transform=\"translate(32 32) scale(0.6) translate(-276 -91)\">\n    <polygon points=\"283,50 252,98 273,98 261,132 300,82 278,82\" fill=\"url(#bolt)\"/>\n  </g>\n</svg>\n";
 const TYPES = {
@@ -6,6 +7,8 @@ const TYPES = {
   '/llms.txt': 'text/plain; charset=utf-8',
   '/robots.txt': 'text/plain; charset=utf-8',
   '/.well-known/security.txt': 'text/plain; charset=utf-8',
+  '/.well-known/mcp-server-card.json': 'application/json; charset=utf-8',
+  '/.well-known/mcp/server-card.json': 'application/json; charset=utf-8',
 };
 
 export function publicFile(path, method, origin) {
@@ -35,6 +38,8 @@ Expires: 2027-01-01T00:00:00.000Z
 Preferred-Languages: en
 Canonical: ${home}.well-known/security.txt
 `,
+    '/.well-known/mcp-server-card.json': serverCardJson(origin),
+    '/.well-known/mcp/server-card.json': serverCardJson(origin),
   };
   return new Response(method === 'HEAD' ? null : bodies[path], {
     headers: { 'content-type': TYPES[path], 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' },
