@@ -10,5 +10,52 @@
     "migrations-append-only": "block"
   },
   "status": "active",
-  "owner": "@odykyi"
+  "owner": "@odykyi",
+  "north_star": {
+    "metric": "gzip bytes of the live Flisk tracker a visitor downloads to be counted",
+    "baseline": "Plausible script.js, gzipped the same way in the same run",
+    "target": {
+      "ratio": 1.25,
+      "better": "lower"
+    },
+    "result": "bench/north-star.json",
+    "evidence": "docs/north-star/README.md",
+    "measure": "node bench/north-star.mjs --write",
+    "max_age_days": 90
+  },
+  "brief": {
+    "result": "docs/brief.json",
+    "max_age_days": 90,
+    "what": {
+      "answer": "counts visitors with a small cookieless script",
+      "metric": "gzip bytes of the tracker",
+      "target": 1500,
+      "better": "lower"
+    },
+    "who": {
+      "answer": "owners of the Flisk sites who read the cabinet",
+      "metric": "visitors in the last 30 days",
+      "target": 100
+    },
+    "why": {
+      "answer": "see who visits without cookies or a banner",
+      "metric": "pages viewed per visit",
+      "target": 5
+    },
+    "how": {
+      "answer": "one Worker with Analytics Engine and a cached read",
+      "metric": "tests passing in CI",
+      "target": 100
+    },
+    "where": {
+      "answer": "found at analytics.flisk.si and the MCP tool",
+      "metric": "visitors not arriving direct in 30 days",
+      "target": 30
+    },
+    "when": {
+      "answer": "each time a site owner checks how a launch did",
+      "metric": "visits per visitor",
+      "target": 2
+    }
+  }
 }

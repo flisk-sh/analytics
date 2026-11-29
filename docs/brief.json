@@ -1,0 +1,8 @@
+{
+  "what": { "value": 1901, "unit": "bytes gzip", "measuredAt": "2026-11-29", "source": "bench/north-star.json" },
+  "who": { "value": 66, "unit": "visitors", "measuredAt": "2026-11-29", "source": "docs/brief-sources.md" },
+  "why": { "value": 8.01, "unit": "pages per visit", "measuredAt": "2026-11-29", "source": "docs/brief-sources.md" },
+  "how": { "value": 122, "unit": "tests", "measuredAt": "2026-11-29", "source": "https://github.com/flisk-sh/analytics/actions/runs/46306470246" },
+  "where": { "value": 20, "unit": "visitors not from Direct", "measuredAt": "2026-11-29", "source": "docs/brief-sources.md" },
+  "when": { "value": 2.27, "unit": "visits per visitor", "measuredAt": "2026-11-29", "source": "docs/brief-sources.md" }
+}

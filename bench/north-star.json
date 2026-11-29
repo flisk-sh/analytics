@@ -1,0 +1,13 @@
+{
+  "value": 1901,
+  "baseline": 1285,
+  "unit": "bytes gzip",
+  "raw": {
+    "tracker": 4123,
+    "baseline": 2841
+  },
+  "tracker": "https://flisk.sh/a.js",
+  "baselineUrl": "https://plausible.io/js/script.js",
+  "measuredAt": "2026-11-29T20:35:27.810Z",
+  "run": "local"
+}
