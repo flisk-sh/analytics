@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { LANGS, langPicker, loginPage } from '../src/ui.js';
+import { LANGS, LANG_JS, langPicker, loginPage, tokensPage } from '../src/ui.js';
 import { handle } from '../src/index.js';
 import { makeSession } from '../src/session.js';
 import { fakeEnv } from './helpers.js';
@@ -28,10 +28,19 @@ test('the current language is marked with aria-current on its own row only', () 
   expect(rows(picker(langPicker('hi'))).map((r) => r.current)).toEqual([false, true]);
 });
 
-test('the signed-out English page at / shows the picker in its header, before the call to action', async () => {
+test('the signed-out English page at / keeps its original layout: no header bar, the pill floats top-right before the call to action', async () => {
   const html = await (await get('/')).text();
-  expect(html).toContain('<header class="top"><span></span><details class="lang">');
+  expect(html).not.toContain('<header class="top">');
+  expect(html).toContain('<main id="main" class="login"><div class="login-lang"><details class="lang">');
   expect(html.indexOf('class="lang"')).toBeLessThan(html.indexOf('Get a free API key'));
+});
+
+test('each row links to the same page when that language has it, otherwise to its home page', () => {
+  // Only the Hindi home page exists in Hindi, so /tokens falls back to /hi/ while / links to /hi/ itself.
+  expect(rows(picker(langPicker('en', '/tokens'))).map((r) => r.href)).toEqual(['/tokens', '/hi/']);
+  expect(rows(picker(langPicker('en', '/'))).map((r) => r.href)).toEqual(['/', '/hi/']);
+  expect(rows(picker(langPicker('hi', '/'))).map((r) => r.href)).toEqual(['/', '/hi/']);
+  expect(rows(picker(tokensPage('alice', []))).map((r) => r.href)).toEqual(['/tokens', '/hi/']);
 });
 
 test('the old body-text switcher is gone: only the header picker links between languages', async () => {
@@ -51,8 +60,45 @@ test('the language picker does not redirect by browser language, and its rows ar
 
 test('the Escape and outside-click script is shipped on every page, and it only touches the picker', async () => {
   const html = await (await get('/')).text();
-  expect(html).toContain("details.lang[open]");
-  expect(html).toContain("e.key!=='Escape'");
+  expect(html).toContain(`<script>${LANG_JS}</script>`);
+});
+
+// Runs the shipped script against a fake document with two open pickers: Escape and outside clicks close them,
+// Escape returns focus to the summary, and a click inside a picker leaves it open.
+function runLangScript(openStates) {
+  const handlers = {};
+  const menus = openStates.map((open) => {
+    const node = {};
+    const m = { open, node, focused: false, contains: (n) => n === node, querySelector: () => ({ focus: () => { m.focused = true; } }) };
+    return m;
+  });
+  const document = {
+    addEventListener: (type, fn) => { handlers[type] = fn; },
+    querySelectorAll: (sel) => (sel === 'details.lang[open]' ? menus.filter((m) => m.open) : []),
+  };
+  new Function('document', LANG_JS)(document);
+  return { handlers, menus };
+}
+
+test('the shipped script: Escape closes every open picker and focuses its summary', () => {
+  const { handlers, menus } = runLangScript([true, false]);
+  handlers.keydown({ key: 'Escape' });
+  expect(menus.map((m) => m.open)).toEqual([false, false]);
+  expect(menus.map((m) => m.focused)).toEqual([true, false]);
+});
+
+test('the shipped script: other keys do nothing', () => {
+  const { handlers, menus } = runLangScript([true]);
+  handlers.keydown({ key: 'Enter' });
+  expect(menus[0].open).toBe(true);
+});
+
+test('the shipped script: a click outside closes the picker, a click inside keeps it open', () => {
+  const { handlers, menus } = runLangScript([true]);
+  handlers.click({ target: menus[0].node });
+  expect(menus[0].open).toBe(true);
+  handlers.click({ target: {} });
+  expect(menus[0].open).toBe(false);
 });
 
 test('the signed-in header has the picker between the nav and the account block', async () => {

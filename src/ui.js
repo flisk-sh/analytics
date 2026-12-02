@@ -29,14 +29,24 @@ export const DESCRIPTION = 'Cookieless analytics for the Flisk sites: a small sc
 // The languages this site serves, English first. A page with a translation links to it; otherwise the language's home page.
 export const LANGS = [{ code: 'en', native: 'English', home: '/' }, { code: 'hi', native: 'हिन्दी', home: '/hi/' }];
 const GLOBE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><path d="M2.75 12h18.5M12 2.75c2.6 2.6 3.9 5.8 3.9 9.25s-1.3 6.65-3.9 9.25c-2.6-2.6-3.9-5.8-3.9-9.25s1.3-6.65 3.9-9.25z"/></svg>';
+// The pages that have a translation, by language code, named by their English path. English has every page.
+const TRANSLATED = { hi: new Set(['/']) };
+// The URL of a page in a language: English is the path itself, Hindi sits under /hi/.
+const langUrl = (code, path) => (code === 'en' ? path : path === '/' ? `/${code}/` : `/${code}${path}`);
 // The language pill: a details/summary, so it works without script. The current language gets aria-current="true".
-export function langPicker(current = 'en') {
+// path is the English path of the page showing the pill; each row links to that page in its language when it exists,
+// and to the language's home page otherwise. Rows never follow the browser language.
+export function langPicker(current = 'en', path = '/') {
   const cur = LANGS.find((l) => l.code === current) || LANGS[0];
-  const rows = LANGS.map((l) => `<a href="${l.home}" lang="${l.code}" hreflang="${l.code}"${l.code === cur.code ? ' aria-current="true"' : ''}>${l.native}</a>`).join('');
+  const rows = LANGS.map((l) => {
+    const exists = l.code === 'en' || TRANSLATED[l.code]?.has(path);
+    const href = exists ? langUrl(l.code, path) : l.home;
+    return `<a href="${esc(href)}" lang="${l.code}" hreflang="${l.code}"${l.code === cur.code ? ' aria-current="true"' : ''}>${l.native}</a>`;
+  }).join('');
   return `<details class="lang"><summary aria-label="Language">${GLOBE}<span>${cur.code.toUpperCase()}</span></summary><div class="lang-menu">${rows}</div></details>`;
 }
 // Closes an open language menu on a click outside it, or on Escape (and returns focus to its summary).
-const LANG_JS = "document.addEventListener('click',function(e){document.querySelectorAll('details.lang[open]').forEach(function(d){if(!d.contains(e.target))d.open=false})});document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;document.querySelectorAll('details.lang[open]').forEach(function(d){d.open=false;d.querySelector('summary').focus()})});";
+export const LANG_JS = "document.addEventListener('click',function(e){document.querySelectorAll('details.lang[open]').forEach(function(d){if(!d.contains(e.target))d.open=false})});document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;document.querySelectorAll('details.lang[open]').forEach(function(d){d.open=false;d.querySelector('summary').focus()})});";
 
 export function layout(title, body, script = '', meta = '', lang = 'en') {
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f7f5e4"><meta name="theme-color" content="#f7f5e4" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#161614" media="(prefers-color-scheme: dark)"><script defer data-domain="analytics.flisk.si" src="https://flisk.sh/a.js"></script><meta name="robots" content="noindex"><title>${esc(title)}</title>${meta}${FONTS}<style>${CSS}</style><script src="https://flisk.si/assets/bar.js" data-product="Flisk Analytics" data-icon="flisk-analytics" data-accent="#171715" data-text="${esc(tr(lang, 'Privacy-friendly website analytics for your sites.'))}" defer></script><script>${LANG_JS}</script></head><body><a class="skip-link" href="#main">${tr(lang, 'Skip to content')}</a>${body}${script ? `<script>${script}</script>` : ''}</body></html>`;
@@ -44,9 +54,9 @@ export function layout(title, body, script = '', meta = '', lang = 'en') {
 
 const LOGO = '<a class="logo" href="/"><span class="mk">&gt;_</span><span>flisk</span><small>Growth</small></a>';
 
-function shell(login, active, inner) {
+function shell(login, active, inner, path = '/') {
   const nav = [['Sites', '/'], ['API keys', '/tokens']].map(([n, h]) => `<a href="${h}" class="${n === active ? 'on' : ''}">${n}</a>`).join('');
-  return `<div class="frame"><header class="top">${LOGO}<nav>${nav}</nav>${langPicker('en')}<form class="me" method="post" action="/logout" style="margin:0"><span class="m" data-flisk-login>${esc(login)}</span><button class="av" title="Sign out" style="border:0;cursor:pointer">${esc(login[0].toUpperCase())}</button></form></header><main id="main">${inner}</main></div>`;
+  return `<div class="frame"><header class="top">${LOGO}<nav>${nav}</nav>${langPicker('en', path)}<form class="me" method="post" action="/logout" style="margin:0"><span class="m" data-flisk-login>${esc(login)}</span><button class="av" title="Sign out" style="border:0;cursor:pointer">${esc(login[0].toUpperCase())}</button></form></header><main id="main">${inner}</main></div>`;
 }
 
 export function loginPage(error = '', lang = 'en') {
@@ -54,7 +64,7 @@ export function loginPage(error = '', lang = 'en') {
   const side = `<aside class="lside"><div class="big">0</div><div class="m">${t('Cookies set on your visitors')}</div><div><div class="li"><b>01</b><span>${t('No cookies, no consent banner')}</span></div><div class="li"><b>02</b><span>${t('One script tag, under 1 KB')}</span></div><div class="li"><b>03</b><span>${t('Same GitHub login as chat, fleet, inference')}</span></div></div></aside>`;
   const note = error ? `<p style="color:var(--dn)">${esc(error)}</p>` : `<p>${t('See where your visitors come from, with no cookies and no consent banner. One GitHub login works across all Flisk sites.')}</p>`;
   // No redirect by browser language: the reader picks the language in the header picker.
-  return layout(t('Sign in · Flisk Analytics'), `<div class="frame"><header class="top"><span></span>${langPicker(lang)}</header><main id="main" class="login"><div class="lc">${LOGO}<h1>${t('Know who comes to your site.')}</h1>${note}<a class="gbtn" href="/auth/login?utm_source=analytics&amp;utm_medium=cta&amp;utm_campaign=free-key">${GH}${t('Get a free API key')}</a><small>${t('No card. Sign in with GitHub.')}</small></div>${side}</main></div>`, '', `<meta name="description" content="${esc(t(DESCRIPTION))}">${seo(lang)}`, lang);
+  return layout(t('Sign in · Flisk Analytics'), `<div class="frame"><main id="main" class="login"><div class="login-lang">${langPicker(lang, '/')}</div><div class="lc">${LOGO}<h1>${t('Know who comes to your site.')}</h1>${note}<a class="gbtn" href="/auth/login?utm_source=analytics&amp;utm_medium=cta&amp;utm_campaign=free-key">${GH}${t('Get a free API key')}</a><small>${t('No card. Sign in with GitHub.')}</small></div>${side}</main></div>`, '', `<meta name="description" content="${esc(t(DESCRIPTION))}">${seo(lang)}`, lang);
 }
 
 export function messagePage(title, text, login = '') {
@@ -80,12 +90,12 @@ fetch('/api/sites').then(function(r){return r.json()}).then(function(j){all=j.si
 
 export function sitesPage(login) {
   const inner = `<div class="ph"><div><div class="m" style="color:var(--dim);margin-bottom:10px">Growth / Analytics</div><h1>Your sites</h1><p class="sub" id="sum">Loading…</p></div><a class="btn p" href="/new">+ Add website</a></div><div class="tools"><div class="srch m"><input id="q" placeholder="Search sites" style="border:0;background:none;font:inherit;text-transform:inherit;letter-spacing:inherit;outline:0;width:100%"></div></div><div class="sgrid" id="grid"><div class="empty">Loading…</div></div>`;
-  return layout('Sites · Flisk Analytics', shell(login, 'Sites', inner), SITES_JS);
+  return layout('Sites · Flisk Analytics', shell(login, 'Sites', inner, '/'), SITES_JS);
 }
 
 export function newSitePage(login, error = '') {
   const inner = `<div class="ph"><div><div class="m" style="color:var(--dim);margin-bottom:10px">Growth / Analytics / New</div><h1>Add a website</h1><p class="sub">The domain only, like flisk.sh. You get the install steps next.</p></div></div><div class="cwrap"><form class="form" method="post" action="/sites"><input name="domain" placeholder="flisk.sh" autocomplete="off" autofocus required><button>Add website</button></form>${error ? `<p style="color:var(--dn)">${esc(error)}</p>` : ''}</div>`;
-  return layout('Add a website · Flisk Analytics', shell(login, 'Sites', inner));
+  return layout('Add a website · Flisk Analytics', shell(login, 'Sites', inner, '/new'));
 }
 
 const DASH_JS = `
@@ -187,7 +197,7 @@ loadLogs();setInterval(function(){if(document.visibilityState==='visible')loadLo
 export function dashboardPage(login, site) {
   const seg = [['today', 'Today'], ['7d', '7D'], ['30d', '30D'], ['12m', '12M']].map(([r, n]) => `<a data-r="${r}">${n}</a>`).join('');
   const inner = `<div class="dh"><div class="dl"><a class="sw" href="/">← Sites</a><a class="sw" href="https://${esc(site)}" target="_blank" rel="noopener" title="Open ${esc(site)}"><em class="fav" data-l="${esc(site[0].toUpperCase())}"><img src="https://${esc(site)}/favicon.ico" alt="" width="20" height="20" style="border-radius:inherit" onerror="this.parentNode.textContent=this.parentNode.dataset.l"></em>${esc(site)} <span aria-hidden="true">↗</span></a><span class="live"><i></i><span id="live">… current visitors</span></span></div><div class="dr"><a class="ctl" href="/site/${esc(site)}/install">Install</a><div class="seg rg">${seg}</div></div></div><div class="kpis" id="kpis"><div class="k on"><span class="kl">Unique visitors</span><b class="kv">…</b></div></div><div class="cbox" id="cbox"><div class="ctool" id="ctool"></div><div id="chart"><div class="empty skel">Loading…</div></div><div class="tip" id="tip"></div></div><div class="panels">${[0, 1, 2, 3].map((i) => `<section class="panel" id="p${i}"></section>`).join('')}</div><section class="logs" id="heat"><div class="empty skel">Loading the heatmap…</div></section><section class="logs" id="logs"><div class="empty skel">Loading the log…</div></section>`;
-  return layout(`${site} · Flisk Analytics`, shell(login, 'Sites', inner), `window.__SITE=${JSON.stringify(site)};${DASH_JS}`);
+  return layout(`${site} · Flisk Analytics`, shell(login, 'Sites', inner, `/site/${site}`), `window.__SITE=${JSON.stringify(site)};${DASH_JS}`);
 }
 
 const SCRIPT_ORIGIN = 'https://flisk.sh';
@@ -218,7 +228,7 @@ export function installPage(login, site) {
   const body = `<div class="card"><div class="ctabs"><a class="on" data-t="jekyll">Jekyll</a><a data-t="html">HTML</a><a data-t="next">Next.js</a><a data-t="worker">Cloudflare Worker</a></div><div class="cbody">${tab('jekyll', jekyll, true)}${tab('html', `<h3>Add one line</h3><p>Inside the head of every page.</p>${code(s.html)}`)}${tab('next', `<h3>Next.js</h3><p>Add the script once in the root layout.</p>${code(s.next)}`)}${tab('worker', `<h3>Cloudflare Worker</h3><p>Add the line to the page your Worker returns.</p>${code(s.worker)}`)}</div></div>`;
   const wait = '<aside class="wait" id="wait"><span class="pulse"></span><div><b>Listening for the first pageview</b><small>Open ' + esc(site) + ' in another tab. It shows up here within a minute.</small></div><a class="btn" href="/site/' + esc(site) + '">Skip to dashboard</a></aside>';
   const inner = `<div class="ph"><div><div class="m" style="color:var(--dim);margin-bottom:10px">Growth / Analytics / ${esc(site)}</div><h1>Install the script</h1><p class="sub">Two minutes. No cookies, no consent banner.</p></div></div><div class="inst">${steps}<div class="cwrap">${body}${wait}</div></div>`;
-  return layout(`Install ${site} · Flisk Analytics`, shell(login, 'Sites', inner), `window.__SITE=${JSON.stringify(site)};${INSTALL_JS}`);
+  return layout(`Install ${site} · Flisk Analytics`, shell(login, 'Sites', inner, `/site/${site}/install`), `window.__SITE=${JSON.stringify(site)};${INSTALL_JS}`);
 }
 
 export function tokensPage(login, tokens, fresh = null) {
@@ -227,5 +237,5 @@ export function tokensPage(login, tokens, fresh = null) {
   const made = fresh ? `<div class="card" style="margin-bottom:24px"><div class="cbody"><h3>Your new key</h3><p>Copy it now. It is not shown again.</p>${code(fresh.token)}<h3>Add it to Claude Code</h3>${code(`claude mcp add --transport http flisk-analytics ${origin}/mcp --header "Authorization: Bearer ${fresh.token}"`)}</div></div>` : '';
   const rows = tokens.length ? tokens.map((t) => `<form method="post" action="/tokens" style="display:flex;gap:16px;align-items:center;padding:12px 0;border-top:1px solid var(--rule,#d8d4bd)"><b style="flex:1">${esc(t.label)}</b><span class="m" style="color:var(--dim)">${when(t.created)}</span><button class="btn" name="revoke" value="${esc(t.id)}">Revoke</button></form>`).join('') : '<div class="empty" style="padding:18px 0">No keys yet</div>';
   const inner = `<div class="ph"><div><div class="m" style="color:var(--dim);margin-bottom:10px">Growth / Analytics / API keys</div><h1>API keys</h1><p class="sub">For agents. A key can add sites, get the install steps and read your numbers. Nothing else.</p></div></div>${made}<div class="card"><div class="cbody"><form method="post" action="/tokens" style="display:flex;gap:12px;margin-bottom:12px"><input name="label" maxlength="40" placeholder="Name, like claude-code" style="flex:1;padding:10px 12px;border:1px solid var(--rule,#d8d4bd);background:transparent;font:inherit"><button class="btn p">Make a key</button></form>${rows}</div></div><p class="sub" style="margin:24px;">Server: <code>${origin}/mcp</code> (MCP over HTTP). The same key works as <code>Authorization: Bearer</code> on <code>/api/sites</code> and <code>/api/stats</code>.</p>`;
-  return layout('API keys · Flisk Analytics', shell(login, 'API keys', inner), "document.addEventListener('click',function(e){var c=e.target.closest('[data-copy]');if(!c)return;navigator.clipboard.writeText(c.parentNode.querySelector('pre').textContent);c.textContent='Copied';setTimeout(function(){c.textContent='Copy'},1200)});");
+  return layout('API keys · Flisk Analytics', shell(login, 'API keys', inner, '/tokens'), "document.addEventListener('click',function(e){var c=e.target.closest('[data-copy]');if(!c)return;navigator.clipboard.writeText(c.parentNode.querySelector('pre').textContent);c.textContent='Copied';setTimeout(function(){c.textContent='Copy'},1200)});");
 }
