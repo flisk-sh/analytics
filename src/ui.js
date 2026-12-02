@@ -26,24 +26,35 @@ const GH = '<svg class="i" width="20" height="20" viewBox="0 0 24 24" aria-hidde
 // The signed-out pages are public: give them a description so search results and link previews have a summary.
 export const DESCRIPTION = 'Cookieless analytics for the Flisk sites: a small script counts pageviews without cookies or a consent banner, with private numbers.';
 
+// The languages this site serves, English first. A page with a translation links to it; otherwise the language's home page.
+export const LANGS = [{ code: 'en', native: 'English', home: '/' }, { code: 'hi', native: 'हिन्दी', home: '/hi/' }];
+const GLOBE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><path d="M2.75 12h18.5M12 2.75c2.6 2.6 3.9 5.8 3.9 9.25s-1.3 6.65-3.9 9.25c-2.6-2.6-3.9-5.8-3.9-9.25s1.3-6.65 3.9-9.25z"/></svg>';
+// The language pill: a details/summary, so it works without script. The current language gets aria-current="true".
+export function langPicker(current = 'en') {
+  const cur = LANGS.find((l) => l.code === current) || LANGS[0];
+  const rows = LANGS.map((l) => `<a href="${l.home}" lang="${l.code}" hreflang="${l.code}"${l.code === cur.code ? ' aria-current="true"' : ''}>${l.native}</a>`).join('');
+  return `<details class="lang"><summary aria-label="Language">${GLOBE}<span>${cur.code.toUpperCase()}</span></summary><div class="lang-menu">${rows}</div></details>`;
+}
+// Closes an open language menu on a click outside it, or on Escape (and returns focus to its summary).
+const LANG_JS = "document.addEventListener('click',function(e){document.querySelectorAll('details.lang[open]').forEach(function(d){if(!d.contains(e.target))d.open=false})});document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;document.querySelectorAll('details.lang[open]').forEach(function(d){d.open=false;d.querySelector('summary').focus()})});";
+
 export function layout(title, body, script = '', meta = '', lang = 'en') {
-  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f7f5e4"><meta name="theme-color" content="#f7f5e4" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#161614" media="(prefers-color-scheme: dark)"><script defer data-domain="analytics.flisk.si" src="https://flisk.sh/a.js"></script><meta name="robots" content="noindex"><title>${esc(title)}</title>${meta}${FONTS}<style>${CSS}</style><script src="https://flisk.si/assets/bar.js" data-product="Flisk Analytics" data-icon="flisk-analytics" data-accent="#171715" data-text="${esc(tr(lang, 'Privacy-friendly website analytics for your sites.'))}" defer></script></head><body><a class="skip-link" href="#main">${tr(lang, 'Skip to content')}</a>${body}${script ? `<script>${script}</script>` : ''}</body></html>`;
+  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f7f5e4"><meta name="theme-color" content="#f7f5e4" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#161614" media="(prefers-color-scheme: dark)"><script defer data-domain="analytics.flisk.si" src="https://flisk.sh/a.js"></script><meta name="robots" content="noindex"><title>${esc(title)}</title>${meta}${FONTS}<style>${CSS}</style><script src="https://flisk.si/assets/bar.js" data-product="Flisk Analytics" data-icon="flisk-analytics" data-accent="#171715" data-text="${esc(tr(lang, 'Privacy-friendly website analytics for your sites.'))}" defer></script><script>${LANG_JS}</script></head><body><a class="skip-link" href="#main">${tr(lang, 'Skip to content')}</a>${body}${script ? `<script>${script}</script>` : ''}</body></html>`;
 }
 
 const LOGO = '<a class="logo" href="/"><span class="mk">&gt;_</span><span>flisk</span><small>Growth</small></a>';
 
 function shell(login, active, inner) {
   const nav = [['Sites', '/'], ['API keys', '/tokens']].map(([n, h]) => `<a href="${h}" class="${n === active ? 'on' : ''}">${n}</a>`).join('');
-  return `<div class="frame"><header class="top">${LOGO}<nav>${nav}</nav><form class="me" method="post" action="/logout" style="margin:0"><span class="m" data-flisk-login>${esc(login)}</span><button class="av" title="Sign out" style="border:0;cursor:pointer">${esc(login[0].toUpperCase())}</button></form></header><main id="main">${inner}</main></div>`;
+  return `<div class="frame"><header class="top">${LOGO}<nav>${nav}</nav>${langPicker('en')}<form class="me" method="post" action="/logout" style="margin:0"><span class="m" data-flisk-login>${esc(login)}</span><button class="av" title="Sign out" style="border:0;cursor:pointer">${esc(login[0].toUpperCase())}</button></form></header><main id="main">${inner}</main></div>`;
 }
 
 export function loginPage(error = '', lang = 'en') {
   const t = (s) => tr(lang, s);
   const side = `<aside class="lside"><div class="big">0</div><div class="m">${t('Cookies set on your visitors')}</div><div><div class="li"><b>01</b><span>${t('No cookies, no consent banner')}</span></div><div class="li"><b>02</b><span>${t('One script tag, under 1 KB')}</span></div><div class="li"><b>03</b><span>${t('Same GitHub login as chat, fleet, inference')}</span></div></div></aside>`;
   const note = error ? `<p style="color:var(--dn)">${esc(error)}</p>` : `<p>${t('See where your visitors come from, with no cookies and no consent banner. One GitHub login works across all Flisk sites.')}</p>`;
-  // No redirect by browser language: the reader picks the language with this link.
-  const other = lang === 'hi' ? '<a lang="en" hreflang="en" href="/">English</a>' : '<a lang="hi" hreflang="hi" href="/hi/">हिन्दी</a>';
-  return layout(t('Sign in · Flisk Analytics'), `<div class="frame"><main id="main" class="login"><div class="lc">${LOGO}<h1>${t('Know who comes to your site.')}</h1>${note}<a class="gbtn" href="/auth/login?utm_source=analytics&amp;utm_medium=cta&amp;utm_campaign=free-key">${GH}${t('Get a free API key')}</a><small>${t('No card. Sign in with GitHub.')}</small><small>${other}</small></div>${side}</main></div>`, '', `<meta name="description" content="${esc(t(DESCRIPTION))}">${seo(lang)}`, lang);
+  // No redirect by browser language: the reader picks the language in the header picker.
+  return layout(t('Sign in · Flisk Analytics'), `<div class="frame"><header class="top"><span></span>${langPicker(lang)}</header><main id="main" class="login"><div class="lc">${LOGO}<h1>${t('Know who comes to your site.')}</h1>${note}<a class="gbtn" href="/auth/login?utm_source=analytics&amp;utm_medium=cta&amp;utm_campaign=free-key">${GH}${t('Get a free API key')}</a><small>${t('No card. Sign in with GitHub.')}</small></div>${side}</main></div>`, '', `<meta name="description" content="${esc(t(DESCRIPTION))}">${seo(lang)}`, lang);
 }
 
 export function messagePage(title, text, login = '') {
