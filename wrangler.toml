@@ -37,3 +37,12 @@ CLICKS_PER_DAY = "20000"
 #   bunx wrangler@4 secret put HASH_SECRET      any long random string; salts the daily visitor hash
 #   bunx wrangler@4 secret put CF_ACCOUNT_ID
 #   bunx wrangler@4 secret put CF_API_TOKEN     a token with Account > Account Analytics > Read only
+
+[observability]
+enabled = true
+# Sample 10% of invocations to limit log volume.
+head_sampling_rate = 0.1
+
+[observability.logs]
+# Keep application logs without automatically recording request URLs.
+invocation_logs = false
