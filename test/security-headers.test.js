@@ -53,3 +53,9 @@ test('withSecurityHeaders fills only what is missing', () => {
   expect(own.headers.get('content-security-policy')).toBe("default-src 'none'; frame-ancestors 'self'");
   expect(withSecurityHeaders(Response.redirect('https://example.com')).headers.get('x-content-type-options')).toBe('nosniff');
 });
+
+test('404 responses also get Permissions-Policy', async () => {
+  const res = await handle(new Request('https://analytics.flisk.si/no-such-page'), fakeEnv());
+  expect(res.status).toBe(404);
+  expectBaseline(res);
+});
