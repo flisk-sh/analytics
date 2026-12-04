@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions & Discussions
+    url: https://github.com/flisk-sh/analytics/discussions
+    about: Ask questions or discuss ideas in GitHub Discussions
+  - name: Documentation (README)
+    url: https://github.com/flisk-sh/analytics#readme
+    about: Check the README for setup, configuration, and usage
