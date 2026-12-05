@@ -224,3 +224,17 @@ test('a.js posts to data-api when set, else to analytics.flisk.si', async () => 
   expect(run({})).toEqual(['https://analytics.flisk.si/e']);
   expect(run({ 'data-api': 'https://stats.example.test' })).toEqual(['https://stats.example.test/e']);
 });
+
+test('a.js counts a reload once: the first load is the pageview, the reload is not', async () => {
+  const src = await Bun.file(new URL('../public/a.js', import.meta.url)).text();
+  const run = (type) => {
+    const sent = [];
+    const script = { getAttribute: (k) => (k === 'data-domain' ? 'x.flisk.si' : null) };
+    const performance = { getEntriesByType: () => [{ type }] };
+    const g = { document: { currentScript: script, documentElement: { getAttribute: () => null }, referrer: '', visibilityState: 'visible', addEventListener() {} }, navigator: { userAgent: 'Chrome', sendBeacon: (_u, b) => { sent.push(JSON.parse(b)); return true; } }, location: { pathname: '/docs/', search: '', hash: '' }, history: {}, sessionStorage: { getItem: () => 'sid', setItem() {} }, addEventListener() {}, performance, URLSearchParams, setTimeout, JSON, String, Math, RegExp };
+    new Function(...Object.keys(g), src)(...Object.values(g));
+    return sent;
+  };
+  expect(run('navigate').map((b) => b.p)).toEqual(['/docs/']);
+  expect(run('reload')).toEqual([]);
+});

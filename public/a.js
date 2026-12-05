@@ -6,6 +6,8 @@ if (!d || navigator.webdriver || /Headless/i.test(navigator.userAgent)) return;
 // The click heatmap shows the page in a preview frame marked #flisk-preview: not a visit.
 if (/(^|[#&])flisk-preview\b/.test(location.hash)) return;
 var A = (s.getAttribute('data-api') || 'https://analytics.flisk.si') + '/e', L = '';
+// A reload is the same visit again: the first load already counted it. Only the first route check of the document looks at this.
+var R = (function () { try { var n = performance.getEntriesByType('navigation')[0]; return !!n && n.type === 'reload'; } catch (e) { return false; } })();
 function I() {
 try { var k = '_fa', v = sessionStorage.getItem(k); if (!v) { v = Math.random().toString(36).slice(2, 12); sessionStorage.setItem(k, v); } return v; } catch (e) { return ''; }
 }
@@ -22,8 +24,9 @@ if (navigator.sendBeacon) navigator.sendBeacon(A, body); else fetch(A, { method:
 }
 function N() {
 var p = location.pathname;
-if (p === L) return; // reloads and repeat route events count once
+if (p === L) return; // repeat route events count once
 L = p;
+if (R) { R = false; return; }
 var q = new URLSearchParams(location.search), g = function (k) { return String(q.get(k) || '').slice(0, 80); };
 P({ p: p, r: document.referrer, u: g('utm_campaign'), us: g('utm_source'), um: g('utm_medium') });
 }
