@@ -97,5 +97,13 @@ a.sc,.sca{cursor:pointer}.sca{display:block;color:inherit;text-decoration:none}.
 .lang>summary{position:relative}.lang>summary::after{content:"";position:absolute;inset:-7px -6px}
 @media (max-width:760px){.lang-menu a{padding-top:10px;padding-bottom:10px}}
 .srch input{padding-top:11px;padding-bottom:11px}
+.ol{position:relative}.ol::after{content:"";position:absolute;inset:-13px -11px}
+.seg a,.seg button{position:relative;z-index:1}.seg a::after,.seg button::after{content:"";position:absolute;inset:-7px 0}
+@media (max-width:760px){.seg a,.seg button{min-width:40px}}
+.sw{position:relative}.sw::after{content:"";position:absolute;inset:-4px 0}
+.hbg{display:inline-flex;align-items:center;min-height:32px}
+@media (max-width:760px){.hbg{min-height:40px}}
+.logs select{min-height:32px}
+@media (max-width:760px){.logs select{min-height:40px}}
 input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 `;

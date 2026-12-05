@@ -21,3 +21,24 @@ test('the sites search field is at least 40px tall and the skip link is too once
   expect(CSS).toMatch(/\.srch input\{padding-top:11px;padding-bottom:11px\}/);
   expect(CSS).toMatch(/\.skip-link\{min-height:40px\}/);
 });
+
+// Site detail: the external-link arrows were 20x15 and the period, view and page controls 28-30px tall.
+test('external-link arrows reach a 40px hit area through an invisible extension', () => {
+  expect(CSS).toMatch(/\.ol\{position:relative\}\.ol::after\{content:"";position:absolute;inset:-13px -11px\}/);
+});
+
+test('segmented controls reach at least 40px tall through an invisible extension', () => {
+  expect(CSS).toMatch(/\.seg a,\.seg button\{position:relative;z-index:1\}\.seg a::after,\.seg button::after\{content:"";position:absolute;inset:-7px 0\}/);
+  expect(CSS).toMatch(/@media \(max-width:760px\)\{\.seg a,\.seg button\{min-width:40px\}\}/);
+});
+
+test('the site title link and the heatmap checkbox label reach their hit areas', () => {
+  expect(CSS).toMatch(/\.sw\{position:relative\}\.sw::after\{content:"";position:absolute;inset:-4px 0\}/);
+  expect(CSS).toMatch(/\.hbg\{display:inline-flex;align-items:center;min-height:32px\}/);
+  expect(CSS).toMatch(/@media \(max-width:760px\)\{\.hbg\{min-height:40px\}\}/);
+});
+
+test('the heatmap page select is 32px tall on desktop and 40px on touch widths', () => {
+  expect(CSS).toMatch(/\.logs select\{min-height:32px\}/);
+  expect(CSS).toMatch(/@media \(max-width:760px\)\{\.logs select\{min-height:40px\}\}/);
+});
