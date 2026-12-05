@@ -105,5 +105,6 @@ a.sc,.sca{cursor:pointer}.sca{display:block;color:inherit;text-decoration:none}.
 @media (max-width:760px){.hbg{min-height:40px}}
 .logs select{min-height:32px}
 @media (max-width:760px){.logs select{min-height:40px}}
+select:focus-visible,textarea:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 `;

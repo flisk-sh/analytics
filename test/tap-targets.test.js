@@ -49,3 +49,10 @@ test('the not-found page link reaches a 40px hit area through an invisible exten
   const page = notFoundPage();
   expect(page).toContain('a{color:#2357b8;position:relative}a::after{content:"";position:absolute;inset:-12px -10px}');
 });
+
+// Text fields need a visible focus ring at 3:1 or better (WCAG 1.4.11). Inputs already have one; selects and textareas
+// get the same ring so a future textarea or select cannot fall back to a hidden or low-contrast outline.
+test('selects and textareas show the same 2px ink focus ring as inputs', () => {
+  expect(CSS).toMatch(/select:focus-visible,textarea:focus-visible\{outline:2px solid var\(--ink\);outline-offset:2px\}\ninput:focus-visible/);
+  expect(CSS.lastIndexOf('select:focus-visible,textarea:focus-visible{')).toBeGreaterThan(CSS.lastIndexOf('.form input{'));
+});
