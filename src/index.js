@@ -94,6 +94,8 @@ async function route(request, env) {
     const login = await githubLogin(env, code).catch(() => null);
     if (!login) return html(loginPage('GitHub did not sign you in. Try again.'), 400);
     if (!allowed(env, login)) return html(loginPage(`${login} is not on the list yet.`), 403);
+    // Without the secret the cookie cannot be read back, so sign-in would loop with no message.
+    if (!env.SESSION_SECRET) return html(loginPage('This site is not set up for sign-in yet: the session secret is missing. An administrator has to set SESSION_SECRET.'), 503);
     return redirect('/', [await makeSession(env, login), `${STATE}=; Path=/; Max-Age=0`]);
   }
   if (path === '/logout' && method === 'POST') {

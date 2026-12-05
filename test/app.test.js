@@ -77,6 +77,17 @@ test('the OAuth callback rejects a wrong state', async () => {
   expect(res.status).toBe(400);
 });
 
+test('a missing SESSION_SECRET says so instead of looping back to sign-in', async () => {
+  const env = fakeEnv({ SESSION_SECRET: '' });
+  const real = globalThis.fetch;
+  globalThis.fetch = async (u) => new Response(JSON.stringify(String(u).includes('access_token') ? { access_token: 't' } : { login: 'odykyi' }), { headers: { 'content-type': 'application/json' } });
+  try {
+    const res = await handle(new Request('https://analytics.flisk.si/auth/callback?code=c&state=good', { headers: { cookie: 'fa_state=good' } }), env);
+    expect(res.status).toBe(503);
+    expect(await res.text()).toContain('session secret');
+  } finally { globalThis.fetch = real; }
+});
+
 test('githubLogin returns the login or null', async () => {
   const ok = async (u) => new Response(JSON.stringify(String(u).includes('access_token') ? { access_token: 't' } : { login: 'odykyi' }));
   expect(await githubLogin({}, 'c', ok)).toBe('odykyi');
