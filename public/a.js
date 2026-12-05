@@ -13,7 +13,7 @@ try { var k = '_fa', v = sessionStorage.getItem(k); if (!v) { v = Math.random().
 function theme() {
 var h = document.documentElement, t = h.getAttribute('data-flisk-theme');
 if (!t) { t = h.getAttribute('data-theme') || ''; if (/^\s*(light|dark)\s*$/i.test(t)) t = ''; }
-return String(t || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 32);
+return t.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 32);
 }
 function post(o) {
 o.d = d; o.s = sid(); o.t = theme();
@@ -39,7 +39,7 @@ if (u.host !== location.host || /\.(zip|pdf|dmg|exe|pkg|tgz|gz|csv|xlsx?|mp4)$/i
 // short label of what was clicked. Sent in batches of 20 and on pagehide. Skipped with Do Not Track or Global Privacy Control.
 if (navigator.doNotTrack !== '1' && !navigator.globalPrivacyControl) {
 var q = [], qp = '';
-var flush = function () { if (!q.length) return; var c = q; q = []; post({ e: 'clicks', p: qp, v: innerWidth < 768 ? 'mobile' : 'desktop', c: c }); };
+var flush = function () { if (q.length) post({ e: 'clicks', p: qp, v: innerWidth < 768 ? 'mobile' : 'desktop', c: q.splice(0) }); };
 addEventListener('click', function (e) {
 var t = e.target, c = t && t.closest && t.closest('a,button,input,label,select,textarea,summary,[role=button],[role=tab]'), l;
 if (location.pathname !== qp) { flush(); qp = location.pathname; }
