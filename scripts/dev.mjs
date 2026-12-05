@@ -60,7 +60,12 @@ globalThis.fetch = async (url, init) => {
   if (!String(url).includes('analytics_engine/sql')) return realFetch(url, init);
   const q = String(init.body), j = (data) => new Response(JSON.stringify({ data }));
   const day = (n) => new Date(Date.now() - n * 86400e3).toISOString().slice(0, 10) + ' 00:00:00';
-  if (q.includes('ORDER BY timestamp DESC')) return j(logRows(Number(/LIMIT (\d+)/.exec(q)[1])));
+  // siteLogs orders by its alias `t`; without this match the query fell through to the stats fallback and the log showed blank rows.
+  // The kind filter (blob14) is applied here too, the way the SQL does it, so the Clicks view only lists clicks.
+  if (/ORDER BY t DESC/.test(q)) {
+    const want = /blob14 = 'click'/.test(q) ? 'click' : /blob14 = ''/.test(q) ? 'pageview' : '';
+    return j(logRows(200).filter((r) => !want || (want === 'click' ? r.kind === 'click' : r.kind !== 'click')).slice(0, Number(/LIMIT (\d+)/.exec(q)[1])));
+  }
   if (q.includes('GROUP BY k')) { const col = /(blob\d+) AS k/.exec(q)[1]; return j((LISTS[col] || []).map(([k, v]) => ({ k, v: String(v) }))); }
   if (q.includes("index1 IN")) return j([...sites.keys()].flatMap((s, i) => VALS.map((v, n) => ({ site: s, t: day(29 - n), v: String(Math.round(v / (i + 1))) }))));
   if (q.includes('GROUP BY t')) return j(seriesRows(q));
