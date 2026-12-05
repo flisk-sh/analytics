@@ -36,11 +36,13 @@ const env = {
       return null;
     },
     run: async () => {
-      if (/INSERT INTO sites/.test(sql) && !sites.has(a[0])) sites.set(a[0], a[1]);
+      // meta.changes tells addSite whether the row was new (created: true) or already there.
+      let changes = 0;
+      if (/INSERT INTO sites/.test(sql) && !sites.has(a[0])) { sites.set(a[0], a[1]); changes = 1; }
       if (/INSERT INTO tokens/.test(sql)) tokens.push({ hash: a[0], owner: a[1], label: a[2], created: a[3] });
       if (/DELETE FROM tokens/.test(sql)) tokens.splice(0, tokens.length, ...tokens.filter((t) => !(t.owner === a[0] && t.hash.slice(0, 12) === a[1])));
       if (/INSERT INTO clicks/.test(sql)) clickRows.push({ site: a[0], day: a[1], page: a[2], dev: a[3], x: a[4], y: a[5], kind: a[6], target: a[7] });
-      return { meta: {} };
+      return { meta: { changes } };
     } }; return q; },
     // D1 batch() runs the statements together. Without it recordClicks threw and the beacon dropped the clicks silently.
     batch: (stmts) => Promise.all(stmts.map((s) => s.run())) },
