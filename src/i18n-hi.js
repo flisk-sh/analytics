@@ -8,7 +8,7 @@ export const HI = {
   'No card. Sign in with GitHub.': 'कार्ड की ज़रूरत नहीं। GitHub से साइन इन करें।',
   'Cookies set on your visitors': 'आपके विज़िटरों पर सेट की गई कुकी',
   'No cookies, no consent banner': 'न कुकी, न सहमति बैनर',
-  'One script tag, under 1 KB': 'एक स्क्रिप्ट टैग, 1 KB से कम',
+  'One script tag, under 2 KB gzipped': 'एक स्क्रिप्ट टैग, gzip के बाद 2 KB से कम',
   'Same GitHub login as chat, fleet, inference': 'chat, fleet, inference जैसा ही GitHub लॉगिन',
   'Skip to content': 'मुख्य सामग्री पर जाएँ',
   'Cookieless analytics for the Flisk sites: a small script counts pageviews without cookies or a consent banner, with private numbers.': 'Flisk साइटों के लिए कुकी-रहित एनालिटिक्स: एक छोटी स्क्रिप्ट बिना कुकी और बिना सहमति बैनर के पेजव्यू गिनती है, और आँकड़े निजी रहते हैं।',

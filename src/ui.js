@@ -61,7 +61,7 @@ function shell(login, active, inner, path = '/') {
 
 export function loginPage(error = '', lang = 'en') {
   const t = (s) => tr(lang, s);
-  const side = `<aside class="lside"><div class="big">0</div><div class="m">${t('Cookies set on your visitors')}</div><div><div class="li"><b>01</b><span>${t('No cookies, no consent banner')}</span></div><div class="li"><b>02</b><span>${t('One script tag, under 1 KB')}</span></div><div class="li"><b>03</b><span>${t('Same GitHub login as chat, fleet, inference')}</span></div></div></aside>`;
+  const side = `<aside class="lside"><div class="big">0</div><div class="m">${t('Cookies set on your visitors')}</div><div><div class="li"><b>01</b><span>${t('No cookies, no consent banner')}</span></div><div class="li"><b>02</b><span>${t('One script tag, under 2 KB gzipped')}</span></div><div class="li"><b>03</b><span>${t('Same GitHub login as chat, fleet, inference')}</span></div></div></aside>`;
   const note = error ? `<p style="color:var(--dn)">${esc(error)}</p>` : `<p>${t('See where your visitors come from, with no cookies and no consent banner. One GitHub login works across all Flisk sites.')}</p>`;
   // No redirect by browser language: the reader picks the language in the header picker.
   return layout(t('Sign in · Flisk Analytics'), `<div class="frame"><main id="main" class="login"><div class="login-lang">${langPicker(lang, '/')}</div><div class="lc">${LOGO}<h1>${t('Know who comes to your site.')}</h1>${note}<a class="gbtn" href="/auth/login?utm_source=analytics&amp;utm_medium=cta&amp;utm_campaign=free-key">${GH}${t('Get a free API key')}</a><small>${t('No card. Sign in with GitHub.')}</small></div>${side}</main></div>`, '', `<meta name="description" content="${esc(t(DESCRIPTION))}">${seo(lang)}`, lang);
