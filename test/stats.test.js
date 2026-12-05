@@ -67,6 +67,14 @@ test('the sites page asks for every site at once: one query each for visits, lan
   expect(out[0].days).toHaveLength(30);
 });
 
+test('the sites page lists sites with no visits in plain code-unit order, not numeric or locale order', async () => {
+  const sql = async () => [];
+  const domains = ['9.example.com', 'b.example.com', '10.example.com', 'a.example.com'];
+  const out = await sitesOverview({}, domains, { sql, cache: fakeCache() });
+  // Default sort() puts "10" before "9"; numeric collation would put "9" first.
+  expect(out.map((s) => s.domain)).toEqual(['10.example.com', '9.example.com', 'a.example.com', 'b.example.com']);
+});
+
 test('the themes panel reads blob13, skips empty themes and is accepted like campaigns', async () => {
   const seen = [];
   const sql = async (q) => { seen.push(q); return q.includes('GROUP BY k') ? [{ k: 'ivory', v: '4' }] : q.includes('GROUP BY t') ? [] : q.includes('FROM (SELECT') ? [] : [{ pv: '1', uv: '1', visits: '1', v: '1' }]; };

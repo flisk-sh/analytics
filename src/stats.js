@@ -201,7 +201,8 @@ export async function siteStats(env, site, range, parts, { sql = (q) => runSql(e
 
 // The sites page: 60 days of daily visitors for every site in one query.
 export async function sitesOverview(env, domains, { sql = (q) => runSql(env, q), cache = globalThis.caches?.default } = {}) {
-  const list = domains.filter(validDomain).sort();
+  // Plain code-unit order, as the default sort() gives: "10.x" sorts before "9.x".
+  const list = domains.filter(validDomain).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   if (!list.length) return [];
   await countingTier(env, sql);
   return cached(cache, `sites/${list.join(',')}`, 300, async () => {
