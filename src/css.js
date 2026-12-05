@@ -88,7 +88,7 @@ a.sc,.sca{cursor:pointer}.sca{display:block;color:inherit;text-decoration:none}.
 .lang-menu a[aria-current="true"]{font-weight:600}
 .lang-menu a[aria-current="true"]::after{content:" \\2713";color:#16a34a}
 @media (max-width:900px){.lang{padding:0 12px}}
-@media (max-width:420px){.lang{padding:0 8px}.lang>summary{padding:5px 9px}}
+@media (max-width:420px){.lang{padding:0 8px}.lang>summary{padding:5px 9px}.me{padding:0 8px}}
 .top>*{flex-shrink:0}.logo{white-space:nowrap}
 .login{position:relative}.login-lang{position:absolute;top:12px;right:16px;z-index:10}.login-lang .lang{padding:0;border-left:0}
 input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
