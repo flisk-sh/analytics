@@ -137,8 +137,10 @@ async function overview(env, site, w, sql) {
   const a = cur[0] || {}, p = prev[0] || {};
   const metrics = (x, s) => {
     const pv = num(x.pv), visits = num(x.visits);
-    return { visitors: num(x.uv), visits, pageviews: pv, viewsPerVisit: visits ? +(pv / visits).toFixed(2) : 0,
-      bounceRate: s && num(s.sessions) ? Math.round((num(s.bounces) / num(s.sessions)) * 100) : null, duration: s ? Math.round(num(s.dur)) : null };
+    // No visits or no sessions is no data: null, never 0, so the page shows a dash and deltas stay honest.
+    const sessions = s ? num(s.sessions) : 0;
+    return { visitors: num(x.uv), visits, pageviews: pv, viewsPerVisit: visits ? +(pv / visits).toFixed(2) : null,
+      bounceRate: sessions ? Math.round((num(s.bounces) / sessions) * 100) : null, duration: sessions ? Math.round(num(s.dur)) : null };
   };
   return { current: metrics(a, sess?.[0]), previous: metrics(p, null), step: step.toLowerCase(), from: w.from ?? null, to: w.to ?? null, series: fillBuckets(series, step, w.count, w.end) };
 }

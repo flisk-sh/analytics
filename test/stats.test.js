@@ -45,6 +45,12 @@ test('a refused subquery shows dashes for bounce and duration instead of failing
   expect(out.current.duration).toBeNull();
 });
 
+test('no visits or sessions is no data: views per visit and duration are null, not 0', async () => {
+  const sql = async (q) => { if (q.includes('FROM (SELECT')) return [{ sessions: '0', bounces: '0', dur: null }]; if (q.includes('GROUP BY t')) return []; return [{ pv: null, uv: '0', visits: '0' }]; };
+  const out = await siteStats({}, 'flisk.sh', 'today', [], { sql, cache: fakeCache() });
+  expect(out.current).toEqual({ visitors: 0, visits: 0, pageviews: 0, viewsPerVisit: null, bounceRate: null, duration: null });
+});
+
 test('a domain that could break out of the SQL string is refused before any query', async () => {
   let asked = 0;
   const sql = async () => { asked++; return []; };

@@ -112,7 +112,7 @@ function lab(t,step,long){var d=when(t);
 if(step==='hour')return d.toLocaleString('en-US',long?{weekday:'short',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZoneName:'short'}:{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 if(step==='week')return (long?'Week of ':'')+d.toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
 return d.toLocaleDateString('en-US',long?{weekday:'short',month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}:{month:'short',day:'numeric',timeZone:'UTC'})}
-function delta(c,p,inv){if(!p)return '';var d=Math.round((c-p)/p*100),good=inv?d<=0:d>=0;return '<i class="kd '+(good?'up':'dn')+'">'+(d>=0?'↗ ':'↘ ')+Math.abs(d)+'%</i>'}
+function delta(c,p,inv){if(c==null||!p)return '';var d=Math.round((c-p)/p*100),good=inv?d<=0:d>=0;return '<i class="kd '+(good?'up':'dn')+'">'+(d>=0?'↗ ':'↘ ')+Math.abs(d)+'%</i>'}
 function kpis(o){var c=o.current,p=o.previous,K=[['Unique visitors',fmt(c.visitors),delta(c.visitors,p.visitors),'v'],['Total visits',fmt(c.visits),delta(c.visits,p.visits),'vs'],['Pageviews',fmt(c.pageviews),delta(c.pageviews,p.pageviews),'pv'],['Views / visit',c.viewsPerVisit||'—',delta(c.viewsPerVisit,p.viewsPerVisit),''],['Bounce rate',c.bounceRate==null?'—':c.bounceRate+'%','',''],['Visit duration',dur(c.duration),'','']];
 return K.map(function(k){return '<div class="k'+(k[3]===metric?' on':'')+(k[3]?' pick':'')+'"'+(k[3]?' data-m="'+k[3]+'" title="Show '+ML[k[3]].toLowerCase()+' on the chart"':'')+'><span class="kl">'+k[0]+'</span><b class="kv">'+k[1]+'</b>'+k[2]+'</div>'}).join('')}
 function toolbar(o){var f=o.series[0],l=o.series[o.series.length-1],st=o.step,zoomed=!!from;
