@@ -9,6 +9,9 @@ routes = [
   { pattern = "flisk.sh/_f/e", zone_name = "flisk.sh" },
 ]
 
+[observability]
+enabled = true
+
 # One data point per pageview. Free plan: 100,000 data points written and 10,000 SQL reads a day.
 [[analytics_engine_datasets]]
 binding = "EVENTS"
