@@ -2,7 +2,7 @@
 
 ## Setup
 
-This repo runs on Bun (the CI uses Bun for tests). Node 22 or newer is listed in `package.json`.
+This repo runs on Bun for tests and the dev server. `package.json` lists Node 22 or newer under engines.
 
     bun install
 
@@ -18,7 +18,7 @@ This starts a preview with fake bindings and synthetic numbers at http://localho
 
 ## Deploy
 
-Deployment steps are in the README under "Deploy". Do not deploy from a local checkout unless you have been asked to.
+Deployment steps are in the README under "Deploy".
 
 ## Pull requests
 
