@@ -47,6 +47,7 @@ async function landingPage(request) {
 }
 
 const STATE = 'fa_state';
+const NEXT = 'fa_next';
 const PAGES = /^\/(new|tokens|sites|site\/[^/]+(\/install)?)?$/;
 // Pages that only ever read. `/sites` and `/tokens` also take a POST.
 const READ_ONLY_PAGES = /^\/(new|site\/[^/]+(\/install)?)?$/;
@@ -85,7 +86,9 @@ async function route(request, env) {
 
   if (path === '/auth/login') {
     const state = crypto.randomUUID();
-    return redirect(githubAuthorizeUrl(env, state), `${STATE}=${state}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`);
+    // The "Get a free API key" button goes to /tokens after sign-in, where the key is made. Anything else lands on the sites list.
+    const afterLogin = url.searchParams.get('utm_campaign') === 'free-key' ? '/tokens' : '/';
+    return redirect(githubAuthorizeUrl(env, state), [`${STATE}=${state}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`, `${NEXT}=${afterLogin}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`]);
   }
   if (path === '/auth/callback') {
     const state = url.searchParams.get('state') || '';
@@ -96,7 +99,9 @@ async function route(request, env) {
     if (!allowed(env, login)) return html(loginPage(`${login} is not on the list yet.`), 403);
     // Without the secret the cookie cannot be read back, so sign-in would loop with no message.
     if (!env.SESSION_SECRET) return html(loginPage('This site is not set up for sign-in yet: the session secret is missing. An administrator has to set SESSION_SECRET.'), 503);
-    return redirect('/', [await makeSession(env, login), `${STATE}=; Path=/; Max-Age=0`]);
+    // Only the two known targets are honoured; the cookie is never used as a free-form redirect.
+    const next = cookieOf(request, NEXT) === '/tokens' ? '/tokens' : '/';
+    return redirect(next, [await makeSession(env, login), `${STATE}=; Path=/; Max-Age=0`, `${NEXT}=; Path=/; Max-Age=0`]);
   }
   if (path === '/logout' && method === 'POST') {
     if (!sameOrigin(request, env.PUBLIC_ORIGIN)) return html(messagePage('Not allowed', 'Sign out from the cabinet.'), 403);
