@@ -5,13 +5,28 @@ import { makeSession } from '../src/session.js';
 const PORT = Number(process.env.PORT) || 8815;
 const sites = new Map([['flisk.sh', 'odykyi'], ['chat.flisk.si', 'odykyi'], ['fleet.flisk.si', 'odykyi'], ['inference.flisk.si', 'odykyi']]);
 const points = [];
+const tokens = [];
 const env = {
   PUBLIC_ORIGIN: `http://localhost:${PORT}`, ALLOWED_LOGINS: 'odykyi', SESSION_SECRET: 'dev', HASH_SECRET: 'dev', CF_ACCOUNT_ID: 'x', CF_API_TOKEN: 'x', DAILY_CAP: '1000',
   EVENTS: { writeDataPoint: (p) => { points.push(p); console.log('point', JSON.stringify(p)); } },
   DB: { prepare(sql) { let a = []; const q = { bind: (...x) => { a = x; return q; },
-    all: async () => ({ results: [...sites.keys()].map((domain) => ({ domain })) }),
-    first: async () => (sites.has(a[0]) ? { owner: sites.get(a[0]) } : null),
-    run: async () => { if (/INSERT INTO sites/.test(sql)) sites.set(a[0], a[1]); return {}; } }; return q; } },
+    // Answers by table, so each page gets rows of its own shape (tokens, sites) and empty results for the rest.
+    all: async () => {
+      if (/FROM tokens/.test(sql)) return { results: tokens.filter((t) => t.owner === a[0]).sort((x, y) => y.created - x.created).map(({ hash, label, created }) => ({ hash, label, created })) };
+      if (/FROM sites/.test(sql)) return { results: [...sites].filter(([, owner]) => !/WHERE owner/.test(sql) || owner === a[0]).map(([domain]) => ({ domain })) };
+      return { results: [] };
+    },
+    first: async () => {
+      if (/FROM tokens/.test(sql)) { const t = tokens.find((x) => x.hash === a[0]); return t ? { owner: t.owner } : null; }
+      if (/FROM sites/.test(sql)) return sites.has(a[0]) ? { owner: sites.get(a[0]) } : null;
+      return null;
+    },
+    run: async () => {
+      if (/INSERT INTO sites/.test(sql) && !sites.has(a[0])) sites.set(a[0], a[1]);
+      if (/INSERT INTO tokens/.test(sql)) tokens.push({ hash: a[0], owner: a[1], label: a[2], created: a[3] });
+      if (/DELETE FROM tokens/.test(sql)) tokens.splice(0, tokens.length, ...tokens.filter((t) => !(t.owner === a[0] && t.hash.slice(0, 12) === a[1])));
+      return { meta: {} };
+    } }; return q; } },
 };
 
 // Synthetic Analytics Engine answers, so the pages have something to draw.
