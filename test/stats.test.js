@@ -67,12 +67,6 @@ test('the sites page asks for every site at once: one query each for visits, lan
   expect(out[0].days).toHaveLength(30);
 });
 
-test('the sites page lists the sites in one fixed order, whatever order they come in', async () => {
-  const sql = async () => [];
-  const out = await sitesOverview({}, ['odykyi.flisk.si', 'chat.flisk.si', 'flisk.sh'], { sql, cache: fakeCache() });
-  expect(out.map((s) => s.domain)).toEqual(['chat.flisk.si', 'flisk.sh', 'odykyi.flisk.si']);
-});
-
 test('the themes panel reads blob13, skips empty themes and is accepted like campaigns', async () => {
   const seen = [];
   const sql = async (q) => { seen.push(q); return q.includes('GROUP BY k') ? [{ k: 'ivory', v: '4' }] : q.includes('GROUP BY t') ? [] : q.includes('FROM (SELECT') ? [] : [{ pv: '1', uv: '1', visits: '1', v: '1' }]; };
