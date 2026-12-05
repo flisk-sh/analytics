@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { CSS } from '../src/css.js';
+import { notFoundPage } from '../src/not-found.js';
 
 // Tap targets (WCAG 2.5.8): the sign-out avatar was 24x24 and the language picker 28px tall, so each gets an invisible
 // ::after that extends its hit area to 40px without changing how it looks.
@@ -41,4 +42,10 @@ test('the site title link and the heatmap checkbox label reach their hit areas',
 test('the heatmap page select is 32px tall on desktop and 40px on touch widths', () => {
   expect(CSS).toMatch(/\.logs select\{min-height:32px\}/);
   expect(CSS).toMatch(/@media \(max-width:760px\)\{\.logs select\{min-height:40px\}\}/);
+});
+
+// The standalone 404 page has its own inline style: its one text link was 20px tall.
+test('the not-found page link reaches a 40px hit area through an invisible extension', () => {
+  const page = notFoundPage();
+  expect(page).toContain('a{color:#2357b8;position:relative}a::after{content:"";position:absolute;inset:-12px -10px}');
 });
