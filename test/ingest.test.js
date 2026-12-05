@@ -211,3 +211,16 @@ test('a.js sends utm_campaign, utm_source and utm_medium as u, us and um', async
   new Function(...Object.keys(g), src)(...Object.values(g));
   expect([sent.u, sent.us, sent.um]).toEqual(['launch', 'x', 'social']);
 });
+
+test('a.js posts to data-api when set, else to analytics.flisk.si', async () => {
+  const src = await Bun.file(new URL('../public/a.js', import.meta.url)).text();
+  const run = (attrs) => {
+    const urls = [];
+    const script = { getAttribute: (k) => (k === 'data-domain' ? 'x.flisk.si' : (attrs[k] ?? null)) };
+    const g = { document: { currentScript: script, documentElement: { getAttribute: () => null }, referrer: '', visibilityState: 'visible', addEventListener() {} }, navigator: { userAgent: 'Chrome', sendBeacon: (u) => { urls.push(u); return true; } }, location: { pathname: '/', search: '' }, history: {}, sessionStorage: { getItem: () => 'sid', setItem() {} }, addEventListener() {}, URLSearchParams, setTimeout, JSON, String, Math, RegExp };
+    new Function(...Object.keys(g), src)(...Object.values(g));
+    return urls;
+  };
+  expect(run({})).toEqual(['https://analytics.flisk.si/e']);
+  expect(run({ 'data-api': 'https://stats.example.test' })).toEqual(['https://stats.example.test/e']);
+});
