@@ -91,4 +91,5 @@ a.sc,.sca{cursor:pointer}.sca{display:block;color:inherit;text-decoration:none}.
 @media (max-width:420px){.lang{padding:0 8px}.lang>summary{padding:5px 9px}}
 .top>*{flex-shrink:0}.logo{white-space:nowrap}
 .login{position:relative}.login-lang{position:absolute;top:12px;right:16px;z-index:10}.login-lang .lang{padding:0;border-left:0}
+input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 `;

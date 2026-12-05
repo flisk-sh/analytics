@@ -89,7 +89,7 @@ fetch('/api/sites').then(function(r){return r.json()}).then(function(j){all=j.si
 `;
 
 export function sitesPage(login) {
-  const inner = `<div class="ph"><div><div class="m" style="color:var(--dim);margin-bottom:10px">Growth / Analytics</div><h1>Your sites</h1><p class="sub" id="sum">Loading…</p></div><a class="btn p" href="/new">+ Add website</a></div><div class="tools"><div class="srch m"><input id="q" placeholder="Search sites" style="border:0;background:none;font:inherit;text-transform:inherit;letter-spacing:inherit;outline:0;width:100%"></div></div><div class="sgrid" id="grid"><div class="empty">Loading…</div></div>`;
+  const inner = `<div class="ph"><div><div class="m" style="color:var(--dim);margin-bottom:10px">Growth / Analytics</div><h1>Your sites</h1><p class="sub" id="sum">Loading…</p></div><a class="btn p" href="/new">+ Add website</a></div><div class="tools"><div class="srch m"><input id="q" placeholder="Search sites" style="border:0;background:none;font:inherit;text-transform:inherit;letter-spacing:inherit;width:100%"></div></div><div class="sgrid" id="grid"><div class="empty">Loading…</div></div>`;
   return layout('Sites · Flisk Analytics', shell(login, 'Sites', inner, '/'), SITES_JS);
 }
 
