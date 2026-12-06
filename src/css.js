@@ -104,6 +104,11 @@ a.sc,.sca{cursor:pointer}.sca{display:block;color:inherit;text-decoration:none}.
 .sw{position:relative}.sw::after{content:"";position:absolute;inset:-4px 0}
 .hbg{display:inline-flex;align-items:center;min-height:32px}
 @media (max-width:760px){.hbg{min-height:40px}}
+/* Segmented buttons extend 7px above their boxes. Keep wrapped rows clear of the checkbox label. */
+@media (pointer:coarse){
+  #heat .exp{display:flex;flex-wrap:wrap;align-items:center;gap:8px 4px}
+  .hbg{min-width:44px;min-height:44px}
+}
 .logs select{min-height:32px}
 @media (max-width:760px){.logs select{min-height:40px}}
 select:focus-visible,textarea:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
