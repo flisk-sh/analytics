@@ -6,6 +6,7 @@ export const BLOBS = ['path', 'source', 'channel', 'country', 'browser', 'os', '
 // New blobs only ever go at the END: old data points keep their column numbers (see PANELS in src/stats.js).
 
 import { recordClicks } from './clicks.js';
+import { cleanEvent } from './events.js';
 
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|curl|wget|python|node-fetch|axios|go-http|java\/|monitor|uptime|pingdom|phantom|puppeteer|playwright/i;
 export const isBot = (ua) => !ua || BOT.test(ua);
@@ -139,11 +140,14 @@ export async function handleBeacon(request, env, now = Date.now()) {
   const click = b.e === 'click';
   const target = click ? cleanLink(b.l) : '';
   if (click && !target) return done();
+  const event = b.e === 'event';
+  const name = event ? cleanEvent(b.n) : '';
+  if (event && !name) return done();
   const { source, channel, us, um } = classifyVisit(b, site);
   const { browser, os, device } = parseUa(ua);
   const cf = request.cf || {};
   const ip = request.headers.get('cf-connecting-ip') || '';
-  const blobs = [cleanPath(b.p), clip(source), channel, countryName(cf.country), browser, os, device, await visitorHash(env, site, ip, ua, new Date(now)), clip(b.s, 24), cleanCampaign(b.u), clip(cf.region, 60), clip(cf.city, 60), cleanTheme(b.t), click ? 'click' : '', target, click ? '' : primaryLanguage(request.headers.get('accept-language')), us, um];
+  const blobs = [cleanPath(b.p), clip(source), channel, countryName(cf.country), browser, os, device, await visitorHash(env, site, ip, ua, new Date(now)), clip(b.s, 24), cleanCampaign(b.u), clip(cf.region, 60), clip(cf.city, 60), cleanTheme(b.t), click ? 'click' : event ? 'event' : '', event ? name : target, click || event ? '' : primaryLanguage(request.headers.get('accept-language')), us, um];
   env.EVENTS.writeDataPoint({ indexes: [site], blobs, doubles: [1] });
   return done();
 }

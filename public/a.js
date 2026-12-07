@@ -6,7 +6,7 @@ if (!d || navigator.webdriver || /Headless/i.test(navigator.userAgent)) return;
 // The click heatmap shows the page in a preview frame marked #flisk-preview: not a visit.
 if (/(^|[#&])flisk-preview\b/.test(location.hash)) return;
 var A = (s.getAttribute('data-api') || 'https://analytics.flisk.si') + '/e', L = '';
-// A reload is the same visit again: the first load already counted it. Only the first route check of the document looks at this.
+// The first load already counted a reload.
 var R = (function () { try { var n = performance.getEntriesByType('navigation')[0]; return !!n && n.type === 'reload'; } catch (e) { return false; } })();
 function I() {
 try { var k = '_fa', v = sessionStorage.getItem(k); if (!v) { v = Math.random().toString(36).slice(2, 12); sessionStorage.setItem(k, v); } return v; } catch (e) { return ''; }
@@ -30,16 +30,20 @@ if (R) { R = false; return; }
 var q = new URLSearchParams(location.search), g = function (k) { return String(q.get(k) || '').slice(0, 80); };
 P({ p: p, r: document.referrer, u: g('utm_campaign'), us: g('utm_source'), um: g('utm_medium') });
 }
-// Link clicks: links that leave the site and file downloads. Host and path only, never the query.
+// Events: flisk('name'), or a click on a tagged element (once per page).
+var O = {}, E = function (n) { P({ e: 'event', p: location.pathname, n: n }); };
+if (typeof window === 'object') window.flisk = E;
+// Outbound links and downloads: host and path, never the query.
 addEventListener('click', function (e) {
+var c = e.target && e.target.closest && e.target.closest('[data-flisk-event],[data-cta]'), n = c && c.getAttribute && (c.getAttribute('data-flisk-event') || c.getAttribute('data-cta'));
+if (n && !O['_' + n]) E(n, O['_' + n] = 1);
 var a = e.target && e.target.closest && e.target.closest('a[href]'), u;
 if (!a) return;
 try { u = new URL(a.href, location.href); } catch (x) { return; }
 if (!/^https?:$/.test(u.protocol)) return;
 if (u.host !== location.host || /\.(zip|pdf|dmg|exe|pkg|tgz|gz|csv|xlsx?|mp4)$/i.test(u.pathname)) P({ e: 'click', p: location.pathname, l: u.host + u.pathname });
 }, true);
-// Click map: every click with its place on the page (x as a share of the page width, y in px from the top) and a
-// short label of what was clicked. Sent in batches of 20 and on pagehide. Skipped with Do Not Track or Global Privacy Control.
+// Click map: place (x share of width, y px) and a short label, in batches of 20. Off with Do Not Track or GPC.
 if (navigator.doNotTrack !== '1' && !navigator.globalPrivacyControl) {
 var q = [], qp = '';
 var F = function () { if (q.length) P({ e: 'clicks', p: qp, v: innerWidth < 768 ? 'mobile' : 'desktop', c: q.splice(0) }); };

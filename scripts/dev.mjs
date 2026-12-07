@@ -66,6 +66,7 @@ globalThis.fetch = async (url, init) => {
     const want = /blob14 = 'click'/.test(q) ? 'click' : /blob14 = ''/.test(q) ? 'pageview' : '';
     return j(logRows(200).filter((r) => !want || (want === 'click' ? r.kind === 'click' : r.kind !== 'click')).slice(0, Number(/LIMIT (\d+)/.exec(q)[1])));
   }
+  if (q.includes("blob14 = 'event'") && q.includes('GROUP BY k')) return j([{ k: 'install_copied', v: '84' }, { k: 'first_chat_message', v: '37' }, { k: 'link_published', v: '12' }, { k: 'key_created', v: '5' }]);
   if (q.includes('GROUP BY k')) { const col = /(blob\d+) AS k/.exec(q)[1]; return j((LISTS[col] || []).map(([k, v]) => ({ k, v: String(v) }))); }
   if (q.includes("index1 IN")) return j([...sites.keys()].flatMap((s, i) => VALS.map((v, n) => ({ site: s, t: day(29 - n), v: String(Math.round(v / (i + 1))) }))));
   if (q.includes('GROUP BY t')) return j(seriesRows(q));
