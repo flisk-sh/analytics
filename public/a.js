@@ -5,6 +5,7 @@ var s = document.currentScript, d = s && s.getAttribute('data-domain');
 if (!d || navigator.webdriver || /Headless/i.test(navigator.userAgent)) return;
 // The click heatmap shows the page in a preview frame marked #flisk-preview: not a visit.
 if (/(^|[#&])flisk-preview\b/.test(location.hash)) return;
+try { var h = location.hash, W = localStorage; if (h == '#flisk-ignore') W.f_no = 1; if (h == '#flisk-count') delete W.f_no; if (W.f_no) return; } catch (e) {}
 var A = (s.getAttribute('data-api') || 'https://analytics.flisk.si') + '/e', L = '';
 // The first load already counted a reload.
 var R = (function () { try { var n = performance.getEntriesByType('navigation')[0]; return !!n && n.type === 'reload'; } catch (e) { return false; } })();
