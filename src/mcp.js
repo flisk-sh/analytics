@@ -3,13 +3,13 @@ import { DEFAULT_PANELS, PANELS, RANGES, siteStats, sitesOverview, validDomain }
 import { addSite, listDomains, ownerOf } from './sites.js';
 import { snippets } from './ui.js';
 
-const PANEL_NAMES = Object.keys(PANELS);
+const PANEL_NAMES = [...Object.keys(PANELS), 'insights'];
 export const SERVER_INFO = { name: 'flisk-analytics', version: '1.0.0' };
 export const TOOLS = [
   { name: 'list_sites', description: 'List your websites with daily visitors in the last 30 days.', inputSchema: { type: 'object', properties: {} } },
   { name: 'add_site', description: 'Register a website (domain only, like flisk.sh) and get the install snippets. Safe to call again.', inputSchema: { type: 'object', properties: { domain: { type: 'string' } }, required: ['domain'] } },
   { name: 'install_snippet', description: 'The script tag and the one-command Jekyll installer for a site you already added.', inputSchema: { type: 'object', properties: { site: { type: 'string' } }, required: ['site'] } },
-  { name: 'site_stats', description: 'Daily visitors (once per day each, days added up), visits, pageviews, bounce rate, duration and the top lists for one site.', inputSchema: { type: 'object', properties: { site: { type: 'string' }, range: { type: 'string', enum: Object.keys(RANGES), default: '30d' }, panels: { type: 'array', items: { type: 'string', enum: PANEL_NAMES }, description: `Default: ${DEFAULT_PANELS.join(', ')}` } }, required: ['site'] } },
+  { name: 'site_stats', description: 'Daily visitors (once per day each, days added up), visits, pageviews, bounce rate, duration, the top lists and plain-sentence insights for one site.', inputSchema: { type: 'object', properties: { site: { type: 'string' }, range: { type: 'string', enum: Object.keys(RANGES), default: '30d' }, panels: { type: 'array', items: { type: 'string', enum: PANEL_NAMES }, description: `Default: ${DEFAULT_PANELS.join(', ')}` } }, required: ['site'] } },
 ];
 
 const text = (value, isError = false) => ({ content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }], ...(isError ? { isError: true } : {}) });
@@ -30,7 +30,7 @@ async function call(env, login, name, args = {}) {
   if (name === 'install_snippet') { await mine(env, login, args.site); return text(snippets(args.site)); }
   if (name === 'site_stats') {
     await mine(env, login, args.site);
-    const out = await siteStats(env, args.site, args.range || '30d', args.panels || DEFAULT_PANELS);
+    const out = await siteStats(env, args.site, args.range || '30d', [...(args.panels || DEFAULT_PANELS), 'insights']);
     return out ? text(out) : text('Unknown range. Use today, 7d, 30d or 12m.', true);
   }
   throw Object.assign(new Error(`Unknown tool ${name}`), { code: -32602 });
