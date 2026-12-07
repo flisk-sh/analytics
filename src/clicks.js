@@ -1,9 +1,13 @@
 // Click map: where people click on each page, and what they click. Same rows and answer as grow.flisk.si.
 // Anonymous: no IP, no visitor hash, no session id. A field is stored by its kind, never its text.
+// On a site whose buttons carry what people typed (chat's history lists chats by their first words), no control label is
+// stored at all: only the place, and the tag name of a click on nothing.
 // D1 free plan: 100,000 rows written a day, shared with the rest of the account. Each click writes one row
 // and one index entry, so CLICKS_PER_DAY (default 20,000) keeps clicks well under half of that.
 
 const DAY_MS = 864e5;
+const PRIVATE_LABELS = new Set(['chat.flisk.si']);
+const label = (c) => (c.k === 'dead' && /^[a-z][a-z0-9-]{0,15}$/.test(c.t) ? c.t : '');
 export const DEVS = new Set(['mobile', 'desktop']);
 const str = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, n);
 // A page path: no query, no hash. Anything that does not start with / is the home page.
@@ -23,7 +27,7 @@ export function cleanClicks(b) {
 
 // Writes one batch for a site that the caller already checked. Past the daily cap nothing is written.
 export async function recordClicks(env, site, b, now = Date.now()) {
-  const list = cleanClicks(b);
+  const list = cleanClicks(b).map((c) => (PRIVATE_LABELS.has(site) ? { ...c, t: label(c) } : c));
   if (!list.length) return 0;
   const day = new Date(now).toISOString().slice(0, 10);
   const cap = Number(env.CLICKS_PER_DAY) || 20000;
