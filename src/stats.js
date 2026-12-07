@@ -1,6 +1,7 @@
 // Reads the dashboard numbers from Analytics Engine through its SQL API.
 // Free plan: 10,000 SQL reads a day, so every answer is cached (Cache API, free) and one page load asks for everything at once.
 
+import { insights } from './insights.js';
 import { languagesToAdd, nameOf, suggestLanguages } from './languages.js';
 
 const DATASET = 'flisk_analytics';
@@ -17,7 +18,8 @@ export const PANELS = {
 // Link clicks and custom events are their own data points (blob14 = 'click' or 'event'); everything else counts pageviews only (blob14 = '').
 const KIND = { links: 'click', events: 'event' };
 // `languages` has no column of its own: it is worked out from the countries and the pages.
-export const DERIVED = ['languages'];
+// `insights` is worked out from the overview and the pages, sources and links lists.
+export const DERIVED = ['languages', 'insights'];
 export const DEFAULT_PANELS = ['channels', 'pages', 'countries', 'browsers'];
 const SITE_RE = /^[a-z0-9]([a-z0-9.-]{0,98}[a-z0-9])?$/;
 export const validDomain = (d) => SITE_RE.test(String(d || '')) && d.includes('.');
@@ -170,7 +172,16 @@ export async function siteStats(env, site, range, parts, { sql = (q) => runSql(e
     cached(cache, `${site}/live`, 15, async () => num((await sql(`SELECT COUNT(DISTINCT ${VISITOR}) AS v ${base(site, "timestamp > NOW() - INTERVAL '5' MINUTE")}`))[0]?.v)),
   ]);
   const out = { site, range: w.from != null ? 'custom' : range, ...main, live, panels: {} };
-  await Promise.all(want.map(async (p) => { out.panels[p] = await cached(cache, `${site}/${w.key}/${p}`, w.ttl, () => panel(env, site, w, p, sql)); }));
+  // One read per list even when the page and the insights both want it.
+  const asked = new Map();
+  const list = (p) => asked.get(p) || asked.set(p, cached(cache, `${site}/${w.key}/${p}`, w.ttl, () => panel(env, site, w, p, sql))).get(p);
+  await Promise.all(want.filter((p) => p !== 'insights').map(async (p) => { out.panels[p] = await list(p); }));
+  if (want.includes('insights')) {
+    // Extra: if a list cannot be read, the numbers still show without the sentences.
+    out.insights = await Promise.all(['pages', 'sources', 'links'].map(list))
+      .then(([pages, sources, links]) => insights(main, { pages, sources, links }))
+      .catch(() => null);
+  }
   return out;
 }
 
