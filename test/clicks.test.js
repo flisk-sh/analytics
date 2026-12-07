@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from 'bun:test';
 import { handleBeacon, resetSitesCache } from '../src/ingest.js';
-import { cleanClicks, clickMap } from '../src/clicks.js';
+import { cleanClicks, clickMap, recordClicks } from '../src/clicks.js';
 import { handle } from '../src/index.js';
 import { makeSession } from '../src/session.js';
 import { createToken } from '../src/tokens.js';
@@ -155,4 +155,13 @@ test('a.js records every click with its place, batches them, and stays quiet und
   const p = run({}, { hash: '#flisk-preview' });
   expect(p.sent).toHaveLength(0);
   expect(p.on.click).toBeUndefined();
+});
+
+test('on chat no label that could hold typed words is stored', async () => {
+  const saved = [];
+  const env = { DB: { prepare: (sql) => ({ bind: (...a) => ({ sql, a, first: async () => null }) }), batch: async (list) => saved.push(...list.filter((q) => q.sql.startsWith('INSERT INTO clicks ')).map((q) => q.a.at(-1))) } };
+  const c = [{ x: 0.5, y: 10, k: 'ctl', t: 'my medical question' }, { x: 0.5, y: 10, k: 'dead', t: 'span' }];
+  await recordClicks(env, 'chat.flisk.si', batch(c));
+  await recordClicks(env, 'flisk.sh', batch(c));
+  expect(saved).toEqual(['', 'span', 'my medical question', 'span']);
 });
