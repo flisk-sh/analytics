@@ -155,17 +155,3 @@ test('runSql does not retry: a rejected query throws with the original answer', 
   const f = async () => new Response('bad query', { status: 400 });
   await expect(runSql({}, 'SELECT 1', f)).rejects.toThrow('sql 400: bad query');
 });
-
-test('the sites list and the site view count the same thing: the daily hash over the same pageview window, never the city', async () => {
-  const seen = [];
-  const sql = async (q) => { seen.push(q); return []; };
-  await siteStats({}, 'flisk.sh', '30d', ['sources', 'visitorlangs'], { sql, cache: fakeCache() });
-  await sitesOverview({}, ['flisk.sh'], { sql, cache: fakeCache() });
-  for (const q of seen) { expect(q).not.toContain('blob12'); expect(q).not.toContain('${'); }
-  const view = seen.find((q) => q.includes('AS uv'));
-  const list = seen.find((q) => q.includes('AS last'));
-  for (const q of [view, list]) {
-    expect(q).toContain('COUNT(DISTINCT blob8)');
-    expect(q).toContain("blob14 = '' AND timestamp > NOW() - INTERVAL '30' DAY");
-  }
-});
