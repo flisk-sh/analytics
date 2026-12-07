@@ -17,6 +17,19 @@ describe('insights', () => {
     expect(insights(overview(1000, series), {}).items[0]).toContain('Dec 11 looks like bots, not people: 982 visits');
   });
 
+  test('names every bot day and holds back advice they spoil', () => {
+    const series = [...quiet, { t: '2026-12-11 00:00:00', v: 900, vs: 982, pv: 985 }, { t: '2026-12-12 00:00:00', v: 900, vs: 1021, pv: 1030 }];
+    const r = insights(overview(2000, series), { pages: [{ k: '/', v: 1900 }, { k: '/a', v: 9 }], sources: [{ k: 'GitHub', v: 900 }] });
+    expect(r.items).toHaveLength(1);
+    expect(r.items[0]).toContain('Dec 11 and Dec 12 look like bots, not people: 2,003 visits');
+  });
+
+  test('does not name a page hardly anyone opened', () => {
+    const [text] = insights(overview(100), { pages: [{ k: '/', v: 90 }, { k: '/nope-xyz', v: 1 }] }).items;
+    expect(text).toContain('No other page got more than 1.');
+    expect(text).not.toContain('nope');
+  });
+
   test('a busy day where people read several pages is not bots', () => {
     const series = [...quiet, { t: '2026-12-11 00:00:00', v: 200, vs: 210, pv: 600 }];
     expect(insights(overview(230, series), {}).items).toEqual([]);
