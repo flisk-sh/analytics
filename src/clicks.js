@@ -40,6 +40,13 @@ export async function recordClicks(env, site, b, now = Date.now()) {
   return list.length;
 }
 
+// All and dead clicks per device on one page, for the insights. Uses the (site, page, dev, day) index.
+// Rows labelled flisk-bar or flisk-footer are clicks inside a shadow root that an older a.js could not see into: not counted.
+export async function deadByDevice(env, site, page, since, until) {
+  const r = await env.DB.prepare(`SELECT dev, COUNT(*) AS n, SUM(kind = 'dead') AS dead FROM clicks WHERE site = ? AND page = ? AND dev IN ('mobile', 'desktop') AND day >= ? AND day <= ? AND target NOT IN ('flisk-bar', 'flisk-footer') GROUP BY dev`).bind(site, cleanPage(page), since, until).all();
+  return (r.results || []).map((x) => ({ dev: x.dev, n: Number(x.n) || 0, dead: Number(x.dead) || 0 }));
+}
+
 // GET /api/clicks?site&page&dev&days, in Grow's shape: { page, dev, since, clicks, dead, targets, cells }.
 // Cells are 5% of the page width by 50 px of height.
 export async function clickMap(env, site, params, now = Date.now()) {

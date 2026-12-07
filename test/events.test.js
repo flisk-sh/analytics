@@ -48,7 +48,8 @@ const run = async (privacy) => {
   );
   const tagged = (attrs) => {
     const el = { getAttribute: (k) => attrs[k] ?? null, matches: () => false, tagName: 'BUTTON' };
-    return { pageX: 0, pageY: 0, target: { closest: (sel) => (sel.includes('data-cta') ? el : null) } };
+    const target = { closest: (sel) => (sel.includes('data-cta') ? el : null) };
+    return { pageX: 0, pageY: 0, target, composedPath: () => [target] };
   };
   window.flisk('key_created');
   window.flisk('key_created');

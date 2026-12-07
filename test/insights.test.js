@@ -34,6 +34,32 @@ describe('insights', () => {
     expect(r.items[2]).toContain('(18 clicks)');
   });
 
+  test('says when half the clicks on the busiest page hit nothing, naming page and device', () => {
+    const say = (rows, days = 0) => insights(overview(100), { clicks: { page: '/pricing', rows, days } }).items;
+    expect(say([{ dev: 'desktop', n: 100, dead: 55 }, { dev: 'mobile', n: 60, dead: 45 }])).toEqual(['On /pricing, 45 of 60 mobile clicks (75%) hit nothing clickable. Open the click heatmap and see what people expect to work.']);
+    expect(say([{ dev: 'desktop', n: 40, dead: 20 }], 30)[0]).toContain('desktop clicks in the last 30 days (50%)');
+    expect(say([{ dev: 'mobile', n: 29, dead: 29 }, { dev: 'desktop', n: 100, dead: 49 }])).toEqual([]);
+  });
+
+  test('reads the busiest page from D1 once, and a D1 error keeps the numbers and the other sentences', async () => {
+    const sql = async (q) => {
+      if (q.includes('GROUP BY k')) return q.includes('blob1 AS k') ? [{ k: '/', v: '80' }, { k: '/docs', v: '2' }] : [];
+      return [{ uv: '90', pv: '100', visits: '95', v: '1' }];
+    };
+    const store = new Map();
+    const cache = { match: async (r) => store.get(r.url)?.clone(), put: async (r, res) => { store.set(r.url, res); } };
+    let reads = 0, down = true;
+    const DB = { prepare: () => ({ bind: (site, page) => ({ all: async () => { reads++; if (down) throw new Error('D1 down'); return { results: [{ dev: 'mobile', n: 50, dead: 40 }] }; } }) }) };
+    const ask = () => siteStats({ DB }, 'flisk.sh', '30d', ['insights'], { sql, cache });
+    const broken = await ask();
+    expect(broken.current.visitors).toBe(90);
+    expect(broken.insights.items).toHaveLength(1);
+    down = false; // the error was not cached
+    expect((await ask()).insights.items[0]).toContain('On /, 40 of 50 mobile clicks (80%)');
+    await ask();
+    expect(reads).toBe(2);
+  });
+
   test('the stats answer carries them, reading each list once', async () => {
     const asked = [];
     const sql = async (q) => {

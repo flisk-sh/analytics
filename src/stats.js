@@ -1,6 +1,7 @@
 // Reads the dashboard numbers from Analytics Engine through its SQL API.
 // Free plan: 10,000 SQL reads a day, so every answer is cached (Cache API, free) and one page load asks for everything at once.
 
+import { deadByDevice } from './clicks.js';
 import { insights } from './insights.js';
 import { languagesToAdd, nameOf, suggestLanguages } from './languages.js';
 
@@ -150,6 +151,18 @@ export async function siteLogs(env, site, { limit = 50, kind = '' } = {}, { sql 
   });
 }
 
+// Click counts of the busiest page, from D1: at most 30 days back, cached for an hour to spare row reads.
+// An error is not cached and only costs this one sentence.
+async function busiestClicks(env, site, w, page, cache) {
+  if (!page) return null;
+  const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const start = w.from ?? w.end - (w.n - 1) * 864e5;
+  const since = Math.max(start, w.end - 29 * 864e5);
+  const rows = await cached(cache, `${site}/${w.key}/deadclicks${encodeURI(page)}`, 3600, () => deadByDevice(env, site, page, day(since), day(w.end))).catch(() => []);
+  // Say the period only when it is shorter than the one on screen.
+  return { page, rows, days: since > start ? 30 : 0 };
+}
+
 // Each piece (the overview, then every panel) is cached on its own, so opening another tab costs one query, not seven.
 async function cached(cache, name, ttl, make) {
   const key = new Request(`https://stats.invalid/v2/${name}`);
@@ -179,7 +192,7 @@ export async function siteStats(env, site, range, parts, { sql = (q) => runSql(e
   if (want.includes('insights')) {
     // Extra: if a list cannot be read, the numbers still show without the sentences.
     out.insights = await Promise.all(['pages', 'sources', 'links'].map(list))
-      .then(([pages, sources, links]) => insights(main, { pages, sources, links }))
+      .then(async ([pages, sources, links]) => insights(main, { pages, sources, links, clicks: await busiestClicks(env, site, w, pages[0]?.k, cache) }))
       .catch(() => null);
   }
   return out;

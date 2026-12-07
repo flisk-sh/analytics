@@ -126,7 +126,8 @@ test('a.js records every click with its place, batches them, and stays quiet und
     const document = { currentScript: script, documentElement: { getAttribute: () => null, scrollWidth: 1000 }, referrer: '', visibilityState: 'visible', addEventListener() {} };
     const g = { document, navigator: { userAgent: 'Chrome', sendBeacon: (_u, b) => { sent.push(JSON.parse(b)); return true; }, ...nav }, location: { pathname: '/', search: '', href: 'https://x.flisk.si/', host: 'x.flisk.si', ...loc }, history: {}, sessionStorage: { getItem: () => 'sid', setItem() {} }, addEventListener: (k, f) => { (on[k] ||= []).push(f); }, innerWidth: 400, URL, URLSearchParams, setTimeout, JSON, String, Math, RegExp };
     new Function(...Object.keys(g), src)(...Object.values(g));
-    const click = (target, pageX, pageY) => on.click.forEach((f) => f({ target, pageX, pageY }));
+    // As in a browser: from a shadow root, e.target is the host and composedPath()[0] the real element.
+    const click = (el, pageX, pageY) => on.click.forEach((f) => f({ target: el.getRootNode?.().host || el, composedPath: () => [el], pageX, pageY }));
     return { sent, on, click };
   };
   const t = run();
@@ -151,6 +152,17 @@ test('a.js records every click with its place, batches them, and stays quiet und
     q.click(div, 1, 1); q.on.pagehide?.forEach((f) => f());
     expect(q.sent).toHaveLength(1);
   }
+  // The Flisk top bar lives in a shadow root: its controls are controls, not dead clicks on the host.
+  const s = run();
+  const host = { tagName: 'FLISK-BAR', closest: () => null };
+  const link = { tagName: 'A', href: 'https://flisk.si/', innerText: 'All products', getAttribute: () => null, matches: () => false, getRootNode: () => ({ host }), closest: (q) => (q.startsWith('a') ? link : null) };
+  const icon = { tagName: 'IMG', getRootNode: () => ({ host }), closest: (q) => (q.startsWith('a') ? link : null) };
+  // A component's own shadow inside a link: look outwards through the host.
+  const wrapped = { tagName: 'SPAN', closest: () => null, getRootNode: () => ({ host: { closest: link.closest } }) };
+  s.click(link, 1, 1); s.click(icon, 1, 1); s.click(wrapped, 1, 1);
+  s.on.pagehide.forEach((f) => f());
+  expect(s.sent.filter((m) => m.e === 'click').map((m) => m.l)).toEqual(['flisk.si/', 'flisk.si/', 'flisk.si/']);
+  expect(s.sent.at(-1).c.map((c) => [c.k, c.t])).toEqual([['ctl', 'All products'], ['ctl', 'All products'], ['ctl', 'All products']]);
   // The heatmap's preview frame (#flisk-preview) is not a visit: no pageview, no click listener.
   const p = run({}, { hash: '#flisk-preview' });
   expect(p.sent).toHaveLength(0);
