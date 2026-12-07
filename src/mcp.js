@@ -6,10 +6,10 @@ import { snippets } from './ui.js';
 const PANEL_NAMES = Object.keys(PANELS);
 export const SERVER_INFO = { name: 'flisk-analytics', version: '1.0.0' };
 export const TOOLS = [
-  { name: 'list_sites', description: 'List your websites with visitors in the last 30 days.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'list_sites', description: 'List your websites with daily visitors in the last 30 days.', inputSchema: { type: 'object', properties: {} } },
   { name: 'add_site', description: 'Register a website (domain only, like flisk.sh) and get the install snippets. Safe to call again.', inputSchema: { type: 'object', properties: { domain: { type: 'string' } }, required: ['domain'] } },
   { name: 'install_snippet', description: 'The script tag and the one-command Jekyll installer for a site you already added.', inputSchema: { type: 'object', properties: { site: { type: 'string' } }, required: ['site'] } },
-  { name: 'site_stats', description: 'Visitors, visits, pageviews, bounce rate, duration and the top lists for one site.', inputSchema: { type: 'object', properties: { site: { type: 'string' }, range: { type: 'string', enum: Object.keys(RANGES), default: '30d' }, panels: { type: 'array', items: { type: 'string', enum: PANEL_NAMES }, description: `Default: ${DEFAULT_PANELS.join(', ')}` } }, required: ['site'] } },
+  { name: 'site_stats', description: 'Daily visitors (once per day each, days added up), visits, pageviews, bounce rate, duration and the top lists for one site.', inputSchema: { type: 'object', properties: { site: { type: 'string' }, range: { type: 'string', enum: Object.keys(RANGES), default: '30d' }, panels: { type: 'array', items: { type: 'string', enum: PANEL_NAMES }, description: `Default: ${DEFAULT_PANELS.join(', ')}` } }, required: ['site'] } },
 ];
 
 const text = (value, isError = false) => ({ content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }], ...(isError ? { isError: true } : {}) });

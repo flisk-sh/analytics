@@ -33,7 +33,7 @@ export function fakeCache() {
   return { match: async (k) => { const v = m.get(k.url); return v ? new Response(v) : undefined; }, put: async (k, r) => { m.set(k.url, await r.text()); }, m };
 }
 export const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
-export const beacon = (body, headers = {}) => new Request('https://analytics.flisk.si/e', { method: 'POST', headers: { 'user-agent': UA, origin: 'https://flisk.sh', 'cf-connecting-ip': '203.0.113.9', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+export const beacon = (body, headers = {}) => new Request('https://analytics.flisk.si/e', { method: 'POST', headers: { 'user-agent': UA, 'accept-language': '*', origin: 'https://flisk.sh', 'cf-connecting-ip': '203.0.113.9', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
 
 // A D1 stand-in on Bun's SQLite with the real schema.sql, for tests that need the SQL to actually run.
 const D1_SITES = { 'flisk.sh': 'odykyi', 'chat.flisk.si': 'odykyi', 'theirs.example': 'someone' };

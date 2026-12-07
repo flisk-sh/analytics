@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { fakeCache } from './helpers.js';
-import { countingTier, resetCountingTier, fillBuckets, runSql, fillSeries, resolveWindow, siteLogs, sitesOverview, siteStats, validDomain } from '../src/stats.js';
+import { fillBuckets, runSql, fillSeries, resolveWindow, siteLogs, sitesOverview, siteStats, validDomain } from '../src/stats.js';
 
 const day = (n, now) => new Date(now - n * 86400e3).toISOString().slice(0, 10) + ' 00:00:00';
 
@@ -13,8 +13,7 @@ test('empty days are filled with zero so the chart has no holes', () => {
   expect(s.at(-2).v).toBe(0);
 });
 
-test('site stats: one probe, the five overview queries, then one per panel, and a second call is served from cache', async () => {
-  resetCountingTier();
+test('site stats: the five overview queries, then one per panel, and a second call is served from cache', async () => {
   const seen = [];
   const sql = async (q) => {
     seen.push(q);
@@ -29,13 +28,12 @@ test('site stats: one probe, the five overview queries, then one per panel, and 
   expect(out.current).toEqual({ visitors: 6, visits: 9, pageviews: 65, viewsPerVisit: 7.22, bounceRate: 40, duration: 132 });
   expect(out.live).toBe(3);
   expect(out.panels.sources).toEqual([{ k: 'GitHub', v: 5 }]);
-  expect(seen).toHaveLength(7); // 1 probe + 6
+  expect(seen).toHaveLength(6);
   await siteStats({}, 'flisk.sh', '30d', ['sources'], { sql, cache });
-  expect(seen).toHaveLength(7); // all cached
+  expect(seen).toHaveLength(6); // all cached
   await siteStats({}, 'flisk.sh', '30d', ['sources', 'pages'], { sql, cache });
-  expect(seen).toHaveLength(8); // only the new panel asked
-  expect(seen.slice(1).every((q) => q.includes("index1 = 'flisk.sh'") || q.includes('FROM ('))).toBe(true);
-  resetCountingTier();
+  expect(seen).toHaveLength(7); // only the new panel asked
+  expect(seen.every((q) => q.includes("index1 = 'flisk.sh'") || q.includes('FROM ('))).toBe(true);
 });
 
 test('a refused subquery shows dashes for bounce and duration instead of failing', async () => {
@@ -62,12 +60,12 @@ test('a domain that could break out of the SQL string is refused before any quer
   expect(asked).toBe(0);
 });
 
-test('the sites page asks for every site at once: one query each for visits, languages and served paths', async () => {
+test('the sites page asks for every site at once: one query each for this month, the month before, languages and served paths', async () => {
   const now = Date.now();
   let n = 0;
-  const sql = async () => { n++; return [{ site: 'flisk.sh', t: day(0, now), v: '4' }, { site: 'flisk.sh', t: day(45, now), v: '2' }]; };
+  const sql = async (q) => { n++; return [q.includes("<= NOW() - INTERVAL '30'") ? { site: 'flisk.sh', t: day(45, now), v: '2' } : { site: 'flisk.sh', t: day(0, now), v: '4' }]; };
   const out = await sitesOverview({}, ['flisk.sh', 'chat.flisk.si'], { sql, cache: fakeCache() });
-  expect(n).toBe(3); // not one per site
+  expect(n).toBe(4); // not one per site
   expect(out.find((s) => s.domain === 'flisk.sh')).toMatchObject({ total: 4, previous: 2, change: 100 });
   expect(out.find((s) => s.domain === 'chat.flisk.si')).toMatchObject({ total: 0, change: null });
   expect(out[0].days).toHaveLength(30);
@@ -153,76 +151,21 @@ test('siteLogs: newest events, kind filter, limit clamp, cache, bad domain', asy
   expect(await siteLogs({}, "x'; DROP", {}, { sql, cache })).toBeNull();
 });
 
-test('every visitor count groups by city and no query keeps a raw ${...} placeholder', async () => {
-  const seen = [];
-  const sql = async (q) => { seen.push(q); return []; };
-  await siteStats({}, 'flisk.sh', '30d', ['sources', 'countries', 'pages', 'visitorlangs'], { sql, cache: fakeCache() });
-  expect(seen.length).toBeGreaterThan(5);
-  for (const q of seen) expect(q).not.toContain('${');
-  const counts = seen.filter((q) => q.includes('COUNT(DISTINCT'));
-  expect(counts.length).toBeGreaterThan(5);
-  for (const q of counts.filter((x) => !x.includes('blob9) AS visits') || x.includes('blob12'))) expect(q).toContain("IF(blob12 != ''");
-});
-
-test('the counting rule is picked once: a rejected query moves to the next rule and is logged, a server error is not treated as a rejection', async () => {
-  resetCountingTier();
-  const asked = [];
-  const warned = [];
-  const warn = console.warn; console.warn = (m) => warned.push(m);
-  try {
-    const run = async (q) => { asked.push(q); if (q.includes('concat')) throw new Error('sql 422: Input was invalid: unknown function call: CONCAT'); return []; };
-    expect(await countingTier({}, run)).toBe(1);
-    expect(await countingTier({}, run)).toBe(1);
-    expect(asked).toHaveLength(2);
-    expect(warned[0]).toContain('unknown function call: CONCAT');
-    resetCountingTier();
-    expect(await countingTier({}, async () => { throw new Error('sql 503: down'); })).toBe(0);
-    expect(warned).toHaveLength(1);
-  } finally { console.warn = warn; resetCountingTier(); }
-});
-
-test('the first counting rule keeps the country, so London CA and London UK stay two visitors', async () => {
-  resetCountingTier();
-  const seen = [];
-  await countingTier({}, async (q) => { seen.push(q); return []; });
-  expect(seen[0]).toContain("concat(blob4, '/', blob12)");
-  resetCountingTier();
-});
-
 test('runSql does not retry: a rejected query throws with the original answer', async () => {
   const f = async () => new Response('bad query', { status: 400 });
   await expect(runSql({}, 'SELECT 1', f)).rejects.toThrow('sql 400: bad query');
 });
 
-test('requests that arrive together on a cold Worker share one probe', async () => {
-  resetCountingTier();
-  let probes = 0;
-  const run = async () => { probes++; await new Promise((r) => setTimeout(r, 5)); return []; };
-  await Promise.all([countingTier({}, run), countingTier({}, run), countingTier({}, run)]);
-  expect(probes).toBe(1);
-  resetCountingTier();
-});
-
-test('bad input, an empty site list and the activity log never run the probe', async () => {
-  resetCountingTier();
-  let asked = 0;
-  const sql = async () => { asked++; return []; };
-  expect(await siteStats({}, 'nope', '30d', [], { sql, cache: fakeCache() })).toBeNull();
-  expect(await siteStats({}, 'flisk.sh', 'forever', [], { sql, cache: fakeCache() })).toBeNull();
-  expect(await sitesOverview({}, [], { sql, cache: fakeCache() })).toEqual([]);
-  await siteLogs({}, 'flisk.sh', {}, { sql, cache: fakeCache() });
-  const probes = asked;
-  expect(probes).toBe(1); // only the log query itself, no probe
-  resetCountingTier();
-});
-
-test('a rate limit (429) is not a rejected rule: nothing is remembered and the next request probes again', async () => {
-  resetCountingTier();
-  let n = 0;
-  const limited = async () => { n++; throw new Error('sql 429: slow down'); };
-  expect(await countingTier({}, limited)).toBe(0);
-  expect(await countingTier({}, limited)).toBe(0);
-  expect(n).toBe(2);
-  expect(await countingTier({}, async () => [])).toBe(0);
-  resetCountingTier();
+test('the sites list and the site view count the same thing: the daily hash over the same pageview window, never the city', async () => {
+  const seen = [];
+  const sql = async (q) => { seen.push(q); return []; };
+  await siteStats({}, 'flisk.sh', '30d', ['sources', 'visitorlangs'], { sql, cache: fakeCache() });
+  await sitesOverview({}, ['flisk.sh'], { sql, cache: fakeCache() });
+  for (const q of seen) { expect(q).not.toContain('blob12'); expect(q).not.toContain('${'); }
+  const view = seen.find((q) => q.includes('AS uv'));
+  const list = seen.find((q) => q.includes('AS last'));
+  for (const q of [view, list]) {
+    expect(q).toContain('COUNT(DISTINCT blob8)');
+    expect(q).toContain("blob14 = '' AND timestamp > NOW() - INTERVAL '30' DAY");
+  }
 });

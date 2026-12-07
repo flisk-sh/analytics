@@ -9,6 +9,14 @@ import { recordClicks } from './clicks.js';
 
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|curl|wget|python|node-fetch|axios|go-http|java\/|monitor|uptime|pingdom|phantom|puppeteer|playwright/i;
 export const isBot = (ua) => !ua || BOT.test(ua);
+// Networks that only rent servers: AWS, Google Cloud, DigitalOcean, Hetzner, OVH, Linode, Vultr, Alibaba, Tencent, Huawei Cloud.
+// People do not browse from them, apart from someone running their own VPN there.
+const HOSTING_ASNS = new Set([14618, 16509, 396982, 14061, 24940, 16276, 63949, 20473, 45102, 45090, 132203, 136907]);
+// A bot by what the request itself says. Every real browser sends a Mozilla/ user agent and an Accept-Language.
+export const isBotRequest = (request) => {
+  const ua = request.headers.get('user-agent') || '';
+  return isBot(ua) || !ua.startsWith('Mozilla/') || !request.headers.get('accept-language') || HOSTING_ASNS.has(request.cf?.asn);
+};
 
 export function parseUa(ua = '') {
   const browser = /\bEdg(?:A|iOS)?\//.test(ua) ? 'Edge' : /OPR\/|Opera/.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\/|CriOS/.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Other';
@@ -121,7 +129,7 @@ const done = () => new Response(null, { status: 204, headers: CORS });
 export async function handleBeacon(request, env, now = Date.now()) {
   if (request.method === 'OPTIONS') return done();
   const ua = request.headers.get('user-agent') || '';
-  if (isBot(ua)) return done();
+  if (isBotRequest(request)) return done();
   let b;
   try { b = JSON.parse(await request.text()); } catch { return done(); }
   const site = clip(b?.d, 100).toLowerCase().replace(/^www\./, '');
