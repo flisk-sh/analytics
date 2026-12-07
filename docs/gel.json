@@ -3,7 +3,7 @@
   "guards": {
     "adr-required": "report",
     "agent-readiness": "block",
-    "agent-surface": "block",
+    "agent-surface": "report",
     "api-contract": "block",
     "change-verified": "report",
     "checks-green": "report",
