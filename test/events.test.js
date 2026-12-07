@@ -36,24 +36,32 @@ test('the events panel and the log read events apart from pageviews and link cli
   expect(dashboardPage('odykyi', 'flisk.sh')).toContain("['Events','events']");
 });
 
-test('a.js counts window.flisk() every time and a tagged click once per name', async () => {
+const run = async (privacy) => {
   const src = await Bun.file(new URL('../public/a.js', import.meta.url)).text();
   const sent = [], clicks = [], window = {};
   const script = { getAttribute: (k) => (k === 'data-domain' ? 'flisk.sh' : null) };
   const document = { currentScript: script, referrer: '', visibilityState: 'visible', documentElement: { getAttribute: () => null }, addEventListener() {} };
-  const navigator = { userAgent: 'Mozilla', doNotTrack: '1', sendBeacon: (_, body) => sent.push(JSON.parse(body)) };
+  const navigator = { userAgent: 'Mozilla', ...privacy, sendBeacon: (_, body) => sent.push(JSON.parse(body)) };
   new Function('window', 'document', 'navigator', 'location', 'history', 'addEventListener', 'sessionStorage', 'performance', src)(
     window, document, navigator, { pathname: '/', search: '', hash: '', host: 'flisk.sh' }, {},
     (type, fn) => type === 'click' && clicks.push(fn), { getItem: () => 's', setItem() {} }, { getEntriesByType: () => [] },
   );
   const tagged = (attrs) => {
-    const el = { getAttribute: (k) => attrs[k] ?? null };
-    return { target: { closest: (sel) => (sel.includes('data-cta') ? el : null) } };
+    const el = { getAttribute: (k) => attrs[k] ?? null, matches: () => false, tagName: 'BUTTON' };
+    return { pageX: 0, pageY: 0, target: { closest: (sel) => (sel.includes('data-cta') ? el : null) } };
   };
   window.flisk('key_created');
   window.flisk('key_created');
   for (const e of [tagged({ 'data-cta': 'hero_copy_demo' }), tagged({ 'data-cta': 'hero_copy_demo' }), tagged({ 'data-flisk-event': 'link_published' })]) clicks.forEach((fn) => fn(e));
-  expect(sent.filter((b) => b.e === 'event').map((b) => b.n)).toEqual(['key_created', 'key_created', 'hero_copy_demo', 'link_published']);
+  return sent.filter((b) => b.e === 'event').map((b) => b.n);
+};
+
+test('a.js counts window.flisk() every time and a tagged click once per name', async () => {
+  expect(await run({})).toEqual(['key_created', 'key_created', 'hero_copy_demo', 'link_published']);
+});
+
+test('under Do Not Track or Global Privacy Control only window.flisk() is sent', async () => {
+  for (const privacy of [{ doNotTrack: '1' }, { globalPrivacyControl: true }]) expect(await run(privacy)).toEqual(['key_created', 'key_created']);
 });
 
 test('the tracker stays under the 2 KB gzipped that the sign-in page promises', async () => {

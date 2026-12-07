@@ -30,26 +30,26 @@ if (R) { R = false; return; }
 var q = new URLSearchParams(location.search), g = function (k) { return String(q.get(k) || '').slice(0, 80); };
 P({ p: p, r: document.referrer, u: g('utm_campaign'), us: g('utm_source'), um: g('utm_medium') });
 }
-// Events: flisk('name'), or a click on a tagged element (once per page).
+// Events: flisk('name') or a tagged click.
 var O = {}, E = function (n) { P({ e: 'event', p: location.pathname, n: n }); };
 if (typeof window === 'object') window.flisk = E;
-// Outbound links and downloads: host and path, never the query.
+// Link clicks: host and path, never the query.
 addEventListener('click', function (e) {
-var c = e.target && e.target.closest && e.target.closest('[data-flisk-event],[data-cta]'), n = c && c.getAttribute && (c.getAttribute('data-flisk-event') || c.getAttribute('data-cta'));
-if (n && !O['_' + n]) E(n, O['_' + n] = 1);
 var a = e.target && e.target.closest && e.target.closest('a[href]'), u;
 if (!a) return;
 try { u = new URL(a.href, location.href); } catch (x) { return; }
 if (!/^https?:$/.test(u.protocol)) return;
 if (u.host !== location.host || /\.(zip|pdf|dmg|exe|pkg|tgz|gz|csv|xlsx?|mp4)$/i.test(u.pathname)) P({ e: 'click', p: location.pathname, l: u.host + u.pathname });
 }, true);
-// Click map: place (x share of width, y px) and a short label, in batches of 20. Off with Do Not Track or GPC.
+// Click map and tagged clicks: off with Do Not Track or GPC.
 if (navigator.doNotTrack !== '1' && !navigator.globalPrivacyControl) {
 var q = [], qp = '';
 var F = function () { if (q.length) P({ e: 'clicks', p: qp, v: innerWidth < 768 ? 'mobile' : 'desktop', c: q.splice(0) }); };
 addEventListener('click', function (e) {
 var t = e.target, c = t && t.closest && t.closest('a,button,input,label,select,textarea,summary,[role=button],[role=tab]'), l;
 if (location.pathname !== qp) { F(); qp = location.pathname; }
+var g = t && t.closest && t.closest('[data-flisk-event],[data-cta]'), n = g && (g.getAttribute('data-flisk-event') || g.getAttribute('data-cta'));
+if (n && !O['_' + n]) E(n, O['_' + n] = 1);
 // A field is labelled by its kind, never by what is typed in it.
 if (c) l = c.matches('input,textarea,select,label') ? (c.type || c.tagName).toLowerCase() : (c.getAttribute('aria-label') || c.innerText || c.tagName).replace(/\s+/g, ' ').trim().slice(0, 30);
 else l = t && t.tagName ? t.tagName.toLowerCase() : '';
