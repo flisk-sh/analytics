@@ -61,6 +61,23 @@ test('only the cookie-free landing page can be cached and revalidated', async ()
   }
 });
 
+test('a plain-http request is sent to https with the path and query kept (#11)', async () => {
+  const env = fakeEnv();
+  for (const path of ['/', '/sites?x=1', '/site/flisk.sh']) {
+    const res = await handle(new Request(`http://analytics.flisk.si${path}`), env);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('location')).toBe(`https://analytics.flisk.si${path}`);
+  }
+});
+
+test('the https page is still served, and local dev is not redirected (#11)', async () => {
+  const env = fakeEnv();
+  expect((await handle(new Request('https://analytics.flisk.si/'), env)).status).toBe(200);
+  const local = await handle(new Request('http://localhost:8787/'), env);
+  expect(local.status).toBe(200);
+  expect(local.headers.get('location')).toBeNull();
+});
+
 test('only logins on the list get in, even with a valid GitHub sign-in', async () => {
   const env = fakeEnv();
   expect(allowed(env, 'ODYKYI')).toBe(true);
