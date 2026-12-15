@@ -53,12 +53,19 @@ const PAGES = /^\/(new|tokens|sites|site\/[^/]+(\/install)?)?$/;
 const READ_ONLY_PAGES = /^\/(new|site\/[^/]+(\/install)?)?$/;
 const cookieOf = (request, name) => new RegExp(`(?:^|;\\s*)${name}=([^;]+)`).exec(request.headers.get('cookie') || '')?.[1] || '';
 
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
 export async function handle(request, env) {
   return withSecurityHeaders(await route(request, env));
 }
 
 async function route(request, env) {
   const url = new URL(request.url);
+  // The zone answers this host over plain http as well, so the page and its scripts would travel in clear text on an
+  // open network. Send every non-local http request to https, path and query kept (#11).
+  if (url.protocol === 'http:' && !LOCAL_HOSTS.has(url.hostname)) {
+    return new Response(null, { status: 301, headers: { location: `https://${url.host}${url.pathname}${url.search}` } });
+  }
   const path = url.pathname;
   const method = request.method;
 
