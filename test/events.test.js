@@ -42,9 +42,9 @@ const run = async (privacy) => {
   const script = { getAttribute: (k) => (k === 'data-domain' ? 'flisk.sh' : null) };
   const document = { currentScript: script, referrer: '', visibilityState: 'visible', documentElement: { getAttribute: () => null }, addEventListener() {} };
   const navigator = { userAgent: 'Mozilla', ...privacy, sendBeacon: (_, body) => sent.push(JSON.parse(body)) };
-  new Function('window', 'document', 'navigator', 'location', 'history', 'addEventListener', 'sessionStorage', 'performance', src)(
+  new Function('window', 'document', 'navigator', 'location', 'history', 'addEventListener', 'sessionStorage', 'performance', 'innerWidth', src)(
     window, document, navigator, { pathname: '/', search: '', hash: '', host: 'flisk.sh' }, {},
-    (type, fn) => type === 'click' && clicks.push(fn), { getItem: () => 's', setItem() {} }, { getEntriesByType: () => [] },
+    (type, fn) => type === 'click' && clicks.push(fn), { getItem: () => 's', setItem() {} }, { getEntriesByType: () => [] }, 1280,
   );
   const tagged = (attrs) => {
     const el = { getAttribute: (k) => attrs[k] ?? null, matches: () => false, tagName: 'BUTTON' };

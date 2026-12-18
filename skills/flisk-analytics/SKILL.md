@@ -1,6 +1,6 @@
 ---
 name: flisk-analytics
-description: Add a website to Flisk Analytics, get the install snippet (Jekyll one-liner, plain script tag, Next.js, Worker) and read its visitor numbers. Use when the user asks to add analytics to a site, install the Flisk tracker, or check traffic, top pages, sources or countries for a site they own.
+description: Add a website to Flisk Analytics, get the install snippet (Jekyll one-liner, plain script tag, Next.js, Worker), read its visitor numbers and read a page's click heatmap as data. Use when the user asks to add analytics to a site, install the Flisk tracker, check traffic, top pages, sources or countries, or asks what to change on a page based on where people click and scroll.
 ---
 
 # Flisk Analytics
@@ -23,6 +23,14 @@ Never print or store the key anywhere else. If the tools below are missing, ask 
 - `add_site {domain}`: register a bare domain such as `flisk.sh` (a URL is cleaned to the domain). Safe to repeat.
 - `install_snippet {site}`: the script tag plus the Jekyll, Next.js and Worker variants.
 - `site_stats {site, range, panels}`: `range` is `today`, `7d`, `30d` or `12m`; `panels` picks the top lists (`channels`, `sources`, `campaigns`, `themes`, `pages`, `countries`, `regions`, `cities`, `browsers`, `os`, `devices`).
+- `click_heatmap {site, page, dev, days, limit}`: one page's clicks as data. `sections` and `elements` sum the clicks by section id (`#pricing`) and by element (label, tag, link target, data-cta name); `dead_spots` are clicks on nothing clickable; `scroll.reached` is the share of views that got to each tenth of the page; `summary` says what stands out. `limit: 0` leaves out the raw clicks. Fields: https://github.com/flisk-sh/analytics/blob/main/docs/heatmap-api.md
+
+## Read a heatmap
+
+1. Call `click_heatmap` with `limit: 0` first; ask for raw clicks only when the sums do not answer the question.
+2. Name sections and elements by their ids and labels, with click counts and the days, for example: "#pricing: the See pricing link got 5 clicks; 8 clicks in #faq hit nothing clickable, mostly the paragraph Can I run two projects at once".
+3. Compare with `scroll`: a section few people reach gets few clicks for that reason, not because it is bad.
+4. Below about 30 clicks, say the data is thin before advising a change.
 
 ## Tag links so social visits are not "Direct"
 

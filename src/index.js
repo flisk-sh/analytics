@@ -6,6 +6,7 @@ import { dashboardPage, installPage, loginPage, messagePage, newSitePage, sitesP
 import { addSite, cleanDomain, listDomains, ownerOf } from './sites.js';
 import { bearerLogin, createToken, listTokens, revokeToken } from './tokens.js';
 import { clickMap } from './clicks.js';
+import { heatmap } from './heatmap.js';
 import { mcpResponse } from './mcp.js';
 import { publicFile } from './public-files.js';
 import { notFoundPage } from './not-found.js';
@@ -182,6 +183,19 @@ async function route(request, env) {
       return json(200, await clickMap(env, site, url.searchParams));
     } catch {
       return json(502, { error: 'clicks unavailable' });
+    }
+  }
+  // The heatmap as data for agents: every click, sums by section and element, scroll depth. Docs: docs/heatmap-api.md.
+  if (path === '/api/heatmap' && method === 'GET') {
+    const site = url.searchParams.get('site') || '';
+    if (!validDomain(site) || (await ownerOf(env, site)) !== login) return json(404, { error: 'site not found' });
+    try {
+      return json(200, await heatmap(env, site, url.searchParams));
+    } catch (e) {
+      // Before migrations/0001_heatmap.sql has run, the new columns and the scrolls table are missing.
+      const msg = String(e?.message ?? e);
+      console.error('heatmap failed', site, msg.slice(0, 300));
+      return json(502, { error: /no such (column|table)/i.test(msg) ? 'heatmap not set up: run migrations/0001_heatmap.sql' : 'heatmap unavailable' });
     }
   }
   if (path === '/api/logs' && method === 'GET') {

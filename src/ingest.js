@@ -1,11 +1,11 @@
 // The pageview beacon: one request in, one Analytics Engine data point out. Nothing else is stored.
-// Click-map batches ({ e: 'clicks' }) go to D1 instead (src/clicks.js).
+// Click-map batches ({ e: 'clicks' }) and scroll depth ({ e: 'scroll' }) go to D1 instead (src/clicks.js).
 // No cookie, no IP kept. A visitor is a hash of (secret, day, site, ip, user agent) that changes every day.
 
 export const BLOBS = ['path', 'source', 'channel', 'country', 'browser', 'os', 'device', 'visitor', 'sid', 'campaign', 'region', 'city', 'theme', 'kind', 'target', 'language', 'utm_source', 'utm_medium'];
 // New blobs only ever go at the END: old data points keep their column numbers (see PANELS in src/stats.js).
 
-import { recordClicks } from './clicks.js';
+import { recordClicks, recordScroll } from './clicks.js';
 import { cleanEvent } from './events.js';
 
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|curl|wget|python|node-fetch|axios|go-http|java\/|monitor|uptime|pingdom|phantom|puppeteer|playwright/i;
@@ -139,9 +139,10 @@ export async function handleBeacon(request, env, now = Date.now()) {
   try { originHost = new URL(request.headers.get('origin') || '').hostname.replace(/^www\./, ''); } catch { /* none */ }
   if (originHost && originHost !== site && !originHost.endsWith(`.${site}`)) return done();
   // Click-map batches: D1 with its own daily cap, not Analytics Engine. Do Not Track and Global Privacy Control are honoured here too.
-  if (b.e === 'clicks') {
+  // Scroll depth ({ e: 'scroll' }) goes to D1 the same way, under the same cap.
+  if (b.e === 'clicks' || b.e === 'scroll') {
     if (request.headers.get('dnt') === '1' || request.headers.get('sec-gpc') === '1') return done();
-    await recordClicks(env, site, b, now).catch(() => 0);
+    await (b.e === 'clicks' ? recordClicks : recordScroll)(env, site, b, now).catch(() => 0);
     return done();
   }
   if (!(await underCap(env, now))) return done();
