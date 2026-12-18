@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
 import { CSS } from '../src/css.js';
 
-// The selected KPI tile and the chart tooltip sit on var(--ink), which is near-black in light mode and cream in
-// dark mode. Text on them must use the --oi-* tokens, which flip with the theme, and pass WCAG AA (4.5:1).
+// The selected KPI tile and the chart tooltip sit on var(--ink), the light cream of the dark Ember theme.
+// Text on them must use the --oi-* tokens and pass WCAG AA (4.5:1).
 const lum = (hex) => {
   const c = hex.replace('#', '');
   const f = c.length === 3 ? [...c].map((x) => x + x) : c.match(/../g);
@@ -12,10 +12,9 @@ const lum = (hex) => {
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 const vars = (block) => Object.fromEntries([...block.matchAll(/--([\w-]+):(#[0-9a-f]{3,6})/gi)].map((m) => [m[1], m[2]]));
 
-const light = vars(CSS.match(/:root\{color-scheme[^}]*\}/)[0]);
-const dark = vars(CSS.match(/prefers-color-scheme: dark\)\{:root\{[^}]*\}/)[0]);
+const theme = vars(CSS.match(/:root\{color-scheme[^}]*\}/)[0]);
 
-for (const [name, theme] of [['light', light], ['dark', dark]]) {
+for (const name of ['ember']) {
   for (const t of ['oi-dim', 'oi-mute', 'oi-hi', 'oi-up', 'oi-dn']) {
     test(`${name} mode: --${t} on the ink surface is at least 4.5:1`, () => {
       expect(theme[t]).toBeDefined();
