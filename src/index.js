@@ -49,6 +49,7 @@ async function landingPage(request) {
 
 const STATE = 'fa_state';
 const NEXT = 'fa_next';
+const FRESH = 'fa_fresh';
 const PAGES = /^\/(new|tokens|sites|site\/[^/]+(\/install)?)?$/;
 // Pages that only ever read. `/sites` and `/tokens` also take a POST.
 const READ_ONLY_PAGES = /^\/(new|site\/[^/]+(\/install)?)?$/;
@@ -80,7 +81,11 @@ async function route(request, env) {
   // The Hindi landing page is public, like the signed-out English one at /. No redirect by browser language.
   if (path === '/hi' || path === '/hi/') {
     if (method !== 'GET' && method !== 'HEAD') return new Response(null, { status: 405, headers: { allow: 'GET, HEAD', ...SECURITY } });
-    return html(loginPage('', 'hi'));
+    // Someone signed in who picks हिन्दी in the header gets a way back to their sites, not a second sign-in button.
+    const s = await readSession(env, request).catch(() => null);
+    const res = html(loginPage('', 'hi', !!(s && allowed(env, s.login))));
+    res.headers.append('vary', 'Cookie');
+    return res;
   }
   const file = publicFile(path, method, env.PUBLIC_ORIGIN || url.origin);
   if (file) return file;
@@ -135,19 +140,27 @@ async function route(request, env) {
   if (path === '/new' && method === 'GET') return html(newSitePage(login));
   if (path === '/sites' && method === 'POST') {
     if (!sameOrigin(request, env.PUBLIC_ORIGIN)) return html(messagePage('Not allowed', 'Add sites from the cabinet.', login), 403);
-    const r = await addSite(env, login, (await request.formData().catch(() => null))?.get('domain'));
-    if (r.error) return html(newSitePage(login, r.error), r.status);
+    const typed = (await request.formData().catch(() => null))?.get('domain');
+    const r = await addSite(env, login, typed);
+    if (r.error) return html(newSitePage(login, r.error, String(typed ?? '').slice(0, 253)), r.status);
     const domain = r.domain;
     return redirect(`/site/${domain}/install`);
   }
 
-  if (path === '/tokens' && method === 'GET') return html(tokensPage(login, await listTokens(env, login)));
+  // A new key is shown once on the GET after the POST (post, redirect, get), so reloading the page never makes another key.
+  // It travels in a short, HttpOnly cookie for /tokens only, cleared on that first GET.
+  if (path === '/tokens' && method === 'GET') {
+    const fresh = /^fa_[0-9a-f]{16,64}$/.test(cookieOf(request, FRESH)) ? { token: cookieOf(request, FRESH) } : null;
+    const res = html(tokensPage(login, await listTokens(env, login), fresh));
+    if (fresh) res.headers.append('set-cookie', `${FRESH}=; Path=/tokens; HttpOnly; Secure; SameSite=Strict; Max-Age=0`);
+    return res;
+  }
   if (path === '/tokens' && method === 'POST') {
     if (!sameOrigin(request, env.PUBLIC_ORIGIN)) return html(messagePage('Not allowed', 'Make keys from the cabinet.', login), 403);
     const form = await request.formData().catch(() => null);
     if (form?.get('revoke')) { await revokeToken(env, login, String(form.get('revoke'))); return redirect('/tokens'); }
     const made = await createToken(env, login, form?.get('label'));
-    return html(tokensPage(login, await listTokens(env, login), made));
+    return redirect('/tokens', `${FRESH}=${made.token}; Path=/tokens; HttpOnly; Secure; SameSite=Strict; Max-Age=120`);
   }
 
   const m = /^\/site\/([^/]+)(\/install)?$/.exec(path);

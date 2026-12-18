@@ -235,6 +235,8 @@ button.cp{border:1px solid var(--line);border-radius:999px;padding:3px 10px;back
 @media (max-width:900px){.ri[href="/new"]{display:none}.rgp{padding:5px;gap:0}.ri{width:36px;height:36px}}
 /* Flags in the country and language rows take the place of the letter tile. */
 .ic.fl{background:none;font:13px/1 system-ui,"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;width:18px}
+/* Phones: two KPI tiles per row leave no room for the label beside the number, so the number goes under it and the label wraps. */
+@media (max-width:640px){.k{flex-direction:column;align-items:flex-start;gap:6px}.kc{display:none}.kt>*{white-space:normal;overflow:visible}.kpis .kv{margin:0;font-size:20px}}
 /* Tap targets: the visible look stays the same; the extra reach is an invisible ::after (or padding on the field). */
 .skip-link{min-height:40px}
 .av{position:relative}.av::after{content:"";position:absolute;inset:-8px}
