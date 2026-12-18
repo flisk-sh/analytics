@@ -6,6 +6,8 @@ export const HI = {
   'See where your visitors come from, with no cookies and no consent banner. One GitHub login works across all Flisk sites.': 'देखिए कि आपके विज़िटर कहाँ से आते हैं, बिना कुकी और बिना सहमति बैनर के। एक GitHub लॉगिन सभी Flisk साइटों पर चलता है।',
   'Get a free API key': 'मुफ़्त API कुंजी पाएँ',
   'No card. Sign in with GitHub.': 'कार्ड की ज़रूरत नहीं। GitHub से साइन इन करें।',
+  'Open your sites': 'अपनी साइटें खोलें',
+  'You are signed in.': 'आप साइन इन हैं।',
   'Cookies set on your visitors': 'आपके विज़िटरों पर सेट की गई कुकी',
   'No cookies, no consent banner': 'न कुकी, न सहमति बैनर',
   'One script tag, under 2 KB gzipped': 'एक स्क्रिप्ट टैग, gzip के बाद 2 KB से कम',

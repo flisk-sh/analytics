@@ -122,6 +122,19 @@ export function fillBuckets(rows, step, count, now = Date.now()) {
   }
   return out;
 }
+// Daily rows added up into weeks that start on Monday, as toStartOfInterval would. Daily visitors are added up day by day
+// anyway, so the weekly number is the same "daily visitors" the tiles show.
+export function weeksOf(rows) {
+  const by = new Map();
+  for (const r of rows) {
+    const t = Date.parse(`${String(r.t).slice(0, 19).replace(' ', 'T')}Z`);
+    if (!Number.isFinite(t)) continue;
+    const k = bucketKey(t, 'WEEK'), e = by.get(k) || { t: k, v: 0, pv: 0, vs: 0 };
+    e.v += num(r.v); e.pv += num(r.pv ?? r.v); e.vs += num(r.vs ?? r.v);
+    by.set(k, e);
+  }
+  return [...by.values()];
+}
 export function fillSeries(rows, range, now = Date.now()) {
   const { step, count, end } = resolveWindow({ range }, now);
   return fillBuckets(rows, step, count, end);
@@ -132,7 +145,8 @@ async function overview(env, site, w, sql) {
   const [cur, prev, series, sess] = await Promise.all([
     sql(`SELECT SUM(_sample_interval) AS pv, COUNT(DISTINCT ${VISITOR}) AS uv, COUNT(DISTINCT blob9) AS visits ${base(site, win(w))}`),
     sql(`SELECT SUM(_sample_interval) AS pv, COUNT(DISTINCT ${VISITOR}) AS uv, COUNT(DISTINCT blob9) AS visits ${base(site, win(w, true))}`),
-    sql(`SELECT toStartOfInterval(timestamp, INTERVAL '1' ${step}) AS t, COUNT(DISTINCT ${VISITOR}) AS v, SUM(_sample_interval) AS pv, COUNT(DISTINCT blob9) AS vs ${base(site, win(w))} GROUP BY t ORDER BY t`),
+    // Analytics Engine has no WEEK unit ("unsupported time unit: WEEK"): weeks are days added up, below.
+    sql(`SELECT toStartOfInterval(timestamp, INTERVAL '1' ${step === 'WEEK' ? 'DAY' : step}) AS t, COUNT(DISTINCT ${VISITOR}) AS v, SUM(_sample_interval) AS pv, COUNT(DISTINCT blob9) AS vs ${base(site, win(w))} GROUP BY t ORDER BY t`),
     // Bounce and duration need a subquery. If Analytics Engine refuses it these two show a dash instead of failing the page.
     sql(`SELECT COUNT() AS sessions, SUM(IF(pv = 1, 1, 0)) AS bounces, AVG(dur) AS dur FROM (SELECT blob9 AS sid, SUM(_sample_interval) AS pv, toUnixTimestamp(MAX(timestamp)) - toUnixTimestamp(MIN(timestamp)) AS dur ${base(site, win(w))} GROUP BY sid)`).catch(() => null),
   ]);
@@ -144,7 +158,7 @@ async function overview(env, site, w, sql) {
     return { visitors: num(x.uv), visits, pageviews: pv, viewsPerVisit: visits ? +(pv / visits).toFixed(2) : null,
       bounceRate: sessions ? Math.round((num(s.bounces) / sessions) * 100) : null, duration: sessions ? Math.round(num(s.dur)) : null };
   };
-  return { current: metrics(a, sess?.[0]), previous: metrics(p, null), step: step.toLowerCase(), from: w.from ?? null, to: w.to ?? null, series: fillBuckets(series, step, w.count, w.end) };
+  return { current: metrics(a, sess?.[0]), previous: metrics(p, null), step: step.toLowerCase(), from: w.from ?? null, to: w.to ?? null, series: fillBuckets(step === 'WEEK' ? weeksOf(series) : series, step, w.count, w.end) };
 }
 
 async function languages(site, w, sql) {

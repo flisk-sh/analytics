@@ -47,7 +47,7 @@ test('the heatmap page select is 32px tall on desktop and 40px on touch widths',
 // The standalone 404 page has its own inline style: its one text link was 20px tall.
 test('the not-found page link reaches a 40px hit area through an invisible extension', () => {
   const page = notFoundPage();
-  expect(page).toContain('a{color:#2357b8;position:relative}a::after{content:"";position:absolute;inset:-12px -10px}');
+  expect(page).toContain('a{color:#ff7a5c;position:relative}a::after{content:"";position:absolute;inset:-12px -10px}');
 });
 
 // Text fields need a visible focus ring at 3:1 or better (WCAG 1.4.11). Inputs already have one; selects and textareas
