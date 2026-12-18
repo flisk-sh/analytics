@@ -41,12 +41,26 @@ export function suggestLanguages(countries, pages) {
     if (lang) add(lang, 'country', v, `visitors from ${k}`);
   }
   return [...found].filter(([lang]) => !served.has(lang))
-    .map(([lang, e]) => ({ k: nameOf(lang), v: Math.max(e.country, e.domain), n: [...new Set(e.notes)].slice(0, 2).join(', ') }))
+    .map(([lang, e]) => ({ k: nameOf(lang), flag: flagOf(lang), v: Math.max(e.country, e.domain), n: [...new Set(e.notes)].slice(0, 2).join(', ') }))
     .sort((a, b) => b.v - a.v || a.k.localeCompare(b.k)).slice(0, 10);
 }
 
 // A flag to show next to a language. A language is not a country, so this is the country most people think of; English is the baseline and has none.
 const FLAG_BY_LANG = { ko: 'KR', ja: 'JP', zh: 'CN', de: 'DE', fr: 'FR', es: 'ES', it: 'IT', pt: 'PT', nl: 'NL', pl: 'PL', tr: 'TR', ru: 'RU', uk: 'UA', sv: 'SE', no: 'NO', nb: 'NO', da: 'DK', fi: 'FI', cs: 'CZ', sk: 'SK', el: 'GR', hu: 'HU', ro: 'RO', bg: 'BG', hr: 'HR', sr: 'RS', lt: 'LT', lv: 'LV', et: 'EE', he: 'IL', ar: 'SA', fa: 'IR', th: 'TH', vi: 'VN', id: 'ID', ms: 'MY', fil: 'PH', hi: 'IN', sl: 'SI', bn: 'BD', ur: 'PK', ta: 'IN' };
+// The flag for a country as Cloudflare names it in English ("Ukraine" -> 🇺🇦), or '' for a name that is not a country.
+const toFlag = (cc) => String.fromCodePoint(...[...cc].map((ch) => 0x1f1e6 + ch.charCodeAt(0) - 65));
+const CC_BY_NAME = new Map();
+// Retired and special codes share an English name with a current country (DD and DE are both "Germany", SU and RU "Russia"): skip them.
+const NOT_A_FLAG = new Set(['AN', 'BU', 'CS', 'DD', 'DY', 'EA', 'EU', 'EZ', 'FX', 'HV', 'IC', 'NH', 'NT', 'QO', 'RH', 'SU', 'TP', 'UK', 'UN', 'VD', 'YD', 'YU', 'ZR', 'XA', 'XB', 'XK']);
+for (let a = 65; a <= 90; a++) for (let b = 65; b <= 90; b++) {
+  const cc = String.fromCharCode(a, b);
+  if (NOT_A_FLAG.has(cc)) continue;
+  try { const n = regionNames?.of(cc); if (n && n !== cc && !CC_BY_NAME.has(n)) CC_BY_NAME.set(n, cc); } catch { /* not a region */ }
+}
+// Kosovo has no ISO code but a flag in most emoji fonts.
+if (regionNames) try { CC_BY_NAME.set(regionNames.of('XK'), 'XK'); } catch { /* skip */ }
+export const countryFlag = (name) => { const cc = CC_BY_NAME.get(String(name)); return cc ? toFlag(cc) : ''; };
+
 export const flagOf = (lang) => { const c = FLAG_BY_LANG[lang]; return c ? String.fromCodePoint(...[...c].map((ch) => 0x1f1e6 + ch.charCodeAt(0) - 65)) : '🌐'; };
 
 // Languages a site could add: what its visitors' browsers ask for (blob16 rows: {site, k, v}), without English

@@ -18,7 +18,7 @@ test('English is never suggested and a language already served under /ko/ is lef
 test('the languages panel is built from the countries and the pages', async () => {
   const sql = async (q) => (q.includes('blob4 AS k') ? [{ k: 'Japan', v: '2' }] : q.includes('blob1 AS k') ? [{ k: '/shop.jp', v: '1' }] : q.includes('GROUP BY t') || q.includes('FROM (SELECT') ? [] : [{ pv: '1', uv: '1', visits: '1' }]);
   const out = await siteStats({}, 'citable.flisk.si', '30d', ['languages'], { sql, cache: cache() });
-  expect(out.panels.languages).toEqual([{ k: 'Japanese', v: 2, n: '.jp domain scanned, visitors from Japan' }]);
+  expect(out.panels.languages).toEqual([{ k: 'Japanese', flag: '🇯🇵', v: 2, n: '.jp domain scanned, visitors from Japan' }]);
 });
 
 test('current visitors comes from its own query, not from the range overview', async () => {
@@ -45,7 +45,7 @@ test('the visitor languages panel counts visitors per browser language with thei
     return [{ pv: '10', uv: '10', visits: '10' }];
   };
   const out = await siteStats({}, 'fleet.flisk.si', '30d', ['visitorlangs'], { sql, cache: cache() });
-  expect(out.panels.visitorlangs).toEqual([{ k: 'Dutch', code: 'nl', v: 6, n: '60%' }, { k: 'German', code: 'de', v: 2, n: '20%' }]);
+  expect(out.panels.visitorlangs).toEqual([{ k: 'Dutch', code: 'nl', flag: '🇳🇱', v: 6, n: '60%' }, { k: 'German', code: 'de', flag: '🇩🇪', v: 2, n: '20%' }]);
   expect(seen.find((q) => q.includes('blob16 AS k'))).toContain("blob16 != ''");
 });
 

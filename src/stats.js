@@ -3,7 +3,7 @@
 
 import { deadByDevice } from './clicks.js';
 import { insights } from './insights.js';
-import { languagesToAdd, nameOf, suggestLanguages } from './languages.js';
+import { countryFlag, flagOf, languagesToAdd, nameOf, suggestLanguages } from './languages.js';
 
 const DATASET = 'flisk_analytics';
 // A visitor is the daily hash (blob8, see visitorHash in ingest.js). It changes every day, so a distinct count over
@@ -136,7 +136,8 @@ async function panel(env, site, w, key, sql) {
   const col = PANELS[key], kind = KIND[key] || '';
   const agg = kind ? 'SUM(_sample_interval)' : `COUNT(DISTINCT ${VISITOR})`;
   const rows = await sql(`SELECT ${col} AS k, ${agg} AS v ${base(site, win(w), kind)} AND ${col} != '' GROUP BY k ORDER BY v DESC LIMIT 10`);
-  if (key === 'visitorlangs') return withShare(rows.map((r) => ({ k: nameOf(String(r.k)), code: String(r.k), v: num(r.v) })), num((await sql(`SELECT COUNT(DISTINCT ${VISITOR}) AS uv ${base(site, win(w))}`))[0]?.uv));
+  if (key === 'visitorlangs') return withShare(rows.map((r) => ({ k: nameOf(String(r.k)), code: String(r.k), flag: flagOf(String(r.k)), v: num(r.v) })), num((await sql(`SELECT COUNT(DISTINCT ${VISITOR}) AS uv ${base(site, win(w))}`))[0]?.uv));
+  if (key === 'countries') return rows.map((r) => ({ k: String(r.k), flag: countryFlag(r.k), v: num(r.v) }));
   return rows.map((r) => ({ k: String(r.k), v: num(r.v) }));
 }
 
