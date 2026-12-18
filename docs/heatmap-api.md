@@ -50,7 +50,7 @@ Clicks recorded by an older `a.js` have only `x`, `y`, `dead` and `label`; their
 
 ## Scroll depth
 
-`a.js` keeps the lowest point of the page a view has shown and sends it once, when the page is left or hidden (or the route changes in a single-page app), as a share of the page height. The server keeps only a count per page, device, day and tenth of the page: no visitor id, no time of day. Not sent under Do Not Track or Global Privacy Control. Each view is one D1 row write, counted in `CLICKS_PER_DAY`.
+`a.js` keeps the lowest point of the page a view has shown and sends it, as a share of the page height, when the page is hidden or left (or the route changes in a single-page app). If the visitor comes back to the tab and scrolls further, it sends the new depth with the old one, and the server moves that view to the deeper tenth instead of counting it twice. A reload sends no scroll depth, as it sends no pageview. The server keeps only a count per page, device, day and tenth of the page: no visitor id, no time of day. Not sent under Do Not Track or Global Privacy Control. Each view is one D1 row write, counted in `CLICKS_PER_DAY`.
 
 ## Privacy
 

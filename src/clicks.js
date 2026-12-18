@@ -25,7 +25,7 @@ export function cleanClicks(b) {
   const page = cleanPage(b?.p);
   return b.c.slice(0, 30)
     .map((c) => ({
-      x: Math.round(Number(c?.x) * 100), y: Math.round(Number(c?.y)), k: c?.k === 'ctl' ? 'ctl' : 'dead', t: str(c?.t, 60),
+      x: Math.round(Number(c?.x) * 100), y: Math.round(Number(c?.y)), k: c?.k === 'ctl' ? 'ctl' : 'dead', t: c?.k === 'ctl' ? str(c?.t, 60) : str(c?.t, 60).toLowerCase(),
       h: px(c?.h, 100000), w: px(c?.w, 10000), g: cleanTag(c?.g), s: cleanId(c?.s), a: String(c?.a ?? '').slice(0, 300), n: cleanEvent(c?.n), i: str(c?.i, 200).replace(/\s+/g, ' ').slice(0, 60),
     }))
     .filter((c) => Number.isFinite(c.x) && Number.isFinite(c.y) && c.x >= 0 && c.x <= 100 && c.y >= 0 && c.y < 100000)
@@ -76,14 +76,25 @@ export async function recordClicks(env, site, b, now = Date.now()) {
   return list.length;
 }
 
-// Scroll depth from a.js: { e: 'scroll', p, v, m: 0..1, h }. Kept as counts per tenth of the page (0, 10, .. 100), per page,
-// device and day: one row written per page view at most, no visitor id, and the rows stay few. Shares the CLICKS_PER_DAY cap.
+// Scroll depth from a.js: { e: 'scroll', p, v, m, f }. m is the share of the page height the view reached (over 1 on a page
+// shorter than the window, so it is capped at 1). Kept as counts per tenth of the page (0, 10, .. 100), per page, device and
+// day: no visitor id, and the rows stay few. A view is sent again only when it got deeper after the tab was hidden and shown
+// again; then f is the share it sent before, and the view moves from that tenth to the new one instead of counting twice.
+// Shares the CLICKS_PER_DAY cap.
+const tenth = (v) => Math.floor(Math.min(1, v) * 10 + 1e-9) * 10;
 export async function recordScroll(env, site, b, now = Date.now()) {
-  const dev = str(b?.v, 10), m = Number(b?.m);
-  if (!DEVS.has(dev) || !Number.isFinite(m) || m < 0 || m > 1) return 0;
-  const page = cleanPage(b?.p), depth = Math.floor(m * 10 + 1e-9) * 10, day = today(now);
+  const dev = str(b?.v, 10), m = typeof b?.m === 'number' ? b.m : NaN, f = typeof b?.f === 'number' ? b.f : NaN;
+  if (!DEVS.has(dev) || !Number.isFinite(m) || m < 0) return 0;
+  const page = cleanPage(b?.p), depth = tenth(m), day = today(now);
+  const from = Number.isFinite(f) && f >= 0 ? tenth(f) : -1;
+  if (from >= depth) return 0;
   if (!(await underClickCap(env, day, 1))) return 0;
-  await env.DB.batch([bump(env, day, 1), env.DB.prepare('INSERT INTO scrolls (site, day, page, dev, depth, n) VALUES (?, ?, ?, ?, ?, 1) ON CONFLICT(site, day, page, dev, depth) DO UPDATE SET n = n + 1').bind(site, day, page, dev, depth)]);
+  const key = [site, day, page, dev];
+  await env.DB.batch([
+    bump(env, day, 1),
+    ...(from >= 0 ? [env.DB.prepare('UPDATE scrolls SET n = n - 1 WHERE site = ? AND day = ? AND page = ? AND dev = ? AND depth = ? AND n > 0').bind(...key, from)] : []),
+    env.DB.prepare('INSERT INTO scrolls (site, day, page, dev, depth, n) VALUES (?, ?, ?, ?, ?, 1) ON CONFLICT(site, day, page, dev, depth) DO UPDATE SET n = n + 1').bind(...key, depth),
+  ]);
   return 1;
 }
 

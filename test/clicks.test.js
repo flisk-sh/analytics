@@ -144,7 +144,7 @@ test('a.js records every click with its place, batches them, and stays quiet und
   expect(b.c).toEqual([
     { x: 0.5, y: 121, k: 'ctl', t: 'Get started', w: 400, g: 'BUTTON' },
     { x: 0.25, y: 300, k: 'ctl', t: 'email', w: 400, g: 'INPUT' },
-    { x: 0.999, y: 2000, k: 'dead', t: 'div', w: 400, g: 'DIV', i: '' },
+    { x: 0.999, y: 2000, k: 'dead', t: 'DIV', w: 400, g: 'DIV', i: '' },
   ]);
   t.on.pagehide.forEach((f) => f());
   expect(t.sent).toHaveLength(2); // nothing queued, nothing sent
