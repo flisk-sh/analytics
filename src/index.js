@@ -4,7 +4,7 @@ import { CORS, handleBeacon, markOwner } from './ingest.js';
 import { DEFAULT_PANELS, siteLogs, siteStats, sitesOverview, validDomain } from './stats.js';
 import { dashboardPage, installPage, loginPage, messagePage, newSitePage, sitesPage, tokensPage } from './ui.js';
 import { addSite, cleanDomain, listDomains, ownerOf } from './sites.js';
-import { bearerLogin, createToken, listTokens, revokeToken } from './tokens.js';
+import { bearerLogin, createToken, isProbeKey, listTokens, revokeToken } from './tokens.js';
 import { clickMap } from './clicks.js';
 import { heatmap } from './heatmap.js';
 import { mcpResponse } from './mcp.js';
@@ -118,7 +118,9 @@ async function route(request, env) {
   const isApi = path.startsWith('/api/');
   if (path === '/mcp') {
     const who = await bearerLogin(env, request);
-    return who ? mcpResponse(request, env, who) : json(401, { error: 'send Authorization: Bearer <key>. Make a key at /tokens.' });
+    if (who) return mcpResponse(request, env, who);
+    if (await isProbeKey(env, request)) return mcpResponse(request, env, '', { probeOnly: true });
+    return json(401, { error: 'send Authorization: Bearer <key>. Make a key at /tokens.' });
   }
   const session = await readSession(env, request);
   const bearer = isApi && !session ? await bearerLogin(env, request) : '';

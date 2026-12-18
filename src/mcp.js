@@ -45,7 +45,7 @@ async function call(env, login, name, args = {}) {
 const reply = (id, result) => ({ jsonrpc: '2.0', id, result });
 const fail = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
 
-export async function mcpResponse(request, env, login) {
+export async function mcpResponse(request, env, login, { probeOnly = false } = {}) {
   const send = (body, status = 200) => new Response(body === null ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
   let msg;
@@ -56,6 +56,7 @@ export async function mcpResponse(request, env, login) {
   if (msg.method === 'ping') return send(reply(msg.id, {}));
   if (msg.method === 'tools/list') return send(reply(msg.id, { tools: TOOLS }));
   if (msg.method === 'tools/call') {
+    if (probeOnly) return send(fail(msg.id, -32001, "This is GEL's probe key: it can list the tools but not call them."));
     try { return send(reply(msg.id, await call(env, login, msg.params?.name, msg.params?.arguments))); } catch (e) {
       return e.code ? send(fail(msg.id, e.code, e.message)) : send(reply(msg.id, text(e.message || 'failed', true)));
     }
