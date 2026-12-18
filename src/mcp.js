@@ -2,6 +2,7 @@
 import { DEFAULT_PANELS, PANELS, RANGES, siteStats, sitesOverview, validDomain } from './stats.js';
 import { addSite, listDomains, ownerOf } from './sites.js';
 import { snippets } from './ui.js';
+import { heatmap } from './heatmap.js';
 
 const PANEL_NAMES = [...Object.keys(PANELS), 'insights'];
 export const SERVER_INFO = { name: 'flisk-analytics', version: '1.0.0' };
@@ -10,6 +11,7 @@ export const TOOLS = [
   { name: 'add_site', description: 'Register a website (domain only, like flisk.sh) and get the install snippets. Safe to call again.', inputSchema: { type: 'object', properties: { domain: { type: 'string' } }, required: ['domain'] } },
   { name: 'install_snippet', description: 'The script tag and the one-command Jekyll installer for a site you already added.', inputSchema: { type: 'object', properties: { site: { type: 'string' } }, required: ['site'] } },
   { name: 'site_stats', description: 'Daily visitors (once per day each, days added up), visits, pageviews, bounce rate, duration, the top lists and plain-sentence insights for one site.', inputSchema: { type: 'object', properties: { site: { type: 'string' }, range: { type: 'string', enum: Object.keys(RANGES), default: '30d' }, panels: { type: 'array', items: { type: 'string', enum: PANEL_NAMES }, description: `Default: ${DEFAULT_PANELS.join(', ')}` } }, required: ['site'] } },
+  { name: 'click_heatmap', description: 'The click heatmap of one page as data: every click (x as a share of page width, y in px, page height, viewport, device, element, section id, link target, dead or not), the clicks summed by section and by element, the dead-click spots, scroll depth and short sentences on what stands out. Use it to say what to change on a page.', inputSchema: { type: 'object', properties: { site: { type: 'string' }, page: { type: 'string', default: '/' }, dev: { type: 'string', enum: ['all', 'desktop', 'mobile'], default: 'all' }, days: { type: 'integer', minimum: 1, maximum: 30, default: 30 }, limit: { type: 'integer', minimum: 0, maximum: 2000, default: 500, description: 'Most raw clicks to return. 0 for the sums only.' } }, required: ['site'] } },
 ];
 
 const text = (value, isError = false) => ({ content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }], ...(isError ? { isError: true } : {}) });
@@ -32,6 +34,10 @@ async function call(env, login, name, args = {}) {
     await mine(env, login, args.site);
     const out = await siteStats(env, args.site, args.range || '30d', [...(args.panels || DEFAULT_PANELS), 'insights']);
     return out ? text(out) : text('Unknown range. Use today, 7d, 30d or 12m.', true);
+  }
+  if (name === 'click_heatmap') {
+    await mine(env, login, args.site);
+    return text(await heatmap(env, args.site, args));
   }
   throw Object.assign(new Error(`Unknown tool ${name}`), { code: -32602 });
 }

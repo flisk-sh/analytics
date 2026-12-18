@@ -25,11 +25,11 @@ test('a click batch writes one D1 row per click, with position, kind and target,
   expect(JSON.stringify(e.DB.db.query('SELECT * FROM clicks').all())).not.toMatch(/203\.0\.113\.9|sid/);
 });
 
-test('bad clicks are dropped: out of range, unknown kind becomes dead, long labels clipped, at most 30 per batch', () => {
+test('bad clicks are dropped: out of range, unknown kind becomes dead, long labels clipped to 60, at most 30 per batch', () => {
   expect(cleanClicks({ v: 'tablet', c: [{ x: 0.5, y: 1 }] })).toEqual([]);
   expect(cleanClicks({ v: 'mobile', c: 'no' })).toEqual([]);
   const out = cleanClicks({ v: 'mobile', p: 'nope', c: [{ x: 1.5, y: 1 }, { x: -0.1, y: 1 }, { x: 0.2, y: -3 }, { x: 'a', y: 1 }, { x: 0.2, y: 4, k: 'weird', t: 'x'.repeat(99) }] });
-  expect(out).toEqual([{ page: '/', dev: 'mobile', x: 20, y: 4, k: 'dead', t: 'x'.repeat(40) }]);
+  expect(out).toEqual([{ page: '/', dev: 'mobile', x: 20, y: 4, k: 'dead', t: 'x'.repeat(60), h: 0, w: 0, g: '', s: '', a: '', n: '', i: '' }]);
   expect(cleanClicks({ v: 'mobile', c: Array.from({ length: 50 }, () => ({ x: 0.1, y: 1 })) })).toHaveLength(30);
 });
 
@@ -141,7 +141,11 @@ test('a.js records every click with its place, batches them, and stays quiet und
   t.on.pagehide.forEach((f) => f());
   const b = t.sent[1];
   expect([b.e, b.d, b.p, b.v]).toEqual(['clicks', 'x.flisk.si', '/', 'mobile']);
-  expect(b.c).toEqual([{ x: 0.5, y: 121, k: 'ctl', t: 'Get started' }, { x: 0.25, y: 300, k: 'ctl', t: 'email' }, { x: 0.999, y: 2000, k: 'dead', t: 'div' }]);
+  expect(b.c).toEqual([
+    { x: 0.5, y: 121, k: 'ctl', t: 'Get started', w: 400, g: 'BUTTON' },
+    { x: 0.25, y: 300, k: 'ctl', t: 'email', w: 400, g: 'INPUT' },
+    { x: 0.999, y: 2000, k: 'dead', t: 'div', w: 400, g: 'DIV', i: '' },
+  ]);
   t.on.pagehide.forEach((f) => f());
   expect(t.sent).toHaveLength(2); // nothing queued, nothing sent
   for (let i = 0; i < 20; i++) t.click(div, 1, 1);
@@ -171,7 +175,7 @@ test('a.js records every click with its place, batches them, and stays quiet und
 
 test('on chat no label that could hold typed words is stored', async () => {
   const saved = [];
-  const env = { DB: { prepare: (sql) => ({ bind: (...a) => ({ sql, a, first: async () => null }) }), batch: async (list) => saved.push(...list.filter((q) => q.sql.startsWith('INSERT INTO clicks ')).map((q) => q.a.at(-1))) } };
+  const env = { DB: { prepare: (sql) => ({ bind: (...a) => ({ sql, a, first: async () => null }) }), batch: async (list) => saved.push(...list.filter((q) => q.sql.startsWith('INSERT INTO clicks ')).map((q) => q.a[7])) } };
   const c = [{ x: 0.5, y: 10, k: 'ctl', t: 'my medical question' }, { x: 0.5, y: 10, k: 'dead', t: 'span' }];
   await recordClicks(env, 'chat.flisk.si', batch(c));
   await recordClicks(env, 'flisk.sh', batch(c));

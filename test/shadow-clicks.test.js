@@ -21,7 +21,7 @@ test('a search field inside a shadow root is stored by its kind, never by what w
   const input = { tagName: 'INPUT', type: 'search', value: 'secret words', innerText: 'secret words', getAttribute: () => null, matches: () => true, getRootNode: () => ({ host }), closest: (q) => (q.startsWith('a,') ? input : null) };
   on.click.forEach((f) => f({ target: host, composedPath: () => [input, host], pageX: 1, pageY: 1 }));
   on.pagehide.forEach((f) => f());
-  expect(sent.at(-1).c).toEqual([{ x: 0.001, y: 1, k: 'ctl', t: 'search' }]);
+  expect(sent.at(-1).c).toEqual([{ x: 0.001, y: 1, k: 'ctl', t: 'search', w: 400, g: 'INPUT' }]);
   expect(JSON.stringify(sent)).not.toContain('secret');
 });
 

@@ -34,7 +34,7 @@ Cookieless web analytics for the Flisk sites, using a Cloudflare Worker and Anal
 - [Sign in](${home}): GitHub sign-in is limited to allowed logins; dashboards and site data are private.
 - [Source and setup](https://github.com/flisk-sh/analytics): tracker installation and local development.
 - MCP: ${home}mcp. Requires Authorization: Bearer <key>, made in the signed-in cabinet at /tokens.
-- Authenticated tools: list_sites, add_site, install_snippet, site_stats. The same key works on /api/sites, /api/stats and /api/clicks.
+- Authenticated tools: list_sites, add_site, install_snippet, site_stats, click_heatmap. The same key works on /api/sites, /api/stats, /api/clicks and /api/heatmap (a page's clicks by section and element, dead clicks and scroll depth as JSON).
 `,
     '/robots.txt': `User-agent: *
 Disallow: /

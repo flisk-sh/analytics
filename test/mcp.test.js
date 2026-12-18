@@ -26,13 +26,13 @@ test('/mcp refuses no key, a wrong key and a key of someone off the list', async
   expect((await rpc(env, token, { jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(401);
 });
 
-test('initialize and tools/list describe the four tools', async () => {
+test('initialize and tools/list describe the five tools', async () => {
   const env = fakeEnv();
   const { token } = await createToken(env, 'odykyi', 'a');
   const init = await (await rpc(env, token, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26' } })).json();
   expect(init.result.serverInfo.name).toBe('flisk-analytics');
   const list = await (await rpc(env, token, { jsonrpc: '2.0', id: 2, method: 'tools/list' })).json();
-  expect(list.result.tools.map((t) => t.name)).toEqual(['list_sites', 'add_site', 'install_snippet', 'site_stats']);
+  expect(list.result.tools.map((t) => t.name)).toEqual(['list_sites', 'add_site', 'install_snippet', 'site_stats', 'click_heatmap']);
   expect((await rpc(env, token, { jsonrpc: '2.0', method: 'notifications/initialized' })).status).toBe(202);
 });
 
