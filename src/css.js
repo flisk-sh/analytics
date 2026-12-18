@@ -227,6 +227,12 @@ kbd{font:11px var(--mono);padding:3px 7px;border-radius:7px;border:1px solid var
 .hero{padding:16px 14px 14px;border-radius:24px}.htop{flex-direction:column;align-items:flex-start}.hx{grid-template-columns:minmax(0,1fr);padding:18px 2px 14px;gap:18px}.hh{font-size:40px}.gauge{max-width:420px;width:100%;margin:0 auto}
 .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.trio{grid-template-columns:minmax(0,1fr)}.tick{position:static}.ph{padding:26px 20px}.ph h1{font-size:36px}.login{display:block}.lc{padding:36px 22px}.srch{width:auto;border-right:1px solid var(--line)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.tw{overflow-x:auto}}
+html,body{overflow-x:clip}
+[role=button][tabindex]:focus-visible,.cp:focus-visible,.mx:focus-visible,.ri:focus-visible,.ask:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.k[role=button]:focus-visible{outline-offset:3px;border-radius:18px}
+button.cp{border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--panel);cursor:pointer}button.cp:hover{color:var(--ink)}
+.pnone{margin:0;padding:18px 14px;color:var(--dim);font-size:13.5px}.pnone[hidden]{display:none}.pnone q{color:var(--ink)}
+@media (max-width:900px){.ri[href="/new"]{display:none}.rgp{padding:5px;gap:0}.ri{width:36px;height:36px}}
 /* Tap targets: the visible look stays the same; the extra reach is an invisible ::after (or padding on the field). */
 .skip-link{min-height:40px}
 .av{position:relative}.av::after{content:"";position:absolute;inset:-8px}
