@@ -3,15 +3,13 @@ import { handle } from '../src/index.js';
 
 const home = async () => (await handle(new Request('https://analytics.flisk.si/'), {})).text();
 
-test('the home page declares color-scheme: light dark', async () => {
-  const html = await home();
-  expect(html).toMatch(/color-scheme:\s*light dark/i);
+// The Ember look is dark only: one near-black warm theme, so the browser draws its own controls dark too.
+test('the home page declares color-scheme: dark', async () => {
+  expect(await home()).toMatch(/color-scheme:\s*dark/i);
 });
 
-test('the home page CSS has a prefers-color-scheme: dark block overriding background and text colours', async () => {
-  const html = await home();
-  const darkBlock = html.match(/@media\s*\(\s*prefers-color-scheme:\s*dark\s*\)\s*\{[\s\S]*?\}\s*\}/);
-  expect(darkBlock).not.toBeNull();
-  expect(darkBlock[0]).toContain('--bg:#161614');
-  expect(darkBlock[0]).toContain('--ink:');
+test('the page background is near-black and the text is light', async () => {
+  const root = (await home()).match(/:root\{color-scheme[^}]*\}/)[0];
+  expect(root).toContain('--bg:#0d0a09');
+  expect(root).toContain('--ink:#f7ede8');
 });
