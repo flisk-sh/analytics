@@ -15,7 +15,7 @@ const env = (over = {}) => fakeEnv({ DB: sqliteD1(), ...over });
 const batch = (c, over = {}) => ({ d: 'flisk.sh', e: 'clicks', p: '/', v: 'desktop', s: 'sid', c, ...over });
 
 // a.js in a small fake browser with a real-looking tree: elements know their parent, id and text.
-function browser({ nav = {}, height = 4000 } = {}) {
+function browser({ nav = {}, height = 4000, reload = false } = {}) {
   const src = require('node:fs').readFileSync(new URL('../public/a.js', import.meta.url), 'utf8');
   const sent = [], on = {}, docOn = {};
   const el = (tagName, props = {}, parent = null) => {
@@ -37,7 +37,7 @@ function browser({ nav = {}, height = 4000 } = {}) {
   };
   const document = { currentScript: { getAttribute: (k) => (k === 'data-domain' ? 'flisk.sh' : null) }, documentElement: { getAttribute: () => null, scrollWidth: 1280, scrollHeight: height }, referrer: '', visibilityState: 'visible', addEventListener: (k, f) => { (docOn[k] ||= []).push(f); } };
   const loc = { pathname: '/', search: '', hash: '', href: 'https://flisk.sh/', host: 'flisk.sh' };
-  const g = { document, navigator: { userAgent: 'Chrome', sendBeacon: (_u, b) => { sent.push(JSON.parse(b)); return true; }, ...nav }, location: loc, history: { pushState() {} }, sessionStorage: { getItem: () => 'sid', setItem() {} }, addEventListener: (k, f) => { (on[k] ||= []).push(f); }, innerWidth: 1280, innerHeight: 800, scrollY: 0, URL, URLSearchParams, setTimeout: (f) => f() };
+  const g = { document, navigator: { userAgent: 'Chrome', sendBeacon: (_u, b) => { sent.push(JSON.parse(b)); return true; }, ...nav }, location: loc, history: { pushState() {} }, sessionStorage: { getItem: () => 'sid', setItem() {} }, addEventListener: (k, f) => { (on[k] ||= []).push(f); }, innerWidth: 1280, innerHeight: 800, scrollY: 0, performance: { getEntriesByType: () => [{ type: reload ? 'reload' : 'navigate' }] }, URL, URLSearchParams, setTimeout: (f) => f() };
   const win = new Function(...Object.keys(g), `${src}; return { scroll: (y) => { scrollY = y; } };`)(...Object.values(g));
   const click = (target, pageX, pageY) => on.click.forEach((f) => f({ target, composedPath: () => [target], pageX, pageY }));
   const hide = () => on.pagehide.forEach((f) => f());
@@ -58,7 +58,7 @@ test('a.js sends page height, viewport, tag, section id, link target, data-cta a
   b.hide();
   const c = b.sent.find((m) => m.e === 'clicks').c;
   expect(c[0]).toEqual({ x: 0.5, y: 3100, k: 'ctl', t: 'Read the docs', h: 4000, w: 1280, g: 'A', s: 'pricing', n: 'pricing_docs', a: 'flisk.sh/docs/#install' });
-  expect(c[1]).toEqual({ x: 0.25, y: 3600, k: 'dead', t: 'p', h: 4000, w: 1280, g: 'P', s: 'faq', i: 'Can I run two projects at once? Yes, each gets its own ports' });
+  expect(c[1]).toEqual({ x: 0.25, y: 3600, k: 'dead', t: 'P', h: 4000, w: 1280, g: 'P', s: 'faq', i: 'Can I run two projects at once? Yes, each gets its own ports' });
   expect(c[2].a).toBe('github.com/flisk-sh/flisk-cli#top'); // the query never leaves the page
   expect(JSON.stringify(b.sent)).not.toContain('utm_source=x');
 });
@@ -70,7 +70,24 @@ test('a.js sends the scroll depth once per page view, as a share of the page hei
   b.hide();
   b.hide(); // pagehide and visibilitychange both fire: still one beacon
   const s = b.sent.filter((m) => m.e === 'scroll');
-  expect(s).toEqual([{ e: 'scroll', p: '/', v: 'desktop', m: 0.5, d: 'flisk.sh', s: 'sid', t: '' }]);
+  expect(s).toEqual([{ e: 'scroll', p: '/', v: 'desktop', m: 0.5, f: -1, d: 'flisk.sh', s: 'sid', t: '' }]);
+});
+
+test('a view hidden and shown again sends its depth again only when it got deeper, with the depth it sent before', () => {
+  const b = browser({ height: 4000 });
+  b.scroll(1200); // 2000 of 4000
+  b.hide(); // a tab switch
+  b.hide(); // back, no further: nothing new
+  b.scroll(2400); // 3200 of 4000
+  b.hide(); // the page is left
+  expect(b.sent.filter((m) => m.e === 'scroll').map((m) => [m.m, m.f])).toEqual([[0.5, -1], [0.8, 0.5]]);
+});
+
+test('a reload sends no scroll depth, as it sends no pageview', () => {
+  const b = browser({ height: 1000, reload: true });
+  b.scroll(200);
+  b.hide();
+  expect(b.sent).toEqual([]);
 });
 
 test('a.js sends the depth of the page being left when a single-page app changes route', () => {
@@ -132,7 +149,7 @@ test('a scroll beacon adds one view to its tenth of the page, under the click ca
   for (const m of [0.05, 0.42, 0.49, 1]) await handleBeacon(sb(m), e, NOW);
   await handleBeacon(sb(0.7), e, NOW); // past the cap of 4
   await handleBeacon(sb(0.7, {}, { dnt: '1' }), e, NOW + 864e5);
-  for (const bad of [1.5, -0.1, 'x']) await handleBeacon(sb(bad), e, NOW + 864e5);
+  for (const bad of [-0.1, 'x', Infinity]) await handleBeacon(sb(bad), e, NOW + 864e5);
   await handleBeacon(sb(0.3, { v: 'tv' }), e, NOW + 864e5);
   expect(e.DB.db.query('SELECT site, day, page, dev, depth, n FROM scrolls ORDER BY depth').all()).toEqual([
     { site: 'flisk.sh', day: '2026-12-18', page: '/', dev: 'mobile', depth: 0, n: 1 },
@@ -140,6 +157,17 @@ test('a scroll beacon adds one view to its tenth of the page, under the click ca
     { site: 'flisk.sh', day: '2026-12-18', page: '/', dev: 'mobile', depth: 100, n: 1 },
   ]);
   expect(e.points).toHaveLength(0);
+});
+
+test('a deeper second beacon for the same view moves it to the new tenth; a page shorter than the window counts as the bottom', async () => {
+  const e = env();
+  const sb = (m, f) => beacon({ d: 'flisk.sh', e: 'scroll', p: '/', v: 'desktop', m, f });
+  await handleBeacon(sb(0.5, -1), e, NOW);
+  await handleBeacon(sb(0.8, 0.5), e, NOW); // the same view, deeper after a tab switch
+  await handleBeacon(sb(0.55, 0.5), e, NOW); // same tenth: nothing changes
+  await handleBeacon(sb(1.4, -1), e, NOW); // a short page
+  const rows = e.DB.db.query("SELECT depth, n FROM scrolls WHERE n > 0 ORDER BY depth").all();
+  expect(rows).toEqual([{ depth: 80, n: 1 }, { depth: 100, n: 1 }]);
 });
 
 test('scrollDepth gives the share of views that reached each tenth and the median', () => {
