@@ -1,0 +1,40 @@
+# Deploys analytics.flisk.si once Flisk CI is green on main, so a merged change (GEL's MCP fixes included) goes live
+# without a person. It first brings the remote D1 up to date (scripts/d1-migrate.mjs: schema.sql, then each new file
+# in migrations/ once), so a merge that changes the schema deploys itself too.
+# CLOUDFLARE_API_TOKEN comes from the rotator in flisk-sh/secrets (target "analytics"); CLOUDFLARE_ACCOUNT_ID is an org
+# secret. A missing secret fails the run: a green deploy that deployed nothing would hide it.
+name: Deploy
+on:
+  workflow_run:
+    workflows: [Flisk CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy-analytics
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Secrets present
+        run: |
+          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" ]]; then echo "::error::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is empty: see flisk-sh/secrets AGENTS.md"; exit 1; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - name: Bring the D1 up to date
+        run: bun scripts/d1-migrate.mjs
+      - name: Deploy the Worker
+        run: bunx wrangler@4 deploy

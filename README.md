@@ -29,7 +29,7 @@ Workers Free is 100,000 requests a day for the whole account, shared with chat, 
 
 1. `bunx wrangler@4 d1 create analytics`, put the id in `wrangler.toml`, then `bunx wrangler@4 d1 execute analytics --remote --file schema.sql`.
 2. Create a GitHub OAuth app with callback `https://analytics.flisk.si/auth/callback`, then set the secrets listed in `wrangler.toml`.
-3. `bunx wrangler@4 deploy`.
+3. `bunx wrangler@4 deploy`. After that, `main` deploys itself: `.github/workflows/deploy.yml` runs once Flisk CI is green, applies `schema.sql` and any new file in `migrations/` to the remote D1 (`scripts/d1-migrate.mjs`), then deploys. A new migration must apply to the live D1 as it is; `schema.sql` keeps the full shape for a new database.
 4. Add `a.js` and `install/jekyll` to the website repo, add the include to its layout, check the dashboard for one real pageview, then remove Plausible and add the Growth link.
 
 ## For agents (MCP and skill)
