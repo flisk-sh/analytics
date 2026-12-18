@@ -22,3 +22,6 @@ CREATE INDEX IF NOT EXISTS clicks_page ON clicks (site, page, dev, day);
 CREATE TABLE IF NOT EXISTS click_days (day TEXT PRIMARY KEY, n INTEGER NOT NULL);
 -- Scroll depth (src/clicks.js): page views per tenth of the page reached (depth 0, 10, .. 100), per day. No visitor id.
 CREATE TABLE IF NOT EXISTS scrolls (site TEXT NOT NULL, day TEXT NOT NULL, page TEXT NOT NULL, dev TEXT NOT NULL, depth INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (site, day, page, dev, depth));
+-- Owner visits recorded before the beacon dropped them (src/stats.js hiddenFilter): left out of every chart, list and log.
+-- country and city as the log shows them, os as parseUa names it (macOS, Windows, iOS ...), before in epoch ms.
+CREATE TABLE IF NOT EXISTS hidden_visits (owner TEXT NOT NULL, country TEXT NOT NULL, city TEXT NOT NULL, os TEXT NOT NULL, before INTEGER NOT NULL);
