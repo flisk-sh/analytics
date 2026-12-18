@@ -88,8 +88,10 @@ async function route(request, env) {
   if (path === '/auth/login') {
     const state = crypto.randomUUID();
     // The "Get a free API key" button goes to /tokens after sign-in, where the key is made. Anything else lands on the sites list.
-    const afterLogin = url.searchParams.get('utm_campaign') === 'free-key' ? '/tokens' : '/';
-    return redirect(githubAuthorizeUrl(env, state), [`${STATE}=${state}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`, `${NEXT}=${afterLogin}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`]);
+    // A signed-out visitor to a cabinet page signs in with ?next=<that page> and comes back to it.
+    const want = url.searchParams.get('next') || '';
+    const afterLogin = url.searchParams.get('utm_campaign') === 'free-key' ? '/tokens' : PAGES.test(want) ? want : '/';
+    return redirect(githubAuthorizeUrl(env, state), [`${STATE}=${state}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`, `${NEXT}=${encodeURIComponent(afterLogin)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`]);
   }
   if (path === '/auth/callback') {
     const state = url.searchParams.get('state') || '';
@@ -97,11 +99,13 @@ async function route(request, env) {
     if (!code || !state || state !== cookieOf(request, STATE)) return html(loginPage('Sign-in expired. Try again.'), 400);
     const login = await githubLogin(env, code).catch(() => null);
     if (!login) return html(loginPage('GitHub did not sign you in. Try again.'), 400);
-    if (!allowed(env, login)) return html(loginPage(`${login} is not on the list yet.`), 403);
+    if (!allowed(env, login)) return html(loginPage(`${login} is not on the list yet. Flisk Analytics is invite only for now: ask at hello@flisk.sh.`), 403);
     // Without the secret the cookie cannot be read back, so sign-in would loop with no message.
     if (!env.SESSION_SECRET) return html(loginPage('This site is not set up for sign-in yet: the session secret is missing. An administrator has to set SESSION_SECRET.'), 503);
-    // Only the two known targets are honoured; the cookie is never used as a free-form redirect.
-    const next = cookieOf(request, NEXT) === '/tokens' ? '/tokens' : '/';
+    // Only cabinet pages (PAGES) are honoured; the cookie is never used as a free-form redirect.
+    let next = '/';
+    try { next = decodeURIComponent(cookieOf(request, NEXT)); } catch { /* keep / */ }
+    if (!PAGES.test(next)) next = '/';
     return redirect(next, [await makeSession(env, login), `${STATE}=; Path=/; Max-Age=0`, `${NEXT}=; Path=/; Max-Age=0`]);
   }
   if (path === '/logout' && method === 'POST') {
@@ -118,10 +122,11 @@ async function route(request, env) {
   const session = await readSession(env, request);
   const bearer = isApi && !session ? await bearerLogin(env, request) : '';
   if (!bearer && (!session || !allowed(env, session.login))) {
-    if (isApi) return json(401, { error: 'sign in' });
+    // Agents get told how to authenticate, and whether the key they sent was refused.
+    if (isApi) return json(401, { error: request.headers.has('authorization') ? 'API key not accepted. Make a new key at /tokens and send Authorization: Bearer fa_<key>.' : 'send Authorization: Bearer <key>. Make a key at /tokens.' });
     if (path === '/') return landingPage(request);
     // Only real pages show the sign-in; any other address is a plain 404.
-    return PAGES.test(path) ? html(loginPage()) : html(notFoundPage(), 404);
+    return PAGES.test(path) ? html(loginPage('', 'en', path)) : html(notFoundPage(), 404);
   }
   const login = bearer || session.login;
   // The owner's own visits to their sites are not counted: mark this IP and browser as theirs for the day (see isOwnVisit).

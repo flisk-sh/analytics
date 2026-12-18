@@ -21,6 +21,8 @@ export function publicFile(path, method, origin) {
   const hiHome = new URL('/hi/', origin).href;
   // Every URL lists the whole set, itself included.
   const alternates = [['en', home], ['hi', hiHome], ['x-default', home]].map(([l, u]) => `<xhtml:link rel="alternate" hreflang="${l}" href="${u}"/>`).join('');
+  // security.txt must not expire (RFC 9116): always about six months ahead, from the start of today (UTC).
+  const expires = new Date(Math.floor(Date.now() / 864e5) * 864e5 + 180 * 864e5).toISOString();
   const bodies = {
     '/favicon.ico': FAVICON,
     '/apple-touch-icon.png': TOUCH_ICON,
@@ -37,11 +39,13 @@ Cookieless web analytics for the Flisk sites, using a Cloudflare Worker and Anal
 - Authenticated tools: list_sites, add_site, install_snippet, site_stats, click_heatmap. The same key works on /api/sites, /api/stats, /api/clicks and /api/heatmap (a page's clicks by section and element, dead clicks and scroll depth as JSON).
 `,
     '/robots.txt': `User-agent: *
+Allow: /$
+Allow: /hi/$
 Disallow: /
 Sitemap: ${home}sitemap.xml
 `,
     '/.well-known/security.txt': `Contact: mailto:security@flisk.si
-Expires: 2027-01-01T00:00:00.000Z
+Expires: ${expires}
 Preferred-Languages: en
 Canonical: ${home}.well-known/security.txt
 `,

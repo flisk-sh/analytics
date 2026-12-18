@@ -254,6 +254,8 @@ button.cp{border:1px solid var(--line);border-radius:999px;padding:3px 10px;back
 }
 .logs select{min-height:32px}
 @media (max-width:760px){.logs select{min-height:40px}}
+/* Devanagari has no glyphs in the mono font, and letter-spacing cuts the line that joins its letters. */
+:lang(hi) :is(.m,.kl,.th,.tabs,.seg,.ctl,.btn,.ctabs a,.gbtn,.lang>summary){font-family:var(--sans);letter-spacing:0;text-transform:none}
 select:focus-visible,textarea:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 `;
