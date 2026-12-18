@@ -104,7 +104,7 @@ const cleanPath = (p) => { const s = clip(p, 200); return s.startsWith('/') ? s.
 let sitesAt = 0;
 let sitesSet = new Set();
 let siteOwners = new Map();
-export function resetSitesCache() { sitesAt = 0; sitesSet = new Set(); siteOwners = new Map(); }
+export function resetSitesCache() { sitesAt = 0; sitesSet = new Set(); siteOwners = new Map(); resetMarksCache(); }
 export async function knownSites(env, now = Date.now()) {
   if (now - sitesAt < 60_000 && sitesAt) return sitesSet;
   try {
@@ -117,27 +117,47 @@ export async function knownSites(env, now = Date.now()) {
 }
 
 // A site's owner is not a visitor. On a *.flisk.si site the browser sends the owner's analytics sign-in cookie with
-// the beacon (same site, SameSite=Lax). Elsewhere (flisk.sh) it does not, so each signed-in dashboard page leaves a
-// mark for the day in the free Cache API: a keyed hash of the IP and browser, never the IP itself.
-const OWN = 'https://own.invalid/';
+// the beacon (same site, SameSite=Lax). Elsewhere (flisk.sh) it does not, so each signed-in dashboard page records a
+// mark for the day in D1 (owner_marks): a keyed hash of the IP and browser, never the IP itself. D1, not the Cache API:
+// the beacon also runs on flisk.sh's own zone, and the Cache API is per zone. Each isolate reads the day's marks at most
+// once a minute, so a beacon costs no extra read.
+const dayOf = (now) => new Date(now).toISOString().slice(0, 10);
 async function ownKey(env, request, now) {
   const ip = request.headers.get('cf-connecting-ip') || '';
   const ua = request.headers.get('user-agent') || '';
-  const day = new Date(now).toISOString().slice(0, 10);
-  return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${env.HASH_SECRET || ''}|own|${day}|${ip}|${ua}`))).slice(0, 32);
+  return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${env.HASH_SECRET || ''}|own|${dayOf(now)}|${ip}|${ua}`))).slice(0, 32);
 }
-export async function markOwner(env, request, login, now = Date.now(), cache = globalThis.caches?.default) {
-  if (!cache || !login) return;
-  const key = new Request(OWN + (await ownKey(env, request, now)));
-  await cache.put(key, new Response(login, { headers: { 'cache-control': 'max-age=86400' } })).catch(() => {});
+let marksAt = 0;
+let marksDay = '';
+let marks = new Map();
+export function resetMarksCache() { marksAt = 0; marksDay = ''; marks = new Map(); }
+async function todaysMarks(env, now) {
+  const day = dayOf(now);
+  if (marksDay === day && now - marksAt < 60_000) return marks;
+  try {
+    const { results } = await env.DB.prepare('SELECT key, owner FROM owner_marks WHERE day = ?').bind(day).all();
+    marks = new Map((results || []).map((r) => [r.key, r.owner]));
+    marksDay = day;
+    marksAt = now;
+  } catch { /* no table yet: keep the last marks */ }
+  return marks;
 }
-export async function isOwnVisit(env, request, site, now = Date.now(), cache = globalThis.caches?.default) {
+export async function markOwner(env, request, login, now = Date.now()) {
+  if (!login) return;
+  const key = await ownKey(env, request, now);
+  if ((await todaysMarks(env, now)).get(key) === login) return; // already marked today: no write
+  const day = dayOf(now);
+  try {
+    await env.DB.prepare('INSERT OR IGNORE INTO owner_marks (day, key, owner) VALUES (?, ?, ?)').bind(day, key, login).run();
+    await env.DB.prepare('DELETE FROM owner_marks WHERE day < ?').bind(dayOf(now - 86400_000)).run();
+    marks.set(key, login);
+  } catch { /* no table yet */ }
+}
+export async function isOwnVisit(env, request, site, now = Date.now()) {
   const owner = siteOwners.get(site);
   if (!owner) return false;
   if ((await readSession(env, request, now))?.login === owner) return true;
-  if (!cache) return false;
-  const hit = await cache.match(new Request(OWN + (await ownKey(env, request, now)))).catch(() => null);
-  return !!hit && (await hit.text()) === owner;
+  return (await todaysMarks(env, now)).get(await ownKey(env, request, now)) === owner;
 }
 
 // An approximate daily cap per data centre, kept in the free Cache API: a read and a write, no billed storage.

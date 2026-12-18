@@ -25,3 +25,6 @@ CREATE TABLE IF NOT EXISTS scrolls (site TEXT NOT NULL, day TEXT NOT NULL, page 
 -- Owner visits recorded before the beacon dropped them (src/stats.js hiddenFilter): left out of every chart, list and log.
 -- country and city as the log shows them, os as parseUa names it (macOS, Windows, iOS ...), before in epoch ms.
 CREATE TABLE IF NOT EXISTS hidden_visits (owner TEXT NOT NULL, country TEXT NOT NULL, city TEXT NOT NULL, os TEXT NOT NULL, before INTEGER NOT NULL);
+-- Owner marks (src/ingest.js markOwner): a keyed hash of IP and browser per signed-in owner per day, never the IP.
+-- A beacon from a matching hash on the owner's site is dropped. Rows older than yesterday are deleted as new ones come.
+CREATE TABLE IF NOT EXISTS owner_marks (day TEXT NOT NULL, key TEXT NOT NULL, owner TEXT NOT NULL, PRIMARY KEY (day, key));
