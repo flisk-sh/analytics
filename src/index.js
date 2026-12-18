@@ -1,6 +1,6 @@
 import { allowed, githubAuthorizeUrl, githubLogin } from './auth.js';
 import { clearSession, makeSession, readSession, sameOrigin } from './session.js';
-import { CORS, handleBeacon } from './ingest.js';
+import { CORS, handleBeacon, markOwner } from './ingest.js';
 import { DEFAULT_PANELS, siteLogs, siteStats, sitesOverview, validDomain } from './stats.js';
 import { dashboardPage, installPage, loginPage, messagePage, newSitePage, sitesPage, tokensPage } from './ui.js';
 import { addSite, cleanDomain, listDomains, ownerOf } from './sites.js';
@@ -124,6 +124,8 @@ async function route(request, env) {
     return PAGES.test(path) ? html(loginPage()) : html(notFoundPage(), 404);
   }
   const login = bearer || session.login;
+  // The owner's own visits to their sites are not counted: mark this IP and browser as theirs for the day (see isOwnVisit).
+  if (session && !isApi && method === 'GET') await markOwner(env, request, session.login);
 
   if (path === '/' && (method === 'GET' || method === 'HEAD')) {
     const response = html(method === 'HEAD' ? null : sitesPage(login));
