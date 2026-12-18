@@ -25,12 +25,13 @@ Workers Free is 100,000 requests a day for the whole account, shared with chat, 
     bun test
     bun scripts/dev.mjs      # http://localhost:8815/dev-login, fake bindings and synthetic numbers
 
-## Deploy (not done yet)
+## Deploy
 
-1. `bunx wrangler@4 d1 create analytics`, put the id in `wrangler.toml`, then `bunx wrangler@4 d1 execute analytics --remote --file schema.sql`.
-2. Create a GitHub OAuth app with callback `https://analytics.flisk.si/auth/callback`, then set the secrets listed in `wrangler.toml`.
-3. `bunx wrangler@4 deploy`.
-4. Add `a.js` and `install/jekyll` to the website repo, add the include to its layout, check the dashboard for one real pageview, then remove Plausible and add the Growth link.
+Merging to `main` deploys. When Flisk CI is green on the push, [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) runs the tests again, applies `schema.sql` (it only creates what is missing), runs `wrangler deploy` for analytics.flisk.si and flisk.sh/_f/e, and checks that `/health` answers. To deploy again without a merge: `gh workflow run deploy.yml -R flisk-sh/analytics`.
+
+The Cloudflare token (`CLOUDFLARE_API_TOKEN`) is made and replaced by [flisk-sh/secrets](https://github.com/flisk-sh/secrets) (target `analytics`); never make or paste one by hand. `CLOUDFLARE_ACCOUNT_ID` is an organization secret.
+
+Worker secrets (GitHub OAuth app, listed in `wrangler.toml`) are set once with `bunx wrangler@4 secret put`; deploys keep them.
 
 ## For agents (MCP and skill)
 
