@@ -25,9 +25,8 @@ jobs:
       - name: Measure
         id: measure
         run: |
-          cp bench/north-star.json /tmp/old.json 2>/dev/null || echo '{}' > /tmp/old.json
           node bench/north-star.mjs --write
-          echo "changed=$(node bench/north-star-changed.mjs /tmp/old.json bench/north-star.json)" >> "$GITHUB_OUTPUT"
+          echo "changed=$(node bench/north-star-changed.mjs)" >> "$GITHUB_OUTPUT"
       - name: App token
         id: app
         if: steps.measure.outputs.changed == 'yes'
