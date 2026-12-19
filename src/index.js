@@ -24,6 +24,8 @@ const SECURITY = {
   'content-security-policy': "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'unsafe-inline' https://flisk.si https://flisk.sh https://flisk.sh; img-src 'self' data: https:; frame-src https:; form-action 'self'; connect-src 'self' https://flisk.sh https://flisk.sh; frame-ancestors 'self'; base-uri 'none'",
 };
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+// API errors for agents: \`error\` (the sentence, kept for older clients), a stable \`code\` and a \`hint\` that says what to do next.
+const apiError = (status, code, error, hint) => json(status, { error, code, hint });
 const html = (body, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...SECURITY } });
 const redirect = (location, cookie) => { const h = new Headers({ location }); if (cookie) for (const c of [].concat(cookie)) h.append('set-cookie', c); return new Response(null, { status: 303, headers: h }); };
 
@@ -124,13 +126,14 @@ async function route(request, env) {
     const who = await bearerLogin(env, request);
     if (who) return mcpResponse(request, env, who);
     if (await isProbeKey(env, request)) return mcpResponse(request, env, '', { probeOnly: true });
-    return json(401, { error: 'send Authorization: Bearer <key>. Make a key at /tokens.' });
+    return apiError(401, 'bad_key', 'send Authorization: Bearer <key>. Make a key at /tokens.', 'Make a key at https://analytics.flisk.si/tokens and send it as Authorization: Bearer <key>.');
   }
   const session = await readSession(env, request);
   const bearer = isApi && !session ? await bearerLogin(env, request) : '';
   if (!bearer && (!session || !allowed(env, session.login))) {
-    // Agents get told how to authenticate, and whether the key they sent was refused.
-    if (isApi) return json(401, { error: request.headers.has('authorization') ? 'API key not accepted. Make a new key at /tokens and send Authorization: Bearer fa_<key>.' : 'send Authorization: Bearer <key>. Make a key at /tokens.' });
+    // A key that was sent and refused says so; with no key at all, say how to authenticate.
+    if (isApi && request.headers.has('authorization')) return apiError(401, 'bad_key', 'API key not accepted.', 'Make a new key at https://analytics.flisk.si/tokens and send it as Authorization: Bearer <key>.');
+    if (isApi) return apiError(401, 'sign_in', 'sign in', 'Send Authorization: Bearer <key> (make one at /tokens), or sign in with GitHub in a browser.');
     if (path === '/') return landingPage(request);
     // Only real pages show the sign-in; any other address is a plain 404.
     return PAGES.test(path) ? html(loginPage('', 'en', false, path)) : html(notFoundPage(), 404);
@@ -187,47 +190,47 @@ async function route(request, env) {
   }
   if (path === '/api/stats' && method === 'GET') {
     const site = url.searchParams.get('site') || '';
-    if (!validDomain(site) || (await ownerOf(env, site)) !== login) return json(404, { error: 'site not found' });
+    if (!validDomain(site) || (await ownerOf(env, site)) !== login) return apiError(404, 'site_not_found', 'site not found', 'Use a domain from GET /api/sites, or add it first (MCP tool add_site).');
     const parts = (url.searchParams.get('parts') ?? DEFAULT_PANELS.join(',')).split(',').filter(Boolean);
     try {
       const q = url.searchParams;
       const out = await siteStats(env, site, q.get('range') || '30d', parts, { from: q.get('from') ?? undefined, to: q.get('to') ?? undefined, by: q.get('by') ?? undefined });
-      return out ? json(200, out) : json(400, { error: 'bad range' });
+      return out ? json(200, out) : apiError(400, 'bad_range', 'bad range', 'Use range=today, 7d, 30d or 12m, or from and to in epoch ms (at most 400 days).');
     } catch (e) {
       console.error('stats failed', site, String(e?.message ?? e).slice(0, 300));
-      return json(502, { error: 'stats unavailable' });
+      return apiError(502, 'stats_unavailable', 'stats unavailable', 'Analytics Engine did not answer. Try again in a minute.');
     }
   }
   if (path === '/api/clicks' && method === 'GET') {
     const site = url.searchParams.get('site') || '';
-    if (!validDomain(site) || (await ownerOf(env, site)) !== login) return json(404, { error: 'site not found' });
+    if (!validDomain(site) || (await ownerOf(env, site)) !== login) return apiError(404, 'site_not_found', 'site not found', 'Use a domain from GET /api/sites, or add it first (MCP tool add_site).');
     try {
       return json(200, await clickMap(env, site, url.searchParams));
     } catch {
-      return json(502, { error: 'clicks unavailable' });
+      return apiError(502, 'clicks_unavailable', 'clicks unavailable', 'The click store did not answer. Try again in a minute.');
     }
   }
   // The heatmap as data for agents: every click, sums by section and element, scroll depth. Docs: docs/heatmap-api.md.
   if (path === '/api/heatmap' && method === 'GET') {
     const site = url.searchParams.get('site') || '';
-    if (!validDomain(site) || (await ownerOf(env, site)) !== login) return json(404, { error: 'site not found' });
+    if (!validDomain(site) || (await ownerOf(env, site)) !== login) return apiError(404, 'site_not_found', 'site not found', 'Use a domain from GET /api/sites, or add it first (MCP tool add_site).');
     try {
       return json(200, await heatmap(env, site, url.searchParams));
     } catch (e) {
       // Before migrations/0001_heatmap.sql has run, the new columns and the scrolls table are missing.
       const msg = String(e?.message ?? e);
       console.error('heatmap failed', site, msg.slice(0, 300));
-      return json(502, { error: /no such (column|table)/i.test(msg) ? 'heatmap not set up: run migrations/0001_heatmap.sql' : 'heatmap unavailable' });
+      return (/no such (column|table)/i.test(msg) ? apiError(502, 'heatmap_not_set_up', 'heatmap not set up: run migrations/0001_heatmap.sql', 'The database predates the heatmap columns. The owner runs migrations/0001_heatmap.sql once.') : apiError(502, 'heatmap_unavailable', 'heatmap unavailable', 'The click store did not answer. Try again in a minute.'));
     }
   }
   if (path === '/api/logs' && method === 'GET') {
     const site = url.searchParams.get('site') || '';
-    if (!validDomain(site) || (await ownerOf(env, site)) !== login) return json(404, { error: 'site not found' });
+    if (!validDomain(site) || (await ownerOf(env, site)) !== login) return apiError(404, 'site_not_found', 'site not found', 'Use a domain from GET /api/sites, or add it first (MCP tool add_site).');
     try {
       return json(200, { site, events: await siteLogs(env, site, { limit: url.searchParams.get('limit') || 50, kind: url.searchParams.get('kind') || '' }) });
     } catch (e) {
       console.error('logs failed', e?.message);
-      return json(502, { error: 'logs unavailable' });
+      return apiError(502, 'logs_unavailable', 'logs unavailable', 'Analytics Engine did not answer. Try again in a minute.');
     }
   }
   return html(notFoundPage(), 404);

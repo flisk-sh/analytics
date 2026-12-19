@@ -1,4 +1,5 @@
 import { serverCardJson } from './server-card.js';
+import { openapiJson } from './openapi.js';
 // Flisk's existing icon: https://github.com/flisk-sh/flisk.si/blob/main/assets/favicon.svg
 const FAVICON = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\" viewBox=\"0 0 64 64\">\n  <defs>\n    <linearGradient id=\"bg\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\">\n      <stop offset=\"0\" stop-color=\"#040A12\"/>\n      <stop offset=\"0.6\" stop-color=\"#07131D\"/>\n      <stop offset=\"1\" stop-color=\"#0B2A22\"/>\n    </linearGradient>\n    <linearGradient id=\"bolt\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\">\n      <stop offset=\"0\" stop-color=\"#6EE7A0\"/>\n      <stop offset=\"1\" stop-color=\"#22C55E\"/>\n    </linearGradient>\n  </defs>\n  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"url(#bg)\"/>\n  <g transform=\"translate(32 32) scale(0.6) translate(-276 -91)\">\n    <polygon points=\"283,50 252,98 273,98 261,132 300,82 278,82\" fill=\"url(#bolt)\"/>\n  </g>\n</svg>\n";
 // Flisk touch icon from https://tools.flisk.si/apple-touch-icon.png
@@ -10,10 +11,13 @@ const TYPES = {
   '/llms.txt': 'text/plain; charset=utf-8',
   '/robots.txt': 'text/plain; charset=utf-8',
   '/.well-known/security.txt': 'text/plain; charset=utf-8',
+  '/openapi.json': 'application/json; charset=utf-8',
   '/.well-known/mcp-server-card.json': 'application/json; charset=utf-8',
   '/.well-known/mcp/server-card.json': 'application/json; charset=utf-8',
 };
 
+// security.txt says Expires half a year ahead of today (RFC 9116 wants under a year), so it never runs out and nobody
+// has to bump a date by hand.
 export function publicFile(path, method, origin) {
   if (!Object.hasOwn(TYPES, path)) return null;
   if (method !== 'GET' && method !== 'HEAD') return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } });
@@ -21,8 +25,6 @@ export function publicFile(path, method, origin) {
   const hiHome = new URL('/hi/', origin).href;
   // Every URL lists the whole set, itself included.
   const alternates = [['en', home], ['hi', hiHome], ['x-default', home]].map(([l, u]) => `<xhtml:link rel="alternate" hreflang="${l}" href="${u}"/>`).join('');
-  // security.txt must not expire (RFC 9116): always about six months ahead, from the start of today (UTC).
-  const expires = new Date(Math.floor(Date.now() / 864e5) * 864e5 + 180 * 864e5).toISOString();
   const bodies = {
     '/favicon.ico': FAVICON,
     '/apple-touch-icon.png': TOUCH_ICON,
@@ -33,8 +35,17 @@ export function publicFile(path, method, origin) {
 
 Cookieless web analytics for the Flisk sites, using a Cloudflare Worker and Analytics Engine.
 
+## When to use
+
+- You run a site with the Flisk Analytics script and want its visitors, sources, top pages, countries, clicks or event log as data.
+- You want to add a new site and get its install snippet, or check that the first pageview arrived.
+- Not for sites that do not load the script: there is no crawling and no public data.
+
+## Links
+
 - [Sign in](${home}): GitHub sign-in is limited to allowed logins; dashboards and site data are private.
 - [Source and setup](https://github.com/flisk-sh/analytics): tracker installation and local development.
+- OpenAPI: ${home}openapi.json, every HTTP call with its parameters and errors (each error has a code and a hint).
 - MCP: ${home}mcp. Requires Authorization: Bearer <key>, made in the signed-in cabinet at /tokens.
 - Authenticated tools: list_sites, add_site, install_snippet, site_stats, click_heatmap. The same key works on /api/sites, /api/stats, /api/clicks and /api/heatmap (a page's clicks by section and element, dead clicks and scroll depth as JSON).
 `,
@@ -45,10 +56,11 @@ Disallow: /
 Sitemap: ${home}sitemap.xml
 `,
     '/.well-known/security.txt': `Contact: mailto:security@flisk.si
-Expires: ${expires}
+Expires: ${new Date(Math.floor(Date.now() / 86400e3) * 86400e3 + 180 * 86400e3).toISOString()}
 Preferred-Languages: en
 Canonical: ${home}.well-known/security.txt
 `,
+    '/openapi.json': openapiJson(origin),
     '/.well-known/mcp-server-card.json': serverCardJson(origin),
     '/.well-known/mcp/server-card.json': serverCardJson(origin),
   };

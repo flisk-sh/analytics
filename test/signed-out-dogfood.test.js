@@ -73,10 +73,10 @@ test('/api/* tells an agent how to authenticate, and when its key was refused (I
   const env = fakeEnv();
   const none = await get('/api/heatmap?site=flisk.sh', {}, env);
   expect(none.status).toBe(401);
-  expect(await none.json()).toEqual({ error: 'send Authorization: Bearer <key>. Make a key at /tokens.' });
+  expect((await none.json()).code).toBe('sign_in');
   const wrong = await get('/api/heatmap?site=flisk.sh', { authorization: `Bearer fa_${'0'.repeat(32)}` }, env);
   expect(wrong.status).toBe(401);
-  expect((await wrong.json()).error).toStartWith('API key not accepted.');
+  expect(await wrong.json()).toMatchObject({ code: 'bad_key', error: 'API key not accepted.' });
   const { token } = await createToken(env, 'odykyi', 'agent');
   expect((await get('/api/sites', { authorization: `Bearer ${token}` }, env)).status).toBe(200);
 });
