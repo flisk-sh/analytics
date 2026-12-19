@@ -45,7 +45,7 @@ function main() {
   console.log("schema.sql: applied (it only creates what is missing)");
   const tracked = query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'd1_migrations'").length > 0;
   if (!tracked) {
-    const files = readdirSync(DIR).filter((f) => /^\d{4}_.+\.sql$/.test(f)).sort();
+    const files = readdirSync(DIR).filter((f) => /^\d{4}_.+\.sql$/.test(f)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     const cache = new Map();
     const columnsOf = (t) => {
       if (!cache.has(t)) cache.set(t, query(`PRAGMA table_info(${quoteName(t)})`).map((r) => r.name));
