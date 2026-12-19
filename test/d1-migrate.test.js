@@ -19,10 +19,10 @@ test('a migration run by hand is recorded, one never run is applied, a half-run 
   expect(adopt('0002_index.sql', 'CREATE INDEX IF NOT EXISTS i ON clicks (day);', () => all)).toBe('apply');
 });
 
-test('the deploy runs the migrations before wrangler deploy, and only after a green CI on main', () => {
+test('the deploy tests first, then runs the migrations, then deploys', () => {
   const w = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
-  expect(w.indexOf('scripts/d1-migrate.mjs')).toBeGreaterThan(0);
-  expect(w.indexOf('scripts/d1-migrate.mjs')).toBeLessThan(w.indexOf('wrangler@4 deploy'));
-  expect(w).toMatch(/workflows: \[Flisk CI\]/);
-  expect(w).toMatch(/conclusion == 'success'/);
+  const at = (s) => w.indexOf(s);
+  expect(at('run: bun test')).toBeGreaterThan(0);
+  expect(at('run: bun test')).toBeLessThan(at('scripts/d1-migrate.mjs'));
+  expect(at('scripts/d1-migrate.mjs')).toBeLessThan(at('wrangler@4 deploy'));
 });

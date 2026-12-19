@@ -1,12 +1,12 @@
 name: Deploy
 
-# analytics.flisk.si (and the flisk.sh/_f/e beacon route) deploys itself once Flisk CI is green on a push to main.
-# CLOUDFLARE_API_TOKEN is a repo secret made and replaced by flisk-sh/secrets (target "analytics": Workers, routes on
-# flisk.si and flisk.sh, D1 write). CLOUDFLARE_ACCOUNT_ID is an organization secret. Without the token the run stops and says so.
+# analytics.flisk.si (and the flisk.sh/_f/e beacon route) deploys itself on every push to main: the tests run here first,
+# so a commit that fails them is never deployed. A push trigger, not workflow_run, so the checkout is always this
+# repository's own main (GEL workflow-checkout-safety). CLOUDFLARE_API_TOKEN is a repo secret made and replaced by
+# flisk-sh/secrets (target "analytics": Workers, routes on flisk.si and flisk.sh, D1 write). CLOUDFLARE_ACCOUNT_ID is an
+# organization secret. Without the token the run stops and says so.
 on:
-  workflow_run:
-    workflows: [Flisk CI]
-    types: [completed]
+  push:
     branches: [main]
   workflow_dispatch:
 
@@ -19,13 +19,6 @@ concurrency:
 
 jobs:
   deploy:
-    # Only a green CI run of a push to main deploys (not the weekly CodeQL run, not a pull request), and only code from
-    # this repository: a workflow_run that came from a fork (head_repository differs) never reaches the checkout.
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push' &&
-       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -37,14 +30,12 @@ jobs:
           [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::No CLOUDFLARE_API_TOKEN. It comes from flisk-sh/secrets: https://github.com/flisk-sh/secrets/blob/main/AGENTS.md"; exit 1; }
           [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || { echo "::error::No CLOUDFLARE_ACCOUNT_ID (an organization secret)"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        # no ref: a workflow_run checks out the default branch as it is now, never a pull request's code (S7631)
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.4
-      # CI already ran the tests on this commit; running them again here costs seconds and stops a hand-started
-      # deploy of a broken commit.
+      # Flisk CI runs the same tests on this push; running them here too means a failing commit never deploys.
       - name: Test
         run: bun test
       # schema.sql (it only creates what is missing), then each new file in migrations/ once, tracked in d1_migrations:

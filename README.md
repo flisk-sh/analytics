@@ -27,7 +27,7 @@ Workers Free is 100,000 requests a day for the whole account, shared with chat, 
 
 ## Deploy
 
-Merging to `main` deploys. When Flisk CI is green on the push, [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) runs the tests again, applies `schema.sql` (it only creates what is missing) and each new file in `migrations/` once (`scripts/d1-migrate.mjs`, tracked in `d1_migrations`; a new migration must apply to the live database as it is), runs `wrangler deploy` for analytics.flisk.si and flisk.sh/_f/e, and checks that `/health` answers. To deploy again without a merge: `gh workflow run deploy.yml -R flisk-sh/analytics`.
+Merging to `main` deploys. On the push, [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) runs the tests (a failing commit is never deployed), applies `schema.sql` (it only creates what is missing) and each new file in `migrations/` once (`scripts/d1-migrate.mjs`, tracked in `d1_migrations`; a new migration must apply to the live database as it is), runs `wrangler deploy` for analytics.flisk.si and flisk.sh/_f/e, and checks that `/health` answers. To deploy again without a merge: `gh workflow run deploy.yml -R flisk-sh/analytics`.
 
 The Cloudflare token (`CLOUDFLARE_API_TOKEN`) is made and replaced by [flisk-sh/secrets](https://github.com/flisk-sh/secrets) (target `analytics`); never make or paste one by hand. `CLOUDFLARE_ACCOUNT_ID` is an organization secret.
 
