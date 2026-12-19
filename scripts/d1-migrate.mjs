@@ -15,8 +15,11 @@ const DIR = "migrations";
 
 /** Pure: the columns each ALTER TABLE ... ADD COLUMN in a migration adds, as [table, column] pairs. */
 export function addedColumns(sql) {
-  const code = sql.replace(/--.*$/gm, "");
-  return [...code.matchAll(/ALTER\s+TABLE\s+["`]?(\w+)["`]?\s+ADD\s+(?:COLUMN\s+)?["`]?(\w+)["`]?/gi)].map((m) => [m[1], m[2]]);
+  // one statement at a time, with its comments, quotes and runs of whitespace taken out, so the match cannot backtrack
+  return sql.split("\n").map((l) => l.replace(/--.*$/, "")).join(" ").split(";")
+    .map((s) => s.replace(/["`]/g, "").split(/\s/).filter(Boolean))
+    .filter((w) => w[0]?.toUpperCase() === "ALTER" && w[1]?.toUpperCase() === "TABLE" && w[3]?.toUpperCase() === "ADD")
+    .map((w) => [w[2], w[4]?.toUpperCase() === "COLUMN" ? w[5] : w[4]]);
 }
 
 /**
@@ -32,7 +35,8 @@ export function adopt(name, sql, columnsOf) {
   return new Error(`${name} is half applied: ${present.map(([t, c]) => `${t}.${c}`).join(", ")} exist but ${added.filter((p) => !present.includes(p)).map(([t, c]) => `${t}.${c}`).join(", ")} do not. Fix the D1 by hand, then deploy again.`);
 }
 
-const wrangler = (...args) => execFileSync("bunx", ["wrangler@4", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+// Bun runs this script (deploy.yml): `bun x` from Bun's own path, so no program is looked up on PATH
+const wrangler = (...args) => execFileSync(process.execPath, ["x", "wrangler@4", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 const query = (sql) => JSON.parse(wrangler("d1", "execute", DB, "--remote", "--json", "--command", sql))[0]?.results ?? [];
 const quoteName = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
