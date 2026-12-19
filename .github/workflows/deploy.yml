@@ -56,7 +56,7 @@ jobs:
       - name: The live site answers
         run: |
           for _ in 1 2 3 4 5 6; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' https://analytics.flisk.si/health) && [ "$code" = 200 ] && { echo "analytics.flisk.si/health: 200"; exit 0; }
+            code=$(curl --proto '=https' --tlsv1.2 -s -o /dev/null -w '%{http_code}' https://analytics.flisk.si/health) && [ "$code" = 200 ] && { echo "analytics.flisk.si/health: 200"; exit 0; }
             sleep 5
           done
           echo "::error::https://analytics.flisk.si/health did not answer 200 after the deploy"; exit 1
