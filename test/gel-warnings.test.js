@@ -11,13 +11,21 @@ test('the repo names an owner', () => {
   expect(existsSync(new URL('../.github/CODEOWNERS', import.meta.url))).toBe(true);
 });
 
-test('every MCP tool has a title', () => {
-  for (const t of TOOLS) expect(typeof t.title === 'string' && t.title.length > 3).toBe(true);
+test('every MCP tool has a title and says what it may change', () => {
+  for (const t of TOOLS) {
+    expect(typeof t.title === 'string' && t.title.length > 3).toBe(true);
+    expect(typeof t.annotations.readOnlyHint).toBe('boolean');
+    expect(typeof t.annotations.destructiveHint).toBe('boolean');
+    expect(typeof t.annotations.openWorldHint).toBe('boolean');
+  }
+  expect(TOOLS.find((t) => t.name === 'add_site').annotations.readOnlyHint).toBe(false);
 });
 
 test('every API error carries a code and a hint', () => {
   expect(index).not.toMatch(/json\([45]\d\d, \{ error:/);
-  for (const m of index.matchAll(/apiError\(\d{3}, '([a-z_]+)'/g)) expect(m[1]).toMatch(/^[a-z_]+$/);
+  const codes = [...index.matchAll(/apiError\(\d{3}, \{ code: '([a-z_]+)', error: '[^']+', hint: '[^']+' \}\)/g)].map((m) => m[1]);
+  expect(codes.length).toBe(index.split('apiError(').length - 1);
+  expect(codes).toContain('site_not_found');
 });
 
 test('/openapi.json is public, describes every /api route, and llms.txt links it', async () => {
