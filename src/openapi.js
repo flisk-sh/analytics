@@ -1,0 +1,48 @@
+// The HTTP API as OpenAPI 3.1, served at /openapi.json and linked from llms.txt, so an agent can find every call.
+// Every operation has an operationId, a description and its responses (GEL agent-surface).
+const site = { name: 'site', in: 'query', required: true, description: 'A domain from GET /api/sites, like flisk.sh', schema: { type: 'string' } };
+const error = { description: 'An error: error (a sentence), code (stable, machine-readable) and hint (what to do next)', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } };
+const ok = (description) => ({ description, content: { 'application/json': { schema: { type: 'object' } } } });
+const common = { 401: error, 404: error, 502: error };
+
+export function openapi(origin) {
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: 'Flisk Analytics API',
+      version: '1.0.0',
+      description: 'Read the numbers of your sites on analytics.flisk.si: daily visitors, top lists, clicks, the click heatmap and the event log. Every call needs Authorization: Bearer <key>; make a key at /tokens. The same key works on the MCP server at /mcp.',
+    },
+    servers: [{ url: new URL('/', origin).href.replace(/\/$/, '') }],
+    security: [{ bearer: [] }],
+    paths: {
+      '/api/sites': { get: { operationId: 'listSites', summary: 'List your sites', description: 'Your sites with daily visitors per day for the last 30 days, the 30 before, and languages your visitors ask for that the site could add.', responses: { 200: ok('{ sites: [{ domain, total, previous, change, days, last, add }] }'), 401: error } } },
+      '/api/stats': { get: { operationId: 'siteStats', summary: 'Read one site\'s stats', description: 'Daily visitors (once per day each, days added up), visits, pageviews, bounce rate, duration, a series per hour, day or week, the top lists named in parts, and plain-sentence insights.', parameters: [site,
+        { name: 'range', in: 'query', description: 'today, 7d, 30d (default) or 12m', schema: { type: 'string', enum: ['today', '7d', '30d', '12m'] } },
+        { name: 'from', in: 'query', description: 'A custom window start in epoch ms (with to; at most 400 days)', schema: { type: 'integer' } },
+        { name: 'to', in: 'query', description: 'A custom window end in epoch ms', schema: { type: 'integer' } },
+        { name: 'by', in: 'query', description: 'Bucket size for the series', schema: { type: 'string', enum: ['hour', 'day', 'week'] } },
+        { name: 'parts', in: 'query', description: 'Comma-separated lists, like channels,pages,countries,insights', schema: { type: 'string' } }],
+        responses: { 200: ok('{ current, previous, step, series, live, panels, insights }'), 400: error, ...common } } },
+      '/api/clicks': { get: { operationId: 'pageClicks', summary: 'Clicks on one page', description: 'Clicks on one page as a grid for the dashboard heatmap, with the most clicked targets and dead clicks.', parameters: [site,
+        { name: 'page', in: 'query', description: 'A path, like /', schema: { type: 'string' } },
+        { name: 'dev', in: 'query', description: 'desktop or mobile', schema: { type: 'string', enum: ['desktop', 'mobile'] } },
+        { name: 'days', in: 'query', description: '7 or 30', schema: { type: 'integer' } }],
+        responses: { 200: ok('{ page, clicks, dead, cells, targets, since }'), ...common } } },
+      '/api/heatmap': { get: { operationId: 'clickHeatmap', summary: 'The click heatmap as data', description: 'Every click on one page (position, element, section, link, dead or not), sums by section and element, and scroll depth. See docs/heatmap-api.md.', parameters: [site,
+        { name: 'page', in: 'query', description: 'A path, like /', schema: { type: 'string' } },
+        { name: 'dev', in: 'query', description: 'desktop or mobile', schema: { type: 'string', enum: ['desktop', 'mobile'] } },
+        { name: 'days', in: 'query', description: 'How many days back', schema: { type: 'integer' } }],
+        responses: { 200: ok('{ clicks, sections, elements, scroll }'), ...common } } },
+      '/api/logs': { get: { operationId: 'eventLog', summary: 'The newest events', description: 'Pageviews, link clicks and custom events of the last 7 days, newest first.', parameters: [site,
+        { name: 'limit', in: 'query', description: 'How many events, at most 100', schema: { type: 'integer' } },
+        { name: 'kind', in: 'query', description: 'pageview, click or event; empty for all', schema: { type: 'string' } }],
+        responses: { 200: ok('{ site, events: [{ t, kind, path, target, source, country, city, browser, os }] }'), ...common } } },
+    },
+    components: {
+      securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'A key from /tokens, like fa_…' } },
+      schemas: { Error: { type: 'object', required: ['error', 'code', 'hint'], properties: { error: { type: 'string' }, code: { type: 'string', examples: ['site_not_found', 'bad_range', 'sign_in'] }, hint: { type: 'string' } } } },
+    },
+  };
+}
+export const openapiJson = (origin) => JSON.stringify(openapi(origin), null, 2);
