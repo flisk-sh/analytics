@@ -58,7 +58,9 @@
     "workflow-permissions": "block",
     "workflow-timeouts": "block",
     "wrangler-observability": "report",
-    "mcp-server": "report"
+    "mcp-server": "report",
+    "os-command-path": "report",
+    "js-regex-backtracking": "report"
   },
   "status": "active",
   "owner": "@odykyi",
@@ -111,5 +113,8 @@
       "metric": "visits per visitor",
       "target": 2
     }
+  },
+  "mcp_server": {
+    "url": "https://analytics.flisk.si/mcp"
   }
 }

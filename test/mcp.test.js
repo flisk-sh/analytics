@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
 import { resetSitesCache } from '../src/ingest.js';
 import { makeSession } from '../src/session.js';
-import { createToken, sha } from '../src/tokens.js';
+import { createToken, isProbeKey, sha } from '../src/tokens.js';
 import { fakeEnv } from './helpers.js';
 
 beforeEach(() => resetSitesCache());
@@ -86,11 +86,37 @@ test('the same key opens /api/sites, and a cabinet user can make and revoke keys
   const cookie = (await makeSession(env, 'odykyi')).split(';')[0];
   const h = { cookie, origin: 'https://analytics.flisk.si' };
   const made = await handle(new Request('https://analytics.flisk.si/tokens', { method: 'POST', headers: h, body: new URLSearchParams({ label: 'ci' }) }), env);
-  const html = await made.text();
-  expect(html).toMatch(/fa_[a-f0-9]{32}/);
+  // Post, redirect, get: the POST answers 303, so reloading the key page never makes another key.
+  expect(made.status).toBe(303);
+  expect(made.headers.get('location')).toBe('/tokens');
+  const fresh = made.headers.get('set-cookie').split(';')[0];
+  expect(made.headers.get('set-cookie')).toContain('HttpOnly');
+  const shown = await handle(new Request('https://analytics.flisk.si/tokens', { headers: { cookie: `${cookie}; ${fresh}` } }), env);
+  expect(await shown.text()).toMatch(/Your new key[\s\S]*fa_[a-f0-9]{32}/);
+  expect(shown.headers.get('set-cookie')).toContain('Max-Age=0');
+  expect(env.tokens.size).toBe(2);
   const id = [...env.tokens.keys()].find((k) => env.tokens.get(k).label === 'ci').slice(0, 12);
   await handle(new Request('https://analytics.flisk.si/tokens', { method: 'POST', headers: h, body: new URLSearchParams({ revoke: id }) }), env);
   expect([...env.tokens.values()].some((t) => t.label === 'ci')).toBe(false);
   const list = await (await handle(new Request('https://analytics.flisk.si/tokens', { headers: h }), env)).text();
   expect(list).not.toMatch(/fa_[a-f0-9]{32}/);
+});
+
+test("GEL's probe key runs the handshake and tools/list but never calls a tool", async () => {
+  const key = `gelp_${'a1'.repeat(16)}`;
+  const env = { ...fakeEnv(), GEL_PROBE_KEY: key };
+  const init = await (await rpc(env, key, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } })).json();
+  expect(init.result.serverInfo.name).toBe('flisk-analytics');
+  const list = await (await rpc(env, key, { jsonrpc: '2.0', id: 2, method: 'tools/list' })).json();
+  expect(list.result.tools.length).toBe(5);
+  const called = await (await rpc(env, key, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'add_site', arguments: { domain: 'evil.example' } } })).json();
+  expect(called.error.code).toBe(-32001);
+  expect(called.result).toBeUndefined();
+});
+
+test('a wrong probe key, or none set on the Worker, gets 401', async () => {
+  const key = `gelp_${'a1'.repeat(16)}`;
+  expect((await rpc({ ...fakeEnv(), GEL_PROBE_KEY: key }, `gelp_${'b2'.repeat(16)}`, { jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(401);
+  expect((await rpc(fakeEnv(), key, { jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(401);
+  expect(await isProbeKey({ GEL_PROBE_KEY: 'short' }, new Request('https://x/', { headers: { authorization: 'Bearer short' } }))).toBe(false);
 });

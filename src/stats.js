@@ -3,7 +3,7 @@
 
 import { deadByDevice } from './clicks.js';
 import { insights } from './insights.js';
-import { languagesToAdd, nameOf, suggestLanguages } from './languages.js';
+import { countryFlag, flagOf, languagesToAdd, nameOf, suggestLanguages } from './languages.js';
 
 const DATASET = 'flisk_analytics';
 // A visitor is the daily hash (blob8, see visitorHash in ingest.js). It changes every day, so a distinct count over
@@ -25,7 +25,32 @@ export const DEFAULT_PANELS = ['channels', 'pages', 'countries', 'browsers'];
 const SITE_RE = /^[a-z0-9]([a-z0-9.-]{0,98}[a-z0-9])?$/;
 export const validDomain = (d) => SITE_RE.test(String(d || '')) && d.includes('.');
 
+// Visits an owner made to their own sites before the beacon learned to drop them (isOwnVisit in ingest.js) are still in
+// Analytics Engine, which cannot delete. A row in the D1 table hidden_visits (owner, country, city, os, before ms) leaves
+// out every pageview, click and event on that owner's sites from that place and system before that time. The rows are
+// read at most once a minute per isolate. Only the D1 row holds the place; the code never does.
+let hiddenAt = 0;
+let hiddenCond = '';
+export function resetHiddenCache() { hiddenAt = 0; hiddenCond = ''; }
+const lit = (v) => `'${String(v).replace(/[^\p{L}\p{N} .,'()-]/gu, '').replace(/'/g, "''")}'`;
+export async function hiddenFilter(env, now = Date.now()) {
+  if (hiddenAt && now - hiddenAt < 60_000) return hiddenCond;
+  try {
+    const { results: rules = [] } = await env.DB.prepare('SELECT owner, country, city, os, before FROM hidden_visits').all();
+    const { results: sites = [] } = rules.length ? await env.DB.prepare('SELECT domain, owner FROM sites').all() : { results: [] };
+    hiddenCond = rules.map((r) => {
+      const own = sites.filter((x) => x.owner === r.owner).map((x) => lit(x.domain));
+      if (!own.length) return '';
+      return `NOT (index1 IN (${own.join(', ')}) AND blob4 = ${lit(r.country)} AND blob12 = ${lit(r.city)} AND blob6 = ${lit(r.os)} AND timestamp < toDateTime('${new Date(Number(r.before)).toISOString().slice(0, 19).replace('T', ' ')}'))`;
+    }).filter(Boolean).join(' AND ');
+    hiddenAt = now;
+  } catch { /* no table yet: hide nothing */ }
+  return hiddenCond;
+}
+export const withHidden = (sql, cond) => (cond ? sql.replaceAll(`FROM ${DATASET} WHERE `, `FROM ${DATASET} WHERE ${cond} AND `) : sql);
+
 export async function runSql(env, sql, fetchImpl = fetch) {
+  sql = withHidden(sql, await hiddenFilter(env));
   const post = (q) => fetchImpl(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/analytics_engine/sql`, {
     method: 'POST',
     headers: { authorization: `Bearer ${env.CF_API_TOKEN}`, 'content-type': 'text/plain' },
@@ -97,6 +122,19 @@ export function fillBuckets(rows, step, count, now = Date.now()) {
   }
   return out;
 }
+// Daily rows added up into weeks that start on Monday, as toStartOfInterval would. Daily visitors are added up day by day
+// anyway, so the weekly number is the same "daily visitors" the tiles show.
+export function weeksOf(rows) {
+  const by = new Map();
+  for (const r of rows) {
+    const t = Date.parse(`${String(r.t).slice(0, 19).replace(' ', 'T')}Z`);
+    if (!Number.isFinite(t)) continue;
+    const k = bucketKey(t, 'WEEK'), e = by.get(k) || { t: k, v: 0, pv: 0, vs: 0 };
+    e.v += num(r.v); e.pv += num(r.pv ?? r.v); e.vs += num(r.vs ?? r.v);
+    by.set(k, e);
+  }
+  return [...by.values()];
+}
 export function fillSeries(rows, range, now = Date.now()) {
   const { step, count, end } = resolveWindow({ range }, now);
   return fillBuckets(rows, step, count, end);
@@ -107,7 +145,8 @@ async function overview(env, site, w, sql) {
   const [cur, prev, series, sess] = await Promise.all([
     sql(`SELECT SUM(_sample_interval) AS pv, COUNT(DISTINCT ${VISITOR}) AS uv, COUNT(DISTINCT blob9) AS visits ${base(site, win(w))}`),
     sql(`SELECT SUM(_sample_interval) AS pv, COUNT(DISTINCT ${VISITOR}) AS uv, COUNT(DISTINCT blob9) AS visits ${base(site, win(w, true))}`),
-    sql(`SELECT toStartOfInterval(timestamp, INTERVAL '1' ${step}) AS t, COUNT(DISTINCT ${VISITOR}) AS v, SUM(_sample_interval) AS pv, COUNT(DISTINCT blob9) AS vs ${base(site, win(w))} GROUP BY t ORDER BY t`),
+    // Analytics Engine has no WEEK unit ("unsupported time unit: WEEK"): weeks are days added up, below.
+    sql(`SELECT toStartOfInterval(timestamp, INTERVAL '1' ${step === 'WEEK' ? 'DAY' : step}) AS t, COUNT(DISTINCT ${VISITOR}) AS v, SUM(_sample_interval) AS pv, COUNT(DISTINCT blob9) AS vs ${base(site, win(w))} GROUP BY t ORDER BY t`),
     // Bounce and duration need a subquery. If Analytics Engine refuses it these two show a dash instead of failing the page.
     sql(`SELECT COUNT() AS sessions, SUM(IF(pv = 1, 1, 0)) AS bounces, AVG(dur) AS dur FROM (SELECT blob9 AS sid, SUM(_sample_interval) AS pv, toUnixTimestamp(MAX(timestamp)) - toUnixTimestamp(MIN(timestamp)) AS dur ${base(site, win(w))} GROUP BY sid)`).catch(() => null),
   ]);
@@ -119,7 +158,7 @@ async function overview(env, site, w, sql) {
     return { visitors: num(x.uv), visits, pageviews: pv, viewsPerVisit: visits ? +(pv / visits).toFixed(2) : null,
       bounceRate: sessions ? Math.round((num(s.bounces) / sessions) * 100) : null, duration: sessions ? Math.round(num(s.dur)) : null };
   };
-  return { current: metrics(a, sess?.[0]), previous: metrics(p, null), step: step.toLowerCase(), from: w.from ?? null, to: w.to ?? null, series: fillBuckets(series, step, w.count, w.end) };
+  return { current: metrics(a, sess?.[0]), previous: metrics(p, null), step: step.toLowerCase(), from: w.from ?? null, to: w.to ?? null, series: fillBuckets(step === 'WEEK' ? weeksOf(series) : series, step, w.count, w.end) };
 }
 
 async function languages(site, w, sql) {
@@ -136,7 +175,8 @@ async function panel(env, site, w, key, sql) {
   const col = PANELS[key], kind = KIND[key] || '';
   const agg = kind ? 'SUM(_sample_interval)' : `COUNT(DISTINCT ${VISITOR})`;
   const rows = await sql(`SELECT ${col} AS k, ${agg} AS v ${base(site, win(w), kind)} AND ${col} != '' GROUP BY k ORDER BY v DESC LIMIT 10`);
-  if (key === 'visitorlangs') return withShare(rows.map((r) => ({ k: nameOf(String(r.k)), code: String(r.k), v: num(r.v) })), num((await sql(`SELECT COUNT(DISTINCT ${VISITOR}) AS uv ${base(site, win(w))}`))[0]?.uv));
+  if (key === 'visitorlangs') return withShare(rows.map((r) => ({ k: nameOf(String(r.k)), code: String(r.k), flag: flagOf(String(r.k)), v: num(r.v) })), num((await sql(`SELECT COUNT(DISTINCT ${VISITOR}) AS uv ${base(site, win(w))}`))[0]?.uv));
+  if (key === 'countries') return rows.map((r) => ({ k: String(r.k), flag: countryFlag(r.k), v: num(r.v) }));
   return rows.map((r) => ({ k: String(r.k), v: num(r.v) }));
 }
 

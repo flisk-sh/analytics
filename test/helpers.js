@@ -8,7 +8,7 @@ export function fakeEnv(over = {}) {
       let args = [];
       const q = {
         bind: (...a) => { args = a; return q; },
-        all: async () => (/FROM tokens WHERE owner/.test(sql) ? { results: [...tokens].filter(([, t]) => t.owner === args[0]).map(([hash, t]) => ({ hash, label: t.label, created: t.created })) } : { results: /FROM sites WHERE owner/.test(sql) ? [...sites].filter(([, o]) => o === args[0]).map(([domain]) => ({ domain })) : [...sites.keys()].map((domain) => ({ domain })) }),
+        all: async () => (/FROM hidden_visits/.test(sql) ? { results: [] } : /FROM tokens WHERE owner/.test(sql) ? { results: [...tokens].filter(([, t]) => t.owner === args[0]).map(([hash, t]) => ({ hash, label: t.label, created: t.created })) } : { results: /FROM sites WHERE owner/.test(sql) ? [...sites].filter(([, o]) => o === args[0]).map(([domain]) => ({ domain })) : [...sites].map(([domain, owner]) => ({ domain, owner })) }),
         first: async () => (/FROM tokens/.test(sql) ? (tokens.has(args[0]) ? { owner: tokens.get(args[0]).owner } : null) : sites.has(args[0]) ? { owner: sites.get(args[0]) } : null),
         run: async () => {
           // ON CONFLICT(domain) DO NOTHING: an existing domain keeps its owner, and meta.changes

@@ -59,6 +59,8 @@ const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
   if (!String(url).includes('analytics_engine/sql')) return realFetch(url, init);
   const q = String(init.body), j = (data) => new Response(JSON.stringify({ data }));
+  // Answer like Analytics Engine does: it has no WEEK unit, and the dev server used to hide that.
+  if (/INTERVAL '\d+' WEEK/.test(q)) return new Response('Input was invalid: unsupported time unit: WEEK', { status: 422 });
   const day = (n) => new Date(Date.now() - n * 86400e3).toISOString().slice(0, 10) + ' 00:00:00';
   // siteLogs orders by its alias `t`; without this match the query fell through to the stats fallback and the log showed blank rows.
   // The kind filter (blob14) is applied here too, the way the SQL does it, so the Clicks view only lists clicks.

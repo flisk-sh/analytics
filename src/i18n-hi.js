@@ -8,6 +8,8 @@ export const HI = {
   'Sign in with GitHub': 'GitHub से साइन इन करें',
   'Invite only for now: ask at': 'अभी केवल आमंत्रण से। पहुँच के लिए लिखें:',
   'No card. Sign in with GitHub.': 'कार्ड की ज़रूरत नहीं। GitHub से साइन इन करें।',
+  'Open your sites': 'अपनी साइटें खोलें',
+  'You are signed in.': 'आप साइन इन हैं।',
   'Cookies set on your visitors': 'आपके विज़िटरों पर सेट की गई कुकी',
   'No cookies, no consent banner': 'न कुकी, न सहमति बैनर',
   'One script tag, under 2 KB gzipped': 'एक स्क्रिप्ट टैग, gzip के बाद 2 KB से कम',

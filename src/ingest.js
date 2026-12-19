@@ -1,12 +1,13 @@
 // The pageview beacon: one request in, one Analytics Engine data point out. Nothing else is stored.
 // Click-map batches ({ e: 'clicks' }) and scroll depth ({ e: 'scroll' }) go to D1 instead (src/clicks.js).
-// No cookie, no IP kept. A visitor is a hash of (secret, day, site, ip, user agent) that changes every day.
+// No cookie is set and no IP kept; the site owner's own sign-in cookie is only read, to leave the owner out. A visitor is a hash of (secret, day, site, ip, user agent) that changes every day.
 
 export const BLOBS = ['path', 'source', 'channel', 'country', 'browser', 'os', 'device', 'visitor', 'sid', 'campaign', 'region', 'city', 'theme', 'kind', 'target', 'language', 'utm_source', 'utm_medium'];
 // New blobs only ever go at the END: old data points keep their column numbers (see PANELS in src/stats.js).
 
 import { recordClicks, recordScroll } from './clicks.js';
 import { cleanEvent } from './events.js';
+import { readSession } from './session.js';
 
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|curl|wget|python|node-fetch|axios|go-http|java\/|monitor|uptime|pingdom|phantom|puppeteer|playwright/i;
 export const isBot = (ua) => !ua || BOT.test(ua);
@@ -102,15 +103,61 @@ const cleanPath = (p) => { const s = clip(p, 200); return s.startsWith('/') ? s.
 // Registered domains, read from D1 at most once a minute per isolate. A beacon for any other domain is dropped.
 let sitesAt = 0;
 let sitesSet = new Set();
-export function resetSitesCache() { sitesAt = 0; sitesSet = new Set(); }
+let siteOwners = new Map();
+export function resetSitesCache() { sitesAt = 0; sitesSet = new Set(); siteOwners = new Map(); resetMarksCache(); }
 export async function knownSites(env, now = Date.now()) {
   if (now - sitesAt < 60_000 && sitesAt) return sitesSet;
   try {
-    const { results } = await env.DB.prepare('SELECT domain FROM sites').all();
+    const { results } = await env.DB.prepare('SELECT domain, owner FROM sites').all();
     sitesSet = new Set((results || []).map((r) => r.domain));
+    siteOwners = new Map((results || []).map((r) => [r.domain, r.owner]));
     sitesAt = now;
   } catch { /* keep the last list */ }
   return sitesSet;
+}
+
+// A site's owner is not a visitor. On a *.flisk.si site the browser sends the owner's analytics sign-in cookie with
+// the beacon (same site, SameSite=Lax). Elsewhere (flisk.sh) it does not, so each signed-in dashboard page records a
+// mark for the day in D1 (owner_marks): a keyed hash of the IP and browser, never the IP itself. D1, not the Cache API:
+// the beacon also runs on flisk.sh's own zone, and the Cache API is per zone. Each isolate reads the day's marks at most
+// once a minute, so a beacon costs no extra read.
+const dayOf = (now) => new Date(now).toISOString().slice(0, 10);
+async function ownKey(env, request, now) {
+  const ip = request.headers.get('cf-connecting-ip') || '';
+  const ua = request.headers.get('user-agent') || '';
+  return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${env.HASH_SECRET || ''}|own|${dayOf(now)}|${ip}|${ua}`))).slice(0, 32);
+}
+let marksAt = 0;
+let marksDay = '';
+let marks = new Map();
+export function resetMarksCache() { marksAt = 0; marksDay = ''; marks = new Map(); }
+async function todaysMarks(env, now) {
+  const day = dayOf(now);
+  if (marksDay === day && now - marksAt < 60_000) return marks;
+  try {
+    const { results } = await env.DB.prepare('SELECT key, owner FROM owner_marks WHERE day = ?').bind(day).all();
+    marks = new Map((results || []).map((r) => [r.key, r.owner]));
+    marksDay = day;
+    marksAt = now;
+  } catch { /* no table yet: keep the last marks */ }
+  return marks;
+}
+export async function markOwner(env, request, login, now = Date.now()) {
+  if (!login) return;
+  const key = await ownKey(env, request, now);
+  if ((await todaysMarks(env, now)).get(key) === login) return; // already marked today: no write
+  const day = dayOf(now);
+  try {
+    await env.DB.prepare('INSERT OR IGNORE INTO owner_marks (day, key, owner) VALUES (?, ?, ?)').bind(day, key, login).run();
+    await env.DB.prepare('DELETE FROM owner_marks WHERE day < ?').bind(dayOf(now - 86400_000)).run();
+    marks.set(key, login);
+  } catch { /* no table yet */ }
+}
+export async function isOwnVisit(env, request, site, now = Date.now()) {
+  const owner = siteOwners.get(site);
+  if (!owner) return false;
+  if ((await readSession(env, request, now))?.login === owner) return true;
+  return (await todaysMarks(env, now)).get(await ownKey(env, request, now)) === owner;
 }
 
 // An approximate daily cap per data centre, kept in the free Cache API: a read and a write, no billed storage.
@@ -138,6 +185,7 @@ export async function handleBeacon(request, env, now = Date.now()) {
   let originHost = '';
   try { originHost = new URL(request.headers.get('origin') || '').hostname.replace(/^www\./, ''); } catch { /* none */ }
   if (originHost && originHost !== site && !originHost.endsWith(`.${site}`)) return done();
+  if (await isOwnVisit(env, request, site, now)) return done();
   // Click-map batches: D1 with its own daily cap, not Analytics Engine. Do Not Track and Global Privacy Control are honoured here too.
   // Scroll depth ({ e: 'scroll' }) goes to D1 the same way, under the same cap.
   if (b.e === 'clicks' || b.e === 'scroll') {
