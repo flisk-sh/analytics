@@ -1,0 +1,99 @@
+{
+  "measuredAt": "2026-12-19T21:37:37.263Z",
+  "url": "https://analytics.flisk.si/mcp",
+  "userAgent": "gel-mcp-probe/1.0 (+https://github.com/flisk-sh/gel)",
+  "auth": "key",
+  "ok": true,
+  "server": {
+    "name": "flisk-analytics",
+    "version": "1.0.0"
+  },
+  "protocol": {
+    "modern": false,
+    "legacy": true,
+    "negotiated": "2025-06-18"
+  },
+  "capabilities": [
+    "tools"
+  ],
+  "tools": [
+    {
+      "name": "list_sites",
+      "title": "List your sites",
+      "descriptionLength": 59,
+      "annotations": true,
+      "readOnlyHint": true
+    },
+    {
+      "name": "add_site",
+      "title": "Add a website",
+      "descriptionLength": 97,
+      "annotations": true,
+      "readOnlyHint": false
+    },
+    {
+      "name": "install_snippet",
+      "title": "Get the install snippet",
+      "descriptionLength": 81,
+      "annotations": true,
+      "readOnlyHint": true
+    },
+    {
+      "name": "site_stats",
+      "title": "Read site stats",
+      "descriptionLength": 148,
+      "annotations": true,
+      "readOnlyHint": true
+    },
+    {
+      "name": "click_heatmap",
+      "title": "Read the click heatmap",
+      "descriptionLength": 327,
+      "annotations": true,
+      "readOnlyHint": true
+    }
+  ],
+  "steps": [
+    {
+      "step": "discover",
+      "method": "server/discover",
+      "required": false,
+      "ok": false,
+      "status": 200,
+      "ms": 112,
+      "error": "server/discover does not offer 2026-07-28"
+    },
+    {
+      "step": "initialize",
+      "method": "initialize",
+      "required": true,
+      "ok": true,
+      "status": 200,
+      "ms": 38
+    },
+    {
+      "step": "initialized",
+      "method": "notifications/initialized",
+      "required": true,
+      "ok": true,
+      "status": 202,
+      "ms": 35
+    },
+    {
+      "step": "tools/list",
+      "method": "tools/list",
+      "required": true,
+      "ok": true,
+      "status": 200,
+      "ms": 88
+    },
+    {
+      "step": "GET",
+      "method": "GET",
+      "required": true,
+      "ok": true,
+      "status": 405,
+      "ms": 33
+    }
+  ]
+}
