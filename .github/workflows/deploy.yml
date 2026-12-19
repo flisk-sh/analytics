@@ -38,9 +38,10 @@ jobs:
       # Flisk CI runs the same tests on this push; running them here too means a failing commit never deploys.
       - name: Test
         run: bun test
-      # schema.sql only creates what is missing (CREATE ... IF NOT EXISTS), so it is safe on every deploy.
-      - name: Apply the database schema
-        run: bunx wrangler@4 d1 execute analytics --remote --file schema.sql
+      # schema.sql (it only creates what is missing), then each new file in migrations/ once, tracked in d1_migrations:
+      # a merge that changes the schema deploys itself too. See scripts/d1-migrate.mjs.
+      - name: Bring the database up to date
+        run: bun scripts/d1-migrate.mjs
       - name: Deploy the Worker
         run: bunx wrangler@4 deploy
       - name: The live site answers

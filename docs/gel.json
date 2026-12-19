@@ -111,5 +111,8 @@
       "metric": "visits per visitor",
       "target": 2
     }
+  },
+  "mcp_server": {
+    "url": "https://analytics.flisk.si/mcp"
   }
 }
