@@ -6,7 +6,10 @@ const DAYS = 7;
 async function hmac(secret, text) {
   const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sig = await crypto.subtle.sign('HMAC', key, enc.encode(text));
-  return btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  let b64 = btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/\+/g, '-').replace(/\//g, '_');
+  // Base64url drops the padding. A loop, not /=+$/, which SonarCloud S5852 flags for backtracking.
+  while (b64.endsWith('=')) b64 = b64.slice(0, -1);
+  return b64;
 }
 
 const secretOf = (env) => env.SESSION_SECRET || '';

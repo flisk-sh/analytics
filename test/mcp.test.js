@@ -26,6 +26,15 @@ test('/mcp refuses no key, a wrong key and a key of someone off the list', async
   expect((await rpc(env, token, { jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(401);
 });
 
+test('server/discover answers with versions, capabilities and serverInfo', async () => {
+  const env = fakeEnv();
+  const { token } = await createToken(env, 'odykyi', 'a');
+  const r = await (await rpc(env, token, { jsonrpc: '2.0', id: 9, method: 'server/discover' })).json();
+  expect(r.result.supportedVersions).toContain('2025-03-26');
+  expect(r.result.capabilities.tools).toBeTruthy();
+  expect(r.result.serverInfo.name).toBe('flisk-analytics');
+});
+
 test('initialize and tools/list describe the five tools', async () => {
   const env = fakeEnv();
   const { token } = await createToken(env, 'odykyi', 'a');
