@@ -37,8 +37,8 @@ jobs:
           [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::No CLOUDFLARE_API_TOKEN. It comes from flisk-sh/secrets: https://github.com/flisk-sh/secrets/blob/main/AGENTS.md"; exit 1; }
           [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || { echo "::error::No CLOUDFLARE_ACCOUNT_ID (an organization secret)"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # no ref: a workflow_run checks out the default branch as it is now, never a pull request's code (S7631)
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
@@ -47,15 +47,16 @@ jobs:
       # deploy of a broken commit.
       - name: Test
         run: bun test
-      # schema.sql only creates what is missing (CREATE ... IF NOT EXISTS), so it is safe on every deploy.
-      - name: Apply the database schema
-        run: bunx wrangler@4 d1 execute analytics --remote --file schema.sql
+      # schema.sql (it only creates what is missing), then each new file in migrations/ once, tracked in d1_migrations:
+      # a merge that changes the schema deploys itself too. See scripts/d1-migrate.mjs.
+      - name: Bring the database up to date
+        run: bun scripts/d1-migrate.mjs
       - name: Deploy the Worker
         run: bunx wrangler@4 deploy
       - name: The live site answers
         run: |
           for _ in 1 2 3 4 5 6; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' https://analytics.flisk.si/health) && [ "$code" = 200 ] && { echo "analytics.flisk.si/health: 200"; exit 0; }
+            code=$(curl --proto '=https' --tlsv1.2 -s -o /dev/null -w '%{http_code}' https://analytics.flisk.si/health) && [ "$code" = 200 ] && { echo "analytics.flisk.si/health: 200"; exit 0; }
             sleep 5
           done
           echo "::error::https://analytics.flisk.si/health did not answer 200 after the deploy"; exit 1
