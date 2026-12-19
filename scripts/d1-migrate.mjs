@@ -16,7 +16,7 @@ const DIR = "migrations";
 /** Pure: the columns each ALTER TABLE ... ADD COLUMN in a migration adds, as [table, column] pairs. */
 export function addedColumns(sql) {
   // one statement at a time, with its comments, quotes and runs of whitespace taken out, so the match cannot backtrack
-  return sql.split("\n").map((l) => l.replace(/--.*$/, "")).join(" ").split(";")
+  return sql.split("\n").map((l) => (l.includes("--") ? l.slice(0, l.indexOf("--")) : l)).join(" ").split(";")
     .map((s) => s.replace(/["`]/g, "").split(/\s/).filter(Boolean))
     .filter((w) => w[0]?.toUpperCase() === "ALTER" && w[1]?.toUpperCase() === "TABLE" && w[3]?.toUpperCase() === "ADD")
     .map((w) => [w[2], w[4]?.toUpperCase() === "COLUMN" ? w[5] : w[4]]);
