@@ -2,8 +2,9 @@ import { expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { readFileSync } from 'node:fs';
 import { deadByDevice } from '../src/clicks.js';
+import { trackerSrc } from './tracker-src.js';
 
-const src = readFileSync(new URL('../public/a.js', import.meta.url), 'utf8');
+const src = trackerSrc;
 
 // a.js with just enough of a browser: returns what it sends.
 function run() {

@@ -19,6 +19,6 @@ const weigh = async (url) => {
   return { raw: body.length, gzip: gzipSync(body, { level: 9 }).length };
 };
 const [tracker, baseline] = [await weigh(TRACKER), await weigh(BASELINE)];
-const result = { value: tracker.gzip, baseline: baseline.gzip, unit: 'bytes gzip', raw: { tracker: tracker.raw, baseline: baseline.raw }, tracker: TRACKER, baselineUrl: BASELINE, measuredAt: new Date().toISOString(), run: 'local' };
+const result = { value: tracker.gzip, baseline: baseline.gzip, unit: 'bytes gzip', raw: { tracker: tracker.raw, baseline: baseline.raw }, tracker: TRACKER, baselineUrl: BASELINE, measuredAt: new Date().toISOString(), run: process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : 'local' };
 console.log(JSON.stringify(result, null, 2));
 if (process.argv.includes('--write')) writeFileSync(join(dirname(fileURLToPath(import.meta.url)), 'north-star.json'), JSON.stringify(result, null, 2) + '\n');

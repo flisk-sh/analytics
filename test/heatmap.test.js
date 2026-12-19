@@ -7,6 +7,7 @@ import { handle } from '../src/index.js';
 import { makeSession } from '../src/session.js';
 import { createToken } from '../src/tokens.js';
 import { beacon, fakeEnv, sqliteD1 } from './helpers.js';
+import { trackerSrc } from './tracker-src.js';
 
 beforeEach(() => resetSitesCache());
 
@@ -16,7 +17,7 @@ const batch = (c, over = {}) => ({ d: 'flisk.sh', e: 'clicks', p: '/', v: 'deskt
 
 // a.js in a small fake browser with a real-looking tree: elements know their parent, id and text.
 function browser({ nav = {}, height = 4000, reload = false } = {}) {
-  const src = require('node:fs').readFileSync(new URL('../public/a.js', import.meta.url), 'utf8');
+  const src = trackerSrc;
   const sent = [], on = {}, docOn = {};
   const el = (tagName, props = {}, parent = null) => {
     const e = { tagName, parent, id: '', getAttribute: (k) => props.attrs?.[k] ?? null, ...props };

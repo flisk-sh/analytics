@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
+import { trackerSrc } from './tracker-src.js';
 
-const src = readFileSync(new URL('../public/a.js', import.meta.url), 'utf8');
+const src = trackerSrc;
 
 // a.js opened at a hash, with what it stores, sends and says.
 function run(hash, store = {}) {

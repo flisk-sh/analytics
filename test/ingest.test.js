@@ -1,6 +1,7 @@
 import { beforeEach, expect, test } from 'bun:test';
 import { classifySource, classifyVisit, cleanCampaign, cleanLink, handleBeacon, isBot, parseUa, resetSitesCache, underCap, visitorHash } from '../src/ingest.js';
 import { beacon, fakeCache, fakeEnv, UA } from './helpers.js';
+import { trackerSrc } from './tracker-src.js';
 
 beforeEach(() => resetSitesCache());
 
@@ -106,7 +107,7 @@ test('the theme is validated: junk, upper case and long ids are cleaned, and an 
 });
 
 test('a.js sends the theme: data-flisk-theme, else data-theme, never light or dark, cleaned', async () => {
-  const src = await Bun.file(new URL('../public/a.js', import.meta.url)).text();
+  const src = trackerSrc;
   const run = (attrs) => {
     let sent;
     const html = { getAttribute: (k) => attrs[k] ?? null };
@@ -203,7 +204,7 @@ test('a pageview with utm_source shows it as the Source and keeps the blob layou
 });
 
 test('a.js sends utm_campaign, utm_source and utm_medium as u, us and um', async () => {
-  const src = await Bun.file(new URL('../public/a.js', import.meta.url)).text();
+  const src = trackerSrc;
   let sent;
   const html = { getAttribute: () => null };
   const script = { getAttribute: (k) => (k === 'data-domain' ? 'x.flisk.si' : null) };
@@ -213,7 +214,7 @@ test('a.js sends utm_campaign, utm_source and utm_medium as u, us and um', async
 });
 
 test('a.js posts to data-api when set, else to analytics.flisk.si', async () => {
-  const src = await Bun.file(new URL('../public/a.js', import.meta.url)).text();
+  const src = trackerSrc;
   const run = (attrs) => {
     const urls = [];
     const script = { getAttribute: (k) => (k === 'data-domain' ? 'x.flisk.si' : (attrs[k] ?? null)) };
@@ -226,7 +227,7 @@ test('a.js posts to data-api when set, else to analytics.flisk.si', async () => 
 });
 
 test('a.js counts a reload once: the first load is the pageview, the reload is not', async () => {
-  const src = await Bun.file(new URL('../public/a.js', import.meta.url)).text();
+  const src = trackerSrc;
   const run = (type) => {
     const sent = [];
     const script = { getAttribute: (k) => (k === 'data-domain' ? 'x.flisk.si' : null) };

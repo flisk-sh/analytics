@@ -2,6 +2,7 @@ import { beforeEach, expect, test } from 'bun:test';
 import { handleBeacon, resetSitesCache } from '../src/ingest.js';
 import { sitesOverview, siteStats } from '../src/stats.js';
 import { beacon, fakeCache, fakeEnv } from './helpers.js';
+import { trackerSrc } from './tracker-src.js';
 
 beforeEach(() => resetSitesCache());
 
@@ -35,7 +36,7 @@ test('scripts dressed as browsers and hosting networks are not counted', async (
 });
 
 test('a.js: #flisk-ignore stops counting this browser until #flisk-count, with no cookie', async () => {
-  const src = await Bun.file(new URL('../public/a.js', import.meta.url)).text();
+  const src = trackerSrc;
   const localStorage = {};
   const run = (hash) => {
     let sent = 0;
