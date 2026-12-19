@@ -5,6 +5,7 @@ import { handle } from '../src/index.js';
 import { makeSession } from '../src/session.js';
 import { createToken } from '../src/tokens.js';
 import { beacon, fakeEnv, sqliteD1 } from './helpers.js';
+import { trackerSrc } from './tracker-src.js';
 
 beforeEach(() => resetSitesCache());
 
@@ -119,7 +120,7 @@ test('GET /api/clicks works with an API key (what gel click-map sends)', async (
 });
 
 test('a.js records every click with its place, batches them, and stays quiet under Do Not Track or GPC', async () => {
-  const src = await Bun.file(new URL('../public/a.js', import.meta.url)).text();
+  const src = trackerSrc;
   const run = (nav = {}, loc = {}) => {
     const sent = [], on = {};
     const script = { getAttribute: (k) => (k === 'data-domain' ? 'x.flisk.si' : null) };
