@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // Brings the remote D1 up to date before a deploy, so a merge to main deploys itself (.github/workflows/deploy.yml):
 // 1. schema.sql, which only creates what is missing (IF NOT EXISTS), so it is safe on every deploy;
 // 2. on the first run, it adopts the migrations that were run by hand before wrangler tracked them: a file whose
