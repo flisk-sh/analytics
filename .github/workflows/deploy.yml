@@ -51,3 +51,6 @@ jobs:
             sleep 5
           done
           echo "::error::https://analytics.flisk.si/health did not answer 200 after the deploy"; exit 1
+      # What a visitor and an agent see, checked on the live site (scripts/smoke.mjs; the same checks run in bun test).
+      - name: The live site still does what it promises
+        run: bun scripts/smoke.mjs https://analytics.flisk.si
