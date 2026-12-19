@@ -50,6 +50,8 @@ Cookieless web analytics for the Flisk sites, using a Cloudflare Worker and Anal
 - Authenticated tools: list_sites, add_site, install_snippet, site_stats, click_heatmap. The same key works on /api/sites, /api/stats, /api/clicks and /api/heatmap (a page's clicks by section and element, dead clicks and scroll depth as JSON).
 `,
     '/robots.txt': `User-agent: *
+Allow: /$
+Allow: /hi/$
 Disallow: /
 Sitemap: ${home}sitemap.xml
 `,

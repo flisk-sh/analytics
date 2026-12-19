@@ -52,7 +52,7 @@ test('llms.txt describes the service and its authenticated tools', async () => {
 test('robots.txt references the sitemap and keeps the cabinet disallowed', async () => {
   const res = await get('/robots.txt');
   expect(res.status).toBe(200);
-  expect(await res.text()).toBe('User-agent: *\nDisallow: /\nSitemap: https://analytics.flisk.si/sitemap.xml\n');
+  expect(await res.text()).toBe('User-agent: *\nAllow: /$\nAllow: /hi/$\nDisallow: /\nSitemap: https://analytics.flisk.si/sitemap.xml\n');
 });
 
 test('/.well-known/security.txt publishes a contact and a future expiry', async () => {

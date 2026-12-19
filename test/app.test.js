@@ -84,13 +84,13 @@ test('the free-key button returns to /tokens after sign-in, other logins to /', 
   try {
     const start = await handle(new Request('https://analytics.flisk.si/auth/login?utm_source=analytics&utm_medium=cta&utm_campaign=free-key'), env);
     const cookies = start.headers.getSetCookie().join('; ');
-    expect(cookies).toContain('fa_next=/tokens');
+    expect(cookies).toContain('fa_next=%2Ftokens');
     const back = await handle(new Request('https://analytics.flisk.si/auth/callback?code=c&state=good', { headers: { cookie: 'fa_state=good; fa_next=/tokens' } }), env);
     expect(back.headers.get('location')).toBe('/tokens');
     const plain = await handle(new Request('https://analytics.flisk.si/auth/callback?code=c&state=good', { headers: { cookie: 'fa_state=good; fa_next=https://evil.example/' } }), env);
     expect(plain.headers.get('location')).toBe('/');
     const other = await handle(new Request('https://analytics.flisk.si/auth/login'), env);
-    expect(other.headers.getSetCookie().join('; ')).toContain('fa_next=/;');
+    expect(other.headers.getSetCookie().join('; ')).toContain('fa_next=%2F;');
   } finally { globalThis.fetch = real; }
 });
 
