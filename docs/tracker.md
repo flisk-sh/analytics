@@ -4,7 +4,7 @@ The tracker is two files, so the notes live here instead of in them:
 
 - `public/a.js` counts the visit: the pageview, route changes, the opt-out and `window.flisk()`. It must stay at most 1000 bytes gzipped (`test/events.test.js`), the north star in `docs/gel.json`: at least 1.25x lighter than Plausible's script. Anything that is not needed to count a visit goes in `h.js`.
 - `public/h.js` adds link clicks, tagged clicks, the click map and scroll depth. `a.js` loads it from its own folder once the visit is sent, and the two share `window.flisk`.
-- flisk-sh/website copies both from the last analytics commit that deployed (`scripts/sync-tracker.mjs`), every 15 minutes.
+- This Worker is the only place both files are served from, so a change is live when the Deploy run passes ([ADR-0001](adr/0001-one-host-serves-the-tracker.md)).
 
 - Nothing runs for a headless browser, a page opened with `#flisk-preview` (the heatmap preview frame is not a visit) or a browser marked with `#flisk-ignore`.
 - A reload is not counted again. A route change in a single-page app counts once per path.
