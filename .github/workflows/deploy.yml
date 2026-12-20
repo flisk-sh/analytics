@@ -44,9 +44,13 @@ jobs:
       # schema.sql (it only creates what is missing), then each new file in migrations/ once, tracked in d1_migrations:
       # a merge that changes the schema deploys itself too. See scripts/d1-migrate.mjs.
       - name: Bring the database up to date
-        run: bun scripts/d1-migrate.mjs
+        run: |
+          for i in 1 2 3; do bun scripts/d1-migrate.mjs && exit 0; sleep $((i * 20)); done
+          exit 1
       - name: Deploy the Worker
-        run: bunx wrangler@4 deploy
+        run: |
+          for i in 1 2 3; do bunx wrangler@4 deploy && exit 0; sleep $((i * 20)); done
+          exit 1
       - name: The live site answers
         run: |
           for _ in 1 2 3 4 5 6; do

@@ -15,7 +15,7 @@ CREATE INDEX IF NOT EXISTS tokens_owner ON tokens (owner);
 
 -- Click map (src/clicks.js): one row per click, no visitor id. Read back only as counts by GET /api/clicks.
 -- ph page height px, vw viewport width px, tag, sec nearest id (the section), href link target, cta data-cta name, txt first words of plain text.
--- A D1 made before these columns: run migrations/0001_heatmap.sql once.
+-- A D1 made before these columns gets them from migrations/0001_heatmap.sql, which the deploy applies.
 CREATE TABLE IF NOT EXISTS clicks (site TEXT NOT NULL, day TEXT NOT NULL, page TEXT NOT NULL, dev TEXT NOT NULL, x INTEGER NOT NULL, y INTEGER NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', ph INTEGER NOT NULL DEFAULT 0, vw INTEGER NOT NULL DEFAULT 0, tag TEXT NOT NULL DEFAULT '', sec TEXT NOT NULL DEFAULT '', href TEXT NOT NULL DEFAULT '', cta TEXT NOT NULL DEFAULT '', txt TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS clicks_page ON clicks (site, page, dev, day);
 -- Clicks written per UTC day, for the CLICKS_PER_DAY cap.

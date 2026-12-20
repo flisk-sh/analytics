@@ -1,5 +1,5 @@
--- Heatmap fields and scroll depth for a D1 made from an older schema.sql. Run once, before deploying:
---   bunx wrangler@4 d1 execute analytics --remote --file migrations/0001_heatmap.sql
+-- Heatmap fields and scroll depth for a D1 made from an older schema.sql. The deploy applies it once
+-- (scripts/d1-migrate.mjs).
 ALTER TABLE clicks ADD COLUMN ph INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE clicks ADD COLUMN vw INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE clicks ADD COLUMN tag TEXT NOT NULL DEFAULT '';
