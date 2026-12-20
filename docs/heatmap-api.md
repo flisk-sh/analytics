@@ -58,4 +58,4 @@ Clicks and scroll depth carry no IP, no visitor hash, no session id and no cooki
 
 ## Set up
 
-Nothing to do. A merge to `main` applies `migrations/0001_heatmap.sql` once and then deploys the Worker (`.github/workflows/deploy.yml`), and flisk-sh/website copies the tracker from the deployed commit.
+Nothing to do. A merge to `main` applies `migrations/0001_heatmap.sql` once and then deploys the Worker (`.github/workflows/deploy.yml`), which also serves the new tracker ([ADR-0001](adr/0001-one-host-serves-the-tracker.md)).
