@@ -17,7 +17,7 @@ function site(layout = '<html>\n<head>\n  <title>x</title>\n</head>\n<body></bod
 test('writes the include and adds one line before </head>', () => {
   const d = site();
   expect(run(d, 'flisk.sh').exitCode).toBe(0);
-  expect(readFileSync(join(d, '_includes/flisk-analytics.html'), 'utf8')).toContain('data-domain="flisk.sh" src="https://flisk.sh/a.js"');
+  expect(readFileSync(join(d, '_includes/flisk-analytics.html'), 'utf8')).toContain('data-domain="flisk.sh" src="https://analytics.flisk.si/a.js"');
   const layout = readFileSync(join(d, '_layouts/default.html'), 'utf8');
   expect(layout).toContain('  {% include flisk-analytics.html %}\n</head>');
   expect(layout.match(/flisk-analytics/g)).toHaveLength(1);

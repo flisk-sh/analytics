@@ -73,7 +73,7 @@ export const PAL_JS = "(function(){var sel=0,last=null;function P(){return docum
 
 // indexable: only the signed-out landing pages (/ and /hi/) may be indexed; every other page is noindex.
 export function layout(title, body, script = '', meta = '', lang = 'en', indexable = false) {
-  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0d0a09"><script defer data-domain="analytics.flisk.si" src="https://flisk.sh/a.js"></script>${indexable ? '' : '<meta name="robots" content="noindex">'}<title>${esc(title)}</title>${meta}${FONTS}<style>${CSS}</style><script src="https://flisk.si/assets/bar.js" data-product="Flisk Analytics" data-icon="flisk-analytics" data-accent="#ff5a36" data-text="${esc(tr(lang, 'Privacy-friendly website analytics for your sites.'))}" defer></script><script>${LANG_JS}</script><script>${PAL_JS}</script></head><body><a class="skip-link" href="#main">${tr(lang, 'Skip to content')}</a>${body}${script ? `<script>${script}</script>` : ''}</body></html>`;
+  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0d0a09"><script defer data-domain="analytics.flisk.si" src="https://analytics.flisk.si/a.js"></script>${indexable ? '' : '<meta name="robots" content="noindex">'}<title>${esc(title)}</title>${meta}${FONTS}<style>${CSS}</style><script src="https://flisk.si/assets/bar.js" data-product="Flisk Analytics" data-icon="flisk-analytics" data-accent="#ff5a36" data-text="${esc(tr(lang, 'Privacy-friendly website analytics for your sites.'))}" defer></script><script>${LANG_JS}</script><script>${PAL_JS}</script></head><body><a class="skip-link" href="#main">${tr(lang, 'Skip to content')}</a>${body}${script ? `<script>${script}</script>` : ''}</body></html>`;
 }
 
 const LOGO = '<a class="logo" href="/"><span class="mk">&gt;_</span><span>flisk</span><small>Growth</small></a>';
@@ -284,10 +284,10 @@ export function dashboardPage(login, site) {
   return layout(`${site} · Flisk Analytics`, shell(login, 'Sites', inner, `/site/${site}`, ex), `window.__SITE=${JSON.stringify(site)};${DASH_JS}`);
 }
 
-const SCRIPT_ORIGIN = 'https://flisk.sh';
+const SCRIPT_ORIGIN = 'https://analytics.flisk.si';
 export const snippets = (site) => ({
   html: `<script defer data-domain="${site}" src="${SCRIPT_ORIGIN}/a.js"></script>`,
-  jekyllRun: `curl -fsSL ${SCRIPT_ORIGIN}/install/jekyll | sh -s -- ${site}`,
+  jekyllRun: `curl -fsSL https://flisk.sh/install/jekyll | sh -s -- ${site}`,
   jekyllInclude: `<!-- _includes/flisk-analytics.html -->\n<script defer data-domain="${site}" src="${SCRIPT_ORIGIN}/a.js"></script>`,
   jekyllLayout: '<!-- _layouts/default.html, inside <head> -->\n{% include flisk-analytics.html %}',
   next: `// app/layout.tsx\nimport Script from 'next/script'\n// inside <head> or <body>:\n<Script defer data-domain="${site}" src="${SCRIPT_ORIGIN}/a.js" />`,
