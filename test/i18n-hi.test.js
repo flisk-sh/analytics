@@ -63,5 +63,5 @@ test('/hi/ answers only GET and HEAD', async () => {
 
 test('the tracking script tag is the same on the Hindi page', async () => {
   const html = await (await get('/hi/')).text();
-  expect(html).toContain('<script defer data-domain="analytics.flisk.si" src="https://flisk.sh/a.js"></script>');
+  expect(html).toContain('<script defer data-domain="analytics.flisk.si" src="https://analytics.flisk.si/a.js"></script>');
 });

@@ -7,7 +7,15 @@ compatibility_date = "2026-10-01"
 routes = [
   { pattern = "analytics.flisk.si", custom_domain = true },
   { pattern = "flisk.sh/_f/e", zone_name = "flisk.sh" },
+  # Install snippets written before ADR-0001 point at flisk.sh. The Worker answers them with the same files.
+  { pattern = "flisk.sh/a.js*", zone_name = "flisk.sh" },
+  { pattern = "flisk.sh/h.js*", zone_name = "flisk.sh" },
 ]
+
+# The tracker (public/a.js, public/h.js), served from here and nowhere else (docs/adr/0001-one-host-serves-the-tracker.md).
+# Static asset requests do not run the Worker and do not count against the daily request limit.
+[assets]
+directory = "public"
 
 # One data point per pageview. Free plan: 100,000 data points written and 10,000 SQL reads a day.
 [[analytics_engine_datasets]]

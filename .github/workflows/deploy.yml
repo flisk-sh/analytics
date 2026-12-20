@@ -54,6 +54,18 @@ jobs:
             sleep 5
           done
           echo "::error::https://analytics.flisk.si/health did not answer 200 after the deploy"; exit 1
+      # The tracker is served from here only (ADR-0001): on this host, and on flisk.sh for older snippets.
+      - name: The tracker is served
+        run: |
+          for url in https://analytics.flisk.si/a.js https://analytics.flisk.si/h.js https://flisk.sh/a.js https://flisk.sh/h.js; do
+            ok=
+            for _ in 1 2 3 4 5 6; do
+              if curl --proto '=https' --tlsv1.2 -fsS "$url" | cmp -s - "public/${url##*/}"; then ok=1; break; fi
+              sleep 10
+            done
+            [ -n "$ok" ] || { echo "::error::$url does not serve public/${url##*/}"; exit 1; }
+            echo "ok  $url"
+          done
       # What a visitor and an agent see, checked on the live site (scripts/smoke.mjs; the same checks run in bun test).
       - name: The live site still does what it promises
         run: bun scripts/smoke.mjs https://analytics.flisk.si

@@ -155,7 +155,7 @@ test('the dashboard and install pages render for an owned site, with the right s
   expect(page).toContain('href="https://flisk.sh"');
   expect(page).toContain('src="https://flisk.sh/favicon.ico"');
   const inst = await (await as(env, 'odykyi', '/site/flisk.sh/install')).text();
-  expect(inst).toContain('data-domain=&quot;flisk.sh&quot; src=&quot;https://flisk.sh/a.js&quot;');
+  expect(inst).toContain('data-domain=&quot;flisk.sh&quot; src=&quot;https://analytics.flisk.si/a.js&quot;');
   expect(inst).toContain('curl -fsSL https://flisk.sh/install/jekyll | sh -s -- flisk.sh');
 });
 
@@ -179,8 +179,8 @@ test('the sign-in page loads our own tracker, and the CSP allows its script', as
   const res = await handle(new Request('https://analytics.flisk.si/'), fakeEnv());
   const html = await res.text();
   const head = html.slice(html.indexOf('<head>'), html.indexOf('</head>'));
-  expect(head).toContain('<script defer data-domain="analytics.flisk.si" src="https://flisk.sh/a.js"></script>');
-  expect(res.headers.get('content-security-policy')).toMatch(/script-src [^;]*https:\/\/flisk\.sh/);
+  expect(head).toContain('<script defer data-domain="analytics.flisk.si" src="https://analytics.flisk.si/a.js"></script>');
+  expect(res.headers.get('content-security-policy')).toMatch(/script-src 'self' /);
   expect(res.headers.get('content-security-policy')).toMatch(/connect-src [^;]*https:\/\/flisk\.sh/);
 });
 
