@@ -48,9 +48,14 @@ jobs:
           for i in 1 2 3; do bun scripts/d1-migrate.mjs && exit 0; sleep $((i * 20)); done
           exit 1
       - name: Deploy the Worker
-        run: |
-          for i in 1 2 3; do bunx wrangler@4 deploy && exit 0; sleep $((i * 20)); done
-          exit 1
+        # Checks the live site and rolls back a deploy that broke it (flisk-sh/.github ADR-0001). Added by flisk-sh/gel.
+        uses: flisk-sh/.github/actions/safe-deploy@main
+        with:
+          url: https://analytics.flisk.si
+          wrangler: bunx wrangler@4
+          deploy: |
+            for i in 1 2 3; do bunx wrangler@4 deploy && exit 0; sleep $((i * 20)); done
+            exit 1
       # After the deploy, so a brand-new Worker exists. See scripts/worker-secrets.mjs.
       - name: Set the Worker's secrets
         env:
