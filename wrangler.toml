@@ -38,13 +38,9 @@ DAILY_CAP = "30000"
 # Click-map rows (D1) a day for all sites together. Each click is one row plus one index entry.
 CLICKS_PER_DAY = "20000"
 
-# Secrets (GitHub OAuth app with callback https://analytics.flisk.si/auth/callback):
-#   bunx wrangler@4 secret put GITHUB_CLIENT_ID
-#   bunx wrangler@4 secret put GITHUB_CLIENT_SECRET
-#   bunx wrangler@4 secret put SESSION_SECRET   any long random string; signs the cabinet cookie
-#   bunx wrangler@4 secret put HASH_SECRET      any long random string; salts the daily visitor hash
-#   bunx wrangler@4 secret put CF_ACCOUNT_ID
-#   bunx wrangler@4 secret put CF_API_TOKEN     a token with Account > Account Analytics > Read only
+# Secrets: the deploy sets them (scripts/worker-secrets.mjs): SESSION_SECRET (signs the cabinet cookie), HASH_SECRET (salts
+# the daily visitor hash), CF_ACCOUNT_ID and CF_API_TOKEN (Account Analytics: Read, renewed by flisk-sh/secrets).
+# GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET come from the GitHub OAuth app (callback https://analytics.flisk.si/auth/callback).
 
 [observability]
 enabled = true

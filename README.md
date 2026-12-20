@@ -31,7 +31,7 @@ Merging to `main` deploys. On the push, [`.github/workflows/deploy.yml`](.github
 
 The Cloudflare token (`CLOUDFLARE_API_TOKEN`) is made and replaced by [flisk-sh/secrets](https://github.com/flisk-sh/secrets) (target `analytics`); never make or paste one by hand. `CLOUDFLARE_ACCOUNT_ID` is an organization secret.
 
-Worker secrets (GitHub OAuth app, listed in `wrangler.toml`) are set once with `bunx wrangler@4 secret put`; deploys keep them.
+The deploy also sets the Worker's secrets (`scripts/worker-secrets.mjs`): random signing secrets when missing, and the stats token that flisk-sh/secrets makes and renews. Only the GitHub OAuth app's id and secret come from outside; GitHub has no API to create one.
 
 ## For agents (MCP and skill)
 
