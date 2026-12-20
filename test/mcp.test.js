@@ -31,6 +31,8 @@ test('server/discover answers with versions, capabilities and serverInfo', async
   const { token } = await createToken(env, 'odykyi', 'a');
   const r = await (await rpc(env, token, { jsonrpc: '2.0', id: 9, method: 'server/discover' })).json();
   expect(r.result.supportedVersions).toContain('2025-03-26');
+  expect(r.result.supportedVersions[0]).toBe('2026-07-28');
+  expect(r.result.resultType).toBe('complete');
   expect(r.result.capabilities.tools).toBeTruthy();
   expect(r.result.serverInfo.name).toBe('flisk-analytics');
 });
