@@ -42,8 +42,29 @@ async function call(env, login, name, args = {}) {
   throw Object.assign(new Error(`Unknown tool ${name}`), { code: -32602 });
 }
 
+// 2026-07-28 is stateless: no initialize, every request names its version. Older clients still open with initialize.
+const MODERN = '2026-07-28';
+const LEGACY = ['2025-06-18', '2025-03-26', '2024-11-05'];
+const VERSIONS = [MODERN, ...LEGACY];
+const META_VERSION = 'io.modelcontextprotocol/protocolVersion';
+const META_SERVER = 'io.modelcontextprotocol/serverInfo';
+// The tool list only changes with a deploy.
+const CACHE = { ttlMs: 3_600_000, cacheScope: 'public' };
+
 const reply = (id, result) => ({ jsonrpc: '2.0', id, result });
-const fail = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
+const fail = (id, code, message, data) => ({ jsonrpc: '2.0', id, error: { code, message, ...(data ? { data } : {}) } });
+
+/** The error for a request whose `_meta` names a version this server cannot speak, or whose headers disagree with it. */
+function versionError(msg, headers) {
+  const version = msg.params?._meta?.[META_VERSION];
+  if (version === undefined) return null;
+  const header = headers.get('mcp-protocol-version');
+  const method = headers.get('mcp-method');
+  if (header !== null && header !== version) return fail(msg.id ?? null, -32020, `MCP-Protocol-Version header (${header}) does not match the request (${version})`);
+  if (!VERSIONS.includes(version)) return fail(msg.id ?? null, -32022, `Unsupported protocol version: ${version}`, { supported: VERSIONS, requested: version });
+  if (method !== null && method !== msg.method) return fail(msg.id ?? null, -32020, `Mcp-Method header (${method}) does not match the request (${msg.method})`);
+  return null;
+}
 
 export async function mcpResponse(request, env, login, { probeOnly = false } = {}) {
   const send = (body, status = 200) => new Response(body === null ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -52,15 +73,23 @@ export async function mcpResponse(request, env, login, { probeOnly = false } = {
   try { msg = JSON.parse(await request.text()); } catch { return send(fail(null, -32700, 'Parse error'), 400); }
   if (!msg || typeof msg !== 'object' || Array.isArray(msg) || msg.jsonrpc !== '2.0') return send(fail(msg?.id ?? null, -32600, 'Invalid request'), 400);
   if (msg.id === undefined) return new Response(null, { status: 202 }); // a notification
-  if (msg.method === 'initialize') return send(reply(msg.id, { protocolVersion: msg.params?.protocolVersion || '2025-03-26', capabilities: { tools: {} }, serverInfo: SERVER_INFO }));
+  const bad = versionError(msg, request.headers);
+  if (bad) return send(bad, 400);
+  const modern = (msg.params?._meta?.[META_VERSION] ?? request.headers.get('mcp-protocol-version')) === MODERN;
+  // 2026-07-28 wants `resultType` on every result and the server's name beside it.
+  const ok = (result) => send(reply(msg.id, modern ? { resultType: 'complete', ...result, _meta: { [META_SERVER]: SERVER_INFO } } : result));
+  if (msg.method === 'initialize') {
+    const asked = msg.params?.protocolVersion;
+    return ok({ protocolVersion: LEGACY.includes(asked) ? asked : LEGACY[0], capabilities: { tools: {} }, serverInfo: SERVER_INFO });
+  }
   // The 2026-07-28 discovery call: clients and scanners in auto mode ask it before initialize.
-  if (msg.method === 'server/discover') return send(reply(msg.id, { supportedVersions: ['2025-03-26', '2025-06-18'], capabilities: { tools: {} }, serverInfo: SERVER_INFO }));
-  if (msg.method === 'ping') return send(reply(msg.id, {}));
-  if (msg.method === 'tools/list') return send(reply(msg.id, { tools: TOOLS }));
+  if (msg.method === 'server/discover') return send(reply(msg.id, { resultType: 'complete', supportedVersions: VERSIONS, capabilities: { tools: {} }, serverInfo: SERVER_INFO, _meta: { [META_SERVER]: SERVER_INFO }, ...CACHE }));
+  if (msg.method === 'ping') return ok({});
+  if (msg.method === 'tools/list') return ok(modern ? { tools: TOOLS, ...CACHE } : { tools: TOOLS });
   if (msg.method === 'tools/call') {
     if (probeOnly) return send(fail(msg.id, -32001, "This is GEL's probe key: it can list the tools but not call them."));
-    try { return send(reply(msg.id, await call(env, login, msg.params?.name, msg.params?.arguments))); } catch (e) {
-      return e.code ? send(fail(msg.id, e.code, e.message)) : send(reply(msg.id, text(e.message || 'failed', true)));
+    try { return ok(await call(env, login, msg.params?.name, msg.params?.arguments)); } catch (e) {
+      return e.code ? send(fail(msg.id, e.code, e.message)) : ok(text(e.message || 'failed', true));
     }
   }
   return send(fail(msg.id, -32601, 'Method not found'));

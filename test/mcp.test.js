@@ -129,3 +129,32 @@ test('a wrong probe key, or none set on the Worker, gets 401', async () => {
   expect((await rpc(fakeEnv(), key, { jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(401);
   expect(await isProbeKey({ GEL_PROBE_KEY: 'short' }, new Request('https://x/', { headers: { authorization: 'Bearer short' } }))).toBe(false);
 });
+
+test('a 2026-07-28 client discovers the server and lists tools without initialize', async () => {
+  const env = fakeEnv();
+  const { token } = await createToken(env, 'odykyi', 'a');
+  const meta = { _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } };
+  const found = await (await rpc(env, token, { jsonrpc: '2.0', id: 1, method: 'server/discover', params: meta })).json();
+  expect(found.result.supportedVersions).toContain('2026-07-28');
+  const list = await (await rpc(env, token, { jsonrpc: '2.0', id: 2, method: 'tools/list', params: meta })).json();
+  expect(list.result.resultType).toBe('complete');
+  expect(list.result.ttlMs).toBeGreaterThan(0);
+  expect(list.result.tools).toHaveLength(5);
+});
+
+test('initialize never agrees on 2026-07-28, and an older client gets no new fields', async () => {
+  const env = fakeEnv();
+  const { token } = await createToken(env, 'odykyi', 'a');
+  const init = await (await rpc(env, token, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2026-07-28' } })).json();
+  expect(init.result.protocolVersion).toBe('2025-06-18');
+  const list = await (await rpc(env, token, { jsonrpc: '2.0', id: 2, method: 'tools/list' })).json();
+  expect(list.result.resultType).toBeUndefined();
+});
+
+test('an unknown version in _meta is refused with HTTP 400', async () => {
+  const env = fakeEnv();
+  const { token } = await createToken(env, 'odykyi', 'a');
+  const r = await rpc(env, token, { jsonrpc: '2.0', id: 1, method: 'tools/list', params: { _meta: { 'io.modelcontextprotocol/protocolVersion': '2030-01-01' } } });
+  expect(r.status).toBe(400);
+  expect((await r.json()).error.code).toBe(-32022);
+});
