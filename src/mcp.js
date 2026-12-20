@@ -6,6 +6,13 @@ import { heatmap } from './heatmap.js';
 
 const PANEL_NAMES = [...Object.keys(PANELS), 'insights'];
 export const SERVER_INFO = { name: 'flisk-analytics', version: '1.0.0' };
+// 2026-07-28 is stateless: a client asks server/discover first and skips initialize. Older clients still open with
+// initialize, so both are served (flisk-sh/gel docs/mcp-connectors.md, "Speak both eras").
+const MODERN_VERSION = '2026-07-28';
+const LEGACY_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+const META_VERSION = 'io.modelcontextprotocol/protocolVersion';
+const META_SERVER_INFO = 'io.modelcontextprotocol/serverInfo';
+const CACHE_HINT = { ttlMs: 3600 * 1000, cacheScope: 'public' };
 export const TOOLS = [
   { name: 'list_sites', annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }, title: 'List your sites', description: 'List your websites with daily visitors in the last 30 days.', inputSchema: { type: 'object', properties: {} } },
   { name: 'add_site', annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }, title: 'Add a website', description: 'Register a website (domain only, like flisk.sh) and get the install snippets. Safe to call again.', inputSchema: { type: 'object', properties: { domain: { type: 'string' } }, required: ['domain'] } },
@@ -52,15 +59,21 @@ export async function mcpResponse(request, env, login, { probeOnly = false } = {
   try { msg = JSON.parse(await request.text()); } catch { return send(fail(null, -32700, 'Parse error'), 400); }
   if (!msg || typeof msg !== 'object' || Array.isArray(msg) || msg.jsonrpc !== '2.0') return send(fail(msg?.id ?? null, -32600, 'Invalid request'), 400);
   if (msg.id === undefined) return new Response(null, { status: 202 }); // a notification
-  if (msg.method === 'initialize') return send(reply(msg.id, { protocolVersion: msg.params?.protocolVersion || '2025-03-26', capabilities: { tools: {} }, serverInfo: SERVER_INFO }));
-  // The 2026-07-28 discovery call: clients and scanners in auto mode ask it before initialize.
-  if (msg.method === 'server/discover') return send(reply(msg.id, { supportedVersions: ['2025-03-26', '2025-06-18'], capabilities: { tools: {} }, serverInfo: SERVER_INFO }));
-  if (msg.method === 'ping') return send(reply(msg.id, {}));
-  if (msg.method === 'tools/list') return send(reply(msg.id, { tools: TOOLS }));
+  // A 2026-07-28 request names its version in _meta (or the MCP-Protocol-Version header); its results carry
+  // resultType and the server's name. Older clients get plain results.
+  const modern = (msg.params?._meta?.[META_VERSION] ?? request.headers.get('mcp-protocol-version')) === MODERN_VERSION;
+  const ok = (result) => send(reply(msg.id, modern ? { resultType: 'complete', ...result, _meta: { [META_SERVER_INFO]: SERVER_INFO } } : result));
+  if (msg.method === 'server/discover') return send(reply(msg.id, { resultType: 'complete', supportedVersions: [MODERN_VERSION, ...LEGACY_VERSIONS], capabilities: { tools: {} }, serverInfo: SERVER_INFO, _meta: { [META_SERVER_INFO]: SERVER_INFO }, ...CACHE_HINT }));
+  if (msg.method === 'initialize') {
+    const asked = msg.params?.protocolVersion;
+    return send(reply(msg.id, { protocolVersion: LEGACY_VERSIONS.includes(asked) ? asked : LEGACY_VERSIONS[0], capabilities: { tools: {} }, serverInfo: SERVER_INFO }));
+  }
+  if (msg.method === 'ping') return ok({});
+  if (msg.method === 'tools/list') return ok(modern ? { tools: TOOLS, ...CACHE_HINT } : { tools: TOOLS });
   if (msg.method === 'tools/call') {
     if (probeOnly) return send(fail(msg.id, -32001, "This is GEL's probe key: it can list the tools but not call them."));
-    try { return send(reply(msg.id, await call(env, login, msg.params?.name, msg.params?.arguments))); } catch (e) {
-      return e.code ? send(fail(msg.id, e.code, e.message)) : send(reply(msg.id, text(e.message || 'failed', true)));
+    try { return await ok(await call(env, login, msg.params?.name, msg.params?.arguments)); } catch (e) {
+      return e.code ? send(fail(msg.id, e.code, e.message)) : ok(text(e.message || 'failed', true));
     }
   }
   return send(fail(msg.id, -32601, 'Method not found'));
