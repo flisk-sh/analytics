@@ -58,10 +58,4 @@ Clicks and scroll depth carry no IP, no visitor hash, no session id and no cooki
 
 ## Set up
 
-Run the migration once on the remote D1, before deploying this Worker:
-
-```bash
-bunx wrangler@4 d1 execute analytics --remote --file migrations/0001_heatmap.sql
-```
-
-Until it has run, clicks are still written to the old columns, and `/api/heatmap` answers 502 with `run migrations/0001_heatmap.sql`. Then copy the new `public/a.js` to each site that serves it; the new fields start from that copy.
+Nothing to do. A merge to `main` applies `migrations/0001_heatmap.sql` once and then deploys the Worker (`.github/workflows/deploy.yml`), and flisk-sh/website copies the tracker from the deployed commit.

@@ -220,7 +220,7 @@ async function route(request, env) {
       // Before migrations/0001_heatmap.sql has run, the new columns and the scrolls table are missing.
       const msg = String(e?.message ?? e);
       console.error('heatmap failed', site, msg.slice(0, 300));
-      return (/no such (column|table)/i.test(msg) ? apiError(502, { code: 'heatmap_not_set_up', error: 'heatmap not set up: run migrations/0001_heatmap.sql', hint: 'The database predates the heatmap columns. The owner runs migrations/0001_heatmap.sql once.' }) : apiError(502, { code: 'heatmap_unavailable', error: 'heatmap unavailable', hint: 'The click store did not answer. Try again in a minute.' }));
+      return (/no such (column|table)/i.test(msg) ? apiError(502, { code: 'heatmap_not_set_up', error: 'heatmap not set up: migrations/0001_heatmap.sql is not applied yet', hint: 'The database predates the heatmap columns. The next deploy applies the migration by itself; try again after it.' }) : apiError(502, { code: 'heatmap_unavailable', error: 'heatmap unavailable', hint: 'The click store did not answer. Try again in a minute.' }));
     }
   }
   if (path === '/api/logs' && method === 'GET') {

@@ -23,7 +23,7 @@ binding = "EVENTS"
 dataset = "flisk_analytics"
 
 # The list of sites, API keys and click-map rows (src/clicks.js). Free plan: 100,000 rows written, 5 million read a day.
-# Tables: `bunx wrangler@4 d1 execute analytics --remote --file schema.sql`
+# Tables and migrations: the deploy applies them (scripts/d1-migrate.mjs).
 [[d1_databases]]
 binding = "DB"
 database_name = "analytics"
