@@ -1,11 +1,11 @@
 {
-  "measuredAt": "2026-12-19T21:37:35.725Z",
-  "day": "2026-12-18",
+  "measuredAt": "2026-12-20T17:04:25.165Z",
+  "day": "2026-12-19",
   "dailyLimit": 100000,
   "scripts": [
     {
       "script": "analytics",
-      "requests": 2785,
+      "requests": 919,
       "errors": 0
     }
   ]
