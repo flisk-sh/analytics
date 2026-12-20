@@ -22,7 +22,7 @@ jobs:
           node-version: 22
       - name: Serve locally and compare
         run: |
-          npx --yes wrangler@4 dev --local --port 8787 > wrangler.log 2>&1 &
+          npx --yes --ignore-scripts wrangler@4 dev --local --port 8787 > wrangler.log 2>&1 &
           for _ in $(seq 1 60); do curl -fsS -o /dev/null http://localhost:8787/health && break; sleep 2; done
           for f in a.js h.js; do
             curl -fsS "http://localhost:8787/$f" | cmp - "public/$f" || { echo "::error::/$f is not public/$f"; cat wrangler.log; exit 1; }
