@@ -1,0 +1,30 @@
+# Runs the Worker as wrangler serves it and checks the tracker comes out byte for byte (ADR-0001). bun test calls
+# handle() directly, so it cannot see static assets. Node, because wrangler dev does not work under Bun.
+name: Tracker is served
+
+on:
+  pull_request:
+    paths: [wrangler.toml, 'public/**', .github/workflows/tracker-serve.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  serve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22
+      - name: Serve locally and compare
+        run: |
+          npx --yes wrangler@4 dev --local --port 8787 > wrangler.log 2>&1 &
+          for _ in $(seq 1 60); do curl -fsS -o /dev/null http://localhost:8787/health && break; sleep 2; done
+          for f in a.js h.js; do
+            curl -fsS "http://localhost:8787/$f" | cmp - "public/$f" || { echo "::error::/$f is not public/$f"; cat wrangler.log; exit 1; }
+            echo "ok  /$f"
+          done
