@@ -7,6 +7,7 @@ import { addSite, cleanDomain, listDomains, ownerOf } from './sites.js';
 import { bearerLogin, createToken, isProbeKey, listTokens, revokeToken } from './tokens.js';
 import { clickMap } from './clicks.js';
 import { heatmap } from './heatmap.js';
+import { endowment, endowmentParams } from './endowment.js';
 import { mcpResponse } from './mcp.js';
 import { publicFile } from './public-files.js';
 import { notFoundPage } from './not-found.js';
@@ -221,6 +222,19 @@ async function route(request, env) {
       const msg = String(e?.message ?? e);
       console.error('heatmap failed', site, msg.slice(0, 300));
       return (/no such (column|table)/i.test(msg) ? apiError(502, { code: 'heatmap_not_set_up', error: 'heatmap not set up: migrations/0001_heatmap.sql is not applied yet', hint: 'The database predates the heatmap columns. The next deploy applies the migration by itself; try again after it.' }) : apiError(502, { code: 'heatmap_unavailable', error: 'heatmap unavailable', hint: 'The click store did not answer. Try again in a minute.' }));
+    }
+  }
+  // The endowment effect as counts, for `gel endowment`: how many daily visitors there were and how many of them sent one event (such as `owned`). Counts only.
+  if (path === '/api/endowment' && method === 'GET') {
+    const site = url.searchParams.get('site') || '';
+    if (!validDomain(site) || (await ownerOf(env, site)) !== login) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites, or add it first (MCP tool add_site).' });
+    const p = endowmentParams((k) => url.searchParams.get(k));
+    if (!p) return apiError(400, { code: 'bad_event', error: 'bad event name', hint: 'Use the event name as sent by window.flisk: lowercase a-z 0-9 . _ - and at most 40 characters, like owned.' });
+    try {
+      return json(200, await endowment(env, site, p));
+    } catch (e) {
+      console.error('endowment failed', site, String(e?.message ?? e).slice(0, 300));
+      return apiError(502, { code: 'endowment_unavailable', error: 'endowment unavailable', hint: 'Analytics Engine did not answer. Try again in a minute.' });
     }
   }
   if (path === '/api/logs' && method === 'GET') {
