@@ -135,5 +135,9 @@
   },
   "mcp_server": {
     "url": "https://analytics.flisk.si/mcp"
+  },
+  "endowment": {
+    "unit": "MCP tool calls",
+    "count": "https://analytics.flisk.si/api/count"
   }
 }
