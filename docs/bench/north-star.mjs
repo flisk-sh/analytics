@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // North star: what a visitor downloads to be counted. Weight of the live Flisk tracker (gzip bytes) versus Plausible's script,
 // the tool Flisk Analytics replaces on the Flisk sites. Lower is better. No login, no secrets, no dependencies.
-//   node bench/north-star.mjs            prints the result as JSON
-//   node bench/north-star.mjs --write    also writes bench/north-star.json
+//   node docs/bench/north-star.mjs            prints the result as JSON
+//   node docs/bench/north-star.mjs --write    also writes docs/bench/north-star.json
 // Both scripts are fetched live and gzipped the same way (level 9) so the two numbers are comparable.
 import { writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';

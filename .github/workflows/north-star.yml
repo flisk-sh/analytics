@@ -1,5 +1,5 @@
-# Every day: weigh the live tracker (https://flisk.sh/a.js) against Plausible's script.js (bench/north-star.mjs), and when
-# either size changed or the stored number is a month old, commit bench/north-star.json in a PR that merges itself once the
+# Every day: weigh the live tracker (https://flisk.sh/a.js) against Plausible's script.js (docs/bench/north-star.mjs), and when
+# either size changed or the stored number is a month old, commit docs/bench/north-star.json in a PR that merges itself once the
 # required checks pass. GEL's north-star guard reads that file and calls it stale after 90 days; nobody measures by hand.
 # The PR is opened with the flisk-gel App (GEL_APP_ID and GEL_APP_PRIVATE_KEY, copied here by flisk-sh/secrets), because a
 # PR opened with GITHUB_TOKEN starts no checks and so could never merge. Each run pushes a new branch and closes the PR of
@@ -25,8 +25,8 @@ jobs:
       - name: Measure
         id: measure
         run: |
-          node bench/north-star.mjs --write
-          echo "changed=$(node bench/north-star-changed.mjs)" >> "$GITHUB_OUTPUT"
+          node docs/bench/north-star.mjs --write
+          echo "changed=$(node docs/bench/north-star-changed.mjs)" >> "$GITHUB_OUTPUT"
       - name: App token
         id: app
         if: steps.measure.outputs.changed == 'yes'
@@ -46,7 +46,7 @@ jobs:
           git config user.name "${BOT}[bot]"
           git config user.email "${BOT}[bot]@users.noreply.github.com"
           git switch -c "$branch"
-          git add bench/north-star.json
+          git add docs/bench/north-star.json
           value=$(node -p "require('./bench/north-star.json').value")
           base=$(node -p "require('./bench/north-star.json').baseline")
           git commit -q -m "chore(north-star): a.js ${value} bytes gzip vs Plausible ${base}"
