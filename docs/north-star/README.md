@@ -12,7 +12,7 @@ and gzipped the same way in the same run.
 **Target:** the tracker is at least 1.25x lighter than Plausible's (`ratio` 1.25, `better` lower). The tracker also records
 utm values and loads a click map, so matching Plausible is not free. Met since the split into `a.js` and `h.js` (2026-12-19): `test/events.test.js` keeps `a.js` at most 1000 bytes, and `.github/workflows/north-star.yml` re-measures every day.
 
-**How it is measured:** `node bench/north-star.mjs --write` (or `gel north-star --measure`). It downloads both scripts and
+**How it is measured:** `node docs/bench/north-star.mjs --write` (or `gel north-star --measure`). It downloads both scripts and
 gzips them at level 9. No login, no dependencies.
 
 **Limits:**

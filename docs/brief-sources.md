@@ -17,5 +17,5 @@ How the six numbers in `brief.json` are derived:
 - why: `viewsPerVisit` = 8.01.
 - where: visitors who did not arrive Direct = 19 + 1 = 20.
 - when: `visits` / `visitors` = 150 / 66 = 2.27.
-- what: the north star, `bench/north-star.json`.
+- what: the north star, `docs/bench/north-star.json`.
 - how: CI ran 122 tests, 0 failed, at commit 8ff1fca: https://github.com/flisk-sh/analytics/actions/runs/46306470246

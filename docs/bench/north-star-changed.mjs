@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // Says whether a fresh north-star measurement is worth a commit: the tracker or Plausible changed size, or the stored
 // number is a month old (GEL calls it stale after max_age_days, 90 here). Prints "yes" or "no".
-//   node bench/north-star.mjs --write && node bench/north-star-changed.mjs
-// It compares bench/north-star.json as committed (git HEAD, by /usr/bin/git, not whatever PATH finds) with the file as just written. No arguments: both paths are fixed.
+//   node docs/bench/north-star.mjs --write && node docs/bench/north-star-changed.mjs
+// It compares docs/bench/north-star.json as committed (git HEAD, by /usr/bin/git, not whatever PATH finds) with the file as just written. No arguments: both paths are fixed.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const FILE = 'bench/north-star.json';
+const FILE = 'docs/bench/north-star.json';
 
 export function worthCommitting(old, fresh, now = Date.now(), refreshDays = 30) {
   if (!old || old.value == null) return true;

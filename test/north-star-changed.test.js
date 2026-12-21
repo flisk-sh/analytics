@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { worthCommitting } from '../bench/north-star-changed.mjs';
+import { worthCommitting } from '../docs/bench/north-star-changed.mjs';
 
 const old = { value: 992, baseline: 1285, measuredAt: '2026-12-19T08:00:00.000Z' };
 const now = Date.parse('2026-12-20T08:00:00.000Z');
