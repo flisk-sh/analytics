@@ -21,6 +21,7 @@ const ICO = {
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   q: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/>',
+  download: '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
 };
 const icon = (n, s = 18) => `<svg class="ico" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[n]}</svg>`;
 
@@ -78,7 +79,7 @@ export function layout(title, body, script = '', meta = '', lang = 'en', indexab
 
 const LOGO = '<a class="logo" href="/"><span class="mk">&gt;_</span><span>flisk</span><small>Growth</small></a>';
 
-const railItem = ([name, href, ic], on) => `<a class="ri${on ? ' on' : ''}" href="${href}" aria-label="${name}" data-tip="${name}"${on ? ' aria-current="page"' : ''}>${icon(ic)}</a>`;
+const railItem = ([name, href, ic, extra = ''], on) => `<a class="ri${on ? ' on' : ''}" href="${href}" aria-label="${name}" data-tip="${name}"${on ? ' aria-current="page"' : ''}${extra}>${icon(ic)}</a>`;
 const palItem = ([text, href, ic, extra = '']) => `<a class="pi" href="${href}"${extra}>${icon(ic, 16)}<span>${text}</span><kbd class="pe">↵</kbd></a>`;
 const palGroup = (name, rows) => `<div class="pg">${name}</div>${rows.map(palItem).join('')}`;
 // ex: crumb (after the logo), rail (more rail links), meter (rail foot), ask (the hint in the Ask button), about, pal (palette groups first).
@@ -272,13 +273,18 @@ var it=l.map(function(x){var what=x.kind==='click'?'→ '+x.target:x.kind==='eve
 t.innerHTML='<span class="tl"><i></i>Live visits</span><div class="tw"><div class="tkr">'+it+'<span class="tdup" aria-hidden="true">'+it+'</span></div></div><a class="tm" href="#logs">Full log</a>'}
 `;
 
+// Sites whose installers download from GitHub releases. GitHub counts every download per file; its API shows the
+// counts (the releases web page does not), so the dashboard links there instead of counting installs itself.
+const RELEASES = { 'flisk.sh': 'flisk-sh/releases' };
+const NEW_TAB = ' target="_blank" rel="noopener"';
 export function dashboardPage(login, site) {
+  const rel = RELEASES[site] ? [['Installer downloads on GitHub', `https://api.github.com/repos/${RELEASES[site]}/releases/latest`, 'download', NEW_TAB]] : [];
   const seg = [['today', 'Today'], ['7d', '7D'], ['30d', '30D'], ['12m', '12M']].map(([r, n]) => `<a data-r="${r}" tabindex="0" role="button" aria-label="${{ today: 'Last 24 hours', '7d': 'Last 7 days', '30d': 'Last 30 days', '12m': 'Last 12 months' }[r]}">${n}</a>`).join('');
   const S = esc(site);
   const fav = `<em class="fav" data-l="${esc(site[0].toUpperCase())}"><img src="https://${S}/favicon.ico" alt="" width="20" height="20" style="border-radius:inherit" onerror="this.parentNode.textContent=this.parentNode.dataset.l"></em>`;
-  const rail = [['Sources', '#p0', 'share'], ['Pages', '#p1', 'file'], ['Places', '#p2', 'globe'], ['Browsers and devices', '#p3', 'monitor'], ['Click heatmap', '#heat', 'flame'], ['Live log', '#logs', 'list'], ['Install', `/site/${S}/install`, 'code']].map((r) => railItem(r, false)).join('');
+  const rail = [['Sources', '#p0', 'share'], ['Pages', '#p1', 'file'], ['Places', '#p2', 'globe'], ['Browsers and devices', '#p3', 'monitor'], ['Click heatmap', '#heat', 'flame'], ['Live log', '#logs', 'list'], ['Install', `/site/${S}/install`, 'code'], ...rel].map((r) => railItem(r, false)).join('');
   const ask = [['Where do my visitors come from?', '#p0', 'q', ' data-pk="0:sources" data-k="sources referrers traffic channels"'], ['Which pages do people read?', '#p1', 'q', ' data-pk="1:pages" data-k="top pages popular content"'], ['Which links take people away?', '#p1', 'q', ' data-pk="1:links"'], ['Where in the world are they?', '#p2', 'q', ' data-pk="2:countries" data-k="countries cities location geo"'], ['Which languages do they read in?', '#p2', 'q', ' data-pk="2:visitorlangs"'], ['Phone or desktop?', '#p3', 'q', ' data-pk="3:devices" data-k="devices mobile browsers"'], ['What do people click on?', '#heat', 'q', ' data-k="heatmap clicks"'], ['What happened just now?', '#logs', 'q', ' data-k="live log events recent"']];
-  const acts = [['Show today', '?r=today', 'layers'], ['Show the last 7 days', '?r=7d', 'layers'], ['Show the last 30 days', '?r=30d', 'layers'], ['Show the last 12 months', '?r=12m', 'layers'], [`Install the script on ${S}`, `/site/${S}/install`, 'code'], ['Stop counting this browser', `https://${S}/#flisk-ignore`, 'eye', ' target="_blank" rel="noopener"']];
+  const acts = [['Show today', '?r=today', 'layers'], ['Show the last 7 days', '?r=7d', 'layers'], ['Show the last 30 days', '?r=30d', 'layers'], ['Show the last 12 months', '?r=12m', 'layers'], [`Install the script on ${S}`, `/site/${S}/install`, 'code'], ['Stop counting this browser', `https://${S}/#flisk-ignore`, 'eye', NEW_TAB], ...rel];
   const ex = { about: site, ask: 'where do my visitors come from?', rail, meter: '<div class="meter" id="meter" aria-hidden="true" hidden></div>', crumb: `<span class="crumb"><span aria-hidden="true">/</span><a href="https://${S}" target="_blank" rel="noopener" title="Open ${S}">${fav}${S}<span aria-hidden="true"> ↗</span></a></span>`, pal: palGroup('Ask', ask) + palGroup('Actions', acts) };
   const inner = `<section class="hero" id="top"><div class="htop"><span class="eye"><span id="eye">Daily visitors</span></span><span class="hacts"><span class="pill live"><i></i><span id="live">… current visitors</span></span><a class="pill" href="https://${S}/#flisk-ignore" target="_blank" rel="noopener" title="Opens ${S} and stops counting this browser there. Open it with #flisk-count to be counted again.">Don't count me</a><a class="pill" href="/site/${S}/install">Install</a><div class="seg rg">${seg}</div></span></div><div class="hx"><div class="hl"><h1 class="hh" id="hh">${S}<br><span>is loading</span></h1><p class="hp" id="hp">Counting this period's visitors…</p><div class="chips" id="chips"></div></div><div class="gauge" id="gauge" role="img" aria-label="Loading"></div></div><div class="kpis" id="kpis"><div class="k on"><span class="kl">Daily visitors</span><b class="kv">…</b></div></div></section><div class="trio"><article class="mc" id="mpv"><div class="empty skel">Loading…</div></article><article class="mc" id="mvs"><div class="empty skel">Loading…</div></article><article class="mc" id="mch"><div class="empty skel">Loading…</div></article></div><div class="duo"><div class="cbox" id="cbox"><div class="ctool" id="ctool"></div><div id="chart"><div class="empty skel">Loading…</div></div><div class="tip" id="tip"></div></div><section class="side" id="insights" aria-live="polite" hidden></section></div><div class="panels">${[0, 1, 2, 3].map((i) => `<section class="panel" id="p${i}"></section>`).join('')}</div><section class="logs" id="heat"><div class="empty skel">Loading the heatmap…</div></section><section class="logs" id="logs"><div class="empty skel">Loading the log…</div></section><footer class="tick" id="tick" aria-label="Latest visits" hidden></footer>`;
   return layout(`${site} · Flisk Analytics`, shell(login, 'Sites', inner, `/site/${site}`, ex), `window.__SITE=${JSON.stringify(site)};${DASH_JS}`);
