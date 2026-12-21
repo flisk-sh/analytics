@@ -10,7 +10,7 @@ test('the same page again and again is a stuck visit, with its steps in order', 
   expect(v.visitor).toBe('abcdef');
   expect(v.place).toBe('San Mateo, United States');
   expect(v.signals.map((s) => s.code)).toEqual(['same_page_again', 'looked_for_help']);
-  expect(v.signals[0].detail).toBe('/docs/quickstart/ opened 4 times');
+  expect(v.signals[0].detail).toBe('/docs/quickstart/ opened 4 times in 15 minutes');
   expect(v.steps.map((s) => s.t)).toEqual([1, 3, 5, 9, 14].map((m) => at(m).replace(' ', 'T') + 'Z'));
   expect(v.minutes).toBe(13);
 });
@@ -29,6 +29,15 @@ test('an ordinary visit, one weak sign, or a burst of seconds is not stuck', () 
   expect(stuckJourneys([row(1), row(2, { path: '/' })])).toEqual([]);
   expect(stuckJourneys([row(1, { path: '/docs/faq/' }), row(5, { path: '/' })])).toEqual([]);
   expect(stuckJourneys([0, 1, 2, 3].map((s) => row(1, { t: at(1, s) })))).toEqual([]);
+});
+
+test('a page reloaded every 20 minutes is a script or an open tab, not a stuck visitor', () => {
+  expect(stuckJourneys([1, 21, 41].flatMap((m) => [row(m, { path: '/' }), row(m + 1, { path: '/' })]))).toEqual([]);
+});
+
+test('coming back to a list after each link is browsing, not being stuck', () => {
+  const trip = (m) => [row(m, { path: '/' }), row(m, { t: at(m, 30), path: '/', kind: 'click', target: 'example.com' })];
+  expect(stuckJourneys([1, 3, 5, 7, 9].flatMap(trip))).toEqual([]);
 });
 
 test('the same visitor hash on two sites is two visits, and steps are capped', () => {
