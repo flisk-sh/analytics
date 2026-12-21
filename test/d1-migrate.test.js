@@ -20,9 +20,13 @@ test('a migration run by hand is recorded, one never run is applied, a half-run 
 });
 
 test('the deploy tests first, then runs the migrations, then deploys', () => {
+  // The shared deploy-worker.yml runs the repository's tests, then the `build` input, then the deploy, in that order.
   const w = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
   const at = (s) => w.indexOf(s);
-  expect(at('run: bun test')).toBeGreaterThan(0);
-  expect(at('run: bun test')).toBeLessThan(at('scripts/d1-migrate.mjs'));
-  expect(at('scripts/d1-migrate.mjs')).toBeLessThan(at('wrangler@4 deploy'));
+  expect(at('deploy-worker.yml')).toBeGreaterThan(0);
+  expect(w).not.toMatch(/^\s*test:/m); // the default: the repository's own `bun test`
+  expect(at('build: |')).toBeGreaterThan(0);
+  expect(at('build: |')).toBeLessThan(at('bun scripts/d1-migrate.mjs'));
+  expect(at('bun scripts/d1-migrate.mjs')).toBeLessThan(at('after_deploy: |'));
+  expect(w).toMatch(/database: false/);
 });
