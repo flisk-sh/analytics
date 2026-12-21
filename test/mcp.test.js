@@ -43,7 +43,7 @@ test('initialize and tools/list describe the five tools', async () => {
   const init = await (await rpc(env, token, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26' } })).json();
   expect(init.result.serverInfo.name).toBe('flisk-analytics');
   const list = await (await rpc(env, token, { jsonrpc: '2.0', id: 2, method: 'tools/list' })).json();
-  expect(list.result.tools.map((t) => t.name)).toEqual(['list_sites', 'add_site', 'install_snippet', 'site_stats', 'click_heatmap']);
+  expect(list.result.tools.map((t) => t.name)).toEqual(['list_sites', 'add_site', 'install_snippet', 'site_stats', 'stuck_visitors', 'click_heatmap']);
   expect((await rpc(env, token, { jsonrpc: '2.0', method: 'notifications/initialized' })).status).toBe(202);
 });
 
@@ -119,7 +119,7 @@ test("GEL's probe key runs the handshake and tools/list but never calls a tool",
   const init = await (await rpc(env, key, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } })).json();
   expect(init.result.serverInfo.name).toBe('flisk-analytics');
   const list = await (await rpc(env, key, { jsonrpc: '2.0', id: 2, method: 'tools/list' })).json();
-  expect(list.result.tools.length).toBe(5);
+  expect(list.result.tools.length).toBe(6);
   const called = await (await rpc(env, key, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'add_site', arguments: { domain: 'evil.example' } } })).json();
   expect(called.error.code).toBe(-32001);
   expect(called.result).toBeUndefined();

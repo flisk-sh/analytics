@@ -1,7 +1,7 @@
 import { allowed, githubAuthorizeUrl, githubLogin } from './auth.js';
 import { clearSession, makeSession, readSession, sameOrigin } from './session.js';
 import { CORS, handleBeacon, markOwner } from './ingest.js';
-import { DEFAULT_PANELS, siteLogs, siteStats, sitesOverview, validDomain } from './stats.js';
+import { DEFAULT_PANELS, siteLogs, siteStats, sitesOverview, validDomain, stuckVisitors } from './stats.js';
 import { dashboardPage, installPage, loginPage, messagePage, newSitePage, sitesPage, tokensPage } from './ui.js';
 import { addSite, cleanDomain, listDomains, ownerOf } from './sites.js';
 import { bearerLogin, createToken, isProbeKey, listTokens, revokeToken } from './tokens.js';
@@ -243,6 +243,17 @@ async function route(request, env, { waitUntil = null } = {}) {
     } catch (e) {
       console.error('endowment failed', site, String(e?.message ?? e).slice(0, 300));
       return apiError(502, { code: 'endowment_unavailable', error: 'endowment unavailable', hint: 'Analytics Engine did not answer. Try again in a minute.' });
+    }
+  }
+  // Visitors who may be stuck, for one site or all of the signed-in login's sites (src/journeys.js).
+  if (path === '/api/stuck' && method === 'GET') {
+    const site = url.searchParams.get('site') || '';
+    if (site && (!validDomain(site) || (await ownerOf(env, site)) !== login)) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites, or add it first (MCP tool add_site).' });
+    try {
+      return json(200, await stuckVisitors(env, site ? [site] : await listDomains(env, login), { days: url.searchParams.get('days') || 7 }));
+    } catch (e) {
+      console.error('stuck failed', String(e?.message ?? e).slice(0, 300));
+      return apiError(502, { code: 'stuck_unavailable', error: 'stuck visitors unavailable', hint: 'Analytics Engine did not answer. Try again in a minute.' });
     }
   }
   if (path === '/api/logs' && method === 'GET') {
