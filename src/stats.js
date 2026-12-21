@@ -5,7 +5,7 @@ import { deadByDevice } from './clicks.js';
 import { insights } from './insights.js';
 import { countryFlag, flagOf, languagesToAdd, nameOf, suggestLanguages } from './languages.js';
 
-const DATASET = 'flisk_analytics';
+export const DATASET = 'flisk_analytics';
 // A visitor is the daily hash (blob8, see visitorHash in ingest.js). It changes every day, so a distinct count over
 // several days is the daily visitors added up: someone who comes back tomorrow counts again. The cabinet says "daily visitors".
 const VISITOR = 'blob8';
@@ -204,7 +204,7 @@ async function busiestClicks(env, site, w, page, cache) {
 }
 
 // Each piece (the overview, then every panel) is cached on its own, so opening another tab costs one query, not seven.
-async function cached(cache, name, ttl, make) {
+export async function cached(cache, name, ttl, make) {
   const key = new Request(`https://stats.invalid/v2/${name}`);
   const hit = await cache?.match(key);
   if (hit) return hit.json();
