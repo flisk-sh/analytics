@@ -34,6 +34,7 @@ export function openapi(origin) {
         { name: 'dev', in: 'query', description: 'desktop or mobile', schema: { type: 'string', enum: ['desktop', 'mobile'] } },
         { name: 'days', in: 'query', description: 'How many days back', schema: { type: 'integer' } }],
         responses: { 200: ok('{ clicks, sections, elements, scroll }'), ...common } } },
+      '/api/count': { get: { operationId: 'toolCallCount', summary: 'How many MCP tool calls were made', description: 'The number of MCP tool calls so far, one total over all tools. Public, no key; nothing about the calls is kept. Read by gel endowment.', security: [], responses: { 200: ok('{ made }'), 503: { description: 'The counter did not answer' } } } },
       '/api/endowment': { get: { operationId: 'endowment', summary: 'Visitors who got something of their own', description: 'Daily visitors (added up over the days) and how many of them sent one custom event, such as owned. Counts only, no visitor id, and no "kept" number: this service is cookieless and cannot follow a person across days. Read by gel endowment.', parameters: [site,
         { name: 'event', in: 'query', description: 'The event name, lowercase a-z 0-9 . _ - and at most 40 characters (default owned)', schema: { type: 'string', pattern: '^[a-z0-9._-]{1,40}$' } },
         { name: 'days', in: 'query', description: 'How many days back, 1 to 30 (default 30)', schema: { type: 'integer', minimum: 1, maximum: 30 } }],

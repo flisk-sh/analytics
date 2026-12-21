@@ -9,11 +9,12 @@ import { clickMap } from './clicks.js';
 import { heatmap } from './heatmap.js';
 import { endowment, endowmentParams } from './endowment.js';
 import { mcpResponse } from './mcp.js';
+import { addCall, CallCounter, totalCalls } from './counter.js';
 import { publicFile } from './public-files.js';
 import { notFoundPage } from './not-found.js';
 import { withSecurityHeaders } from './security-headers.js';
 
-export { cleanDomain };
+export { cleanDomain, CallCounter };
 
 const SECURITY = {
   'x-content-type-options': 'nosniff',
@@ -58,11 +59,11 @@ const PAGES = /^\/(new|tokens|sites|site\/[^/]+(\/install)?)?$/;
 const READ_ONLY_PAGES = /^\/(new|site\/[^/]+(\/install)?)?$/;
 const cookieOf = (request, name) => new RegExp(`(?:^|;\\s*)${name}=([^;]+)`).exec(request.headers.get('cookie') || '')?.[1] || '';
 
-export async function handle(request, env) {
-  return withSecurityHeaders(await route(request, env));
+export async function handle(request, env, opts = {}) {
+  return withSecurityHeaders(await route(request, env, opts));
 }
 
-async function route(request, env) {
+async function route(request, env, { waitUntil = null } = {}) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
@@ -81,6 +82,11 @@ async function route(request, env) {
     return new Response(null, { status: 405, headers: CORS });
   }
   if (path === '/health') return json(200, { ok: true });
+  // The number of MCP tool calls so far (src/counter.js), public: what GEL's endowment check reads.
+  if (path === '/api/count' && method === 'GET') {
+    const made = env.COUNTER ? await totalCalls(env.COUNTER) : undefined;
+    return made === undefined ? apiError(503, { code: 'count_unavailable', error: 'count unavailable', hint: 'The counter did not answer. Try again in a minute.' }) : json(200, { made });
+  }
   // The Hindi landing page is public, like the signed-out English one at /. No redirect by browser language.
   if (path === '/hi' || path === '/hi/') {
     if (method !== 'GET' && method !== 'HEAD') return new Response(null, { status: 405, headers: { allow: 'GET, HEAD', ...SECURITY } });
@@ -125,7 +131,9 @@ async function route(request, env) {
   const isApi = path.startsWith('/api/');
   if (path === '/mcp') {
     const who = await bearerLogin(env, request);
-    if (who) return mcpResponse(request, env, who);
+    // GEL's own checks (user agent "gel-...") are not someone using a tool.
+    const counts = env.COUNTER && waitUntil && !request.headers.get('user-agent')?.startsWith('gel-');
+    if (who) return mcpResponse(request, env, who, { onCall: counts ? (tool) => waitUntil(addCall(env.COUNTER, tool)) : undefined });
     if (await isProbeKey(env, request)) return mcpResponse(request, env, '', { probeOnly: true });
     return apiError(401, { code: 'bad_key', error: 'send Authorization: Bearer <key>. Make a key at /tokens.', hint: 'Make a key at https://analytics.flisk.si/tokens and send it as Authorization: Bearer <key>.' });
   }
@@ -250,4 +258,4 @@ async function route(request, env) {
   return html(notFoundPage(), 404);
 }
 
-export default { fetch: (request, env) => handle(request, env) };
+export default { fetch: (request, env, ctx) => handle(request, env, { waitUntil: ctx?.waitUntil ? (p) => ctx.waitUntil(p) : null }) };

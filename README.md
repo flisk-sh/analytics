@@ -42,7 +42,7 @@ Make a key at `/tokens`, then:
 claude mcp add --transport http flisk-analytics https://analytics.flisk.si/mcp --header "Authorization: Bearer fa_<key>"
 ```
 
-Tools: `list_sites`, `add_site`, `install_snippet`, `site_stats`, `click_heatmap`. The same key works as `Authorization: Bearer` on `/api/sites`, `/api/stats`, `/api/clicks`, `/api/heatmap` and `/api/endowment`. Only a SHA-256 of a key is stored. A ready skill is in `skills/flisk-analytics/`.
+Tools: `list_sites`, `add_site`, `install_snippet`, `site_stats`, `click_heatmap`. Tool calls are counted: a tool name and a total in a Durable Object (`src/counter.js`), nothing about the call, the key or the site; `GET /api/count` answers `{"made": N}`. The same key works as `Authorization: Bearer` on `/api/sites`, `/api/stats`, `/api/clicks`, `/api/heatmap` and `/api/endowment`. Only a SHA-256 of a key is stored. A ready skill is in `skills/flisk-analytics/`.
 
 ## License
 
