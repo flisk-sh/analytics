@@ -41,7 +41,7 @@ test('a.js: #flisk-ignore stops counting this browser until #flisk-count, with n
   const run = (hash) => {
     let sent = 0;
     const script = { getAttribute: (k) => (k === 'data-domain' ? 'x.flisk.si' : null) };
-    const g = { document: { currentScript: script, documentElement: { getAttribute: () => null }, referrer: '', visibilityState: 'visible', addEventListener() {} }, navigator: { userAgent: 'Chrome', sendBeacon: () => { sent++; return true; } }, location: { pathname: '/', search: '', hash }, history: {}, localStorage, sessionStorage: { getItem: () => 'sid', setItem() {} }, addEventListener() {}, URLSearchParams, setTimeout, JSON, String, Math, RegExp };
+    const g = { document: { currentScript: script, documentElement: { getAttribute: () => null }, referrer: '', visibilityState: 'visible', addEventListener() {} }, navigator: { userAgent: 'Chrome', sendBeacon: () => { sent++; return true; } }, location: { pathname: '/', search: '', hash }, history: {}, localStorage, sessionStorage: { getItem: () => 'sid', setItem() {} }, addEventListener() {}, URLSearchParams, setTimeout, alert() {}, JSON, String, Math, RegExp };
     new Function(...Object.keys(g), src)(...Object.values(g));
     return sent;
   };
