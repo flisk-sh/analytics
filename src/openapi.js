@@ -17,7 +17,7 @@ export function openapi(origin) {
     security: [{ bearer: [] }],
     paths: {
       '/api/sites': { get: { operationId: 'listSites', summary: 'List your sites', description: 'Your sites with daily visitors per day for the last 30 days, the 30 before, and languages your visitors ask for that the site could add.', responses: { 200: ok('{ sites: [{ domain, total, previous, change, days, last, add }] }'), 401: error } } },
-      '/api/stats': { get: { operationId: 'siteStats', summary: 'Read one site\'s stats', description: 'Daily visitors (once per day each, days added up), visits, pageviews, bounce rate, duration, a series per hour, day or week, the top lists named in parts, and plain-sentence insights.', parameters: [site,
+      '/api/stats': { get: { operationId: 'siteStats', summary: 'Read one site\'s stats', description: 'Daily visitors (once per day each, days added up), visits, pageviews, bounce rate, duration (average seconds a visit, each visit counted at most 30 minutes), a series per hour, day or week, the top lists named in parts, and plain-sentence insights.', parameters: [site,
         { name: 'range', in: 'query', description: 'today, 7d, 30d (default) or 12m', schema: { type: 'string', enum: ['today', '7d', '30d', '12m'] } },
         { name: 'from', in: 'query', description: 'A custom window start in epoch ms (with to; at most 400 days)', schema: { type: 'integer' } },
         { name: 'to', in: 'query', description: 'A custom window end in epoch ms', schema: { type: 'integer' } },

@@ -9,6 +9,8 @@ export const DATASET = 'flisk_analytics';
 // A visitor is the daily hash (blob8, see visitorHash in ingest.js). It changes every day, so a distinct count over
 // several days is the daily visitors added up: someone who comes back tomorrow counts again. The cabinet says "daily visitors".
 const VISITOR = 'blob8';
+// The longest a visit counts for in the average visit duration, in seconds.
+export const VISIT_CAP = 1800;
 export const RANGES = { today: { n: 1, step: 'HOUR', ttl: 60 }, '7d': { n: 7, step: 'DAY', ttl: 300 }, '30d': { n: 30, step: 'DAY', ttl: 600 }, '12m': { n: 365, step: 'WEEK', ttl: 3600 } };
 export const PANELS = {
   channels: 'blob3', sources: 'blob2', campaigns: 'blob10', themes: 'blob13', pages: 'blob1',
@@ -148,7 +150,10 @@ async function overview(env, site, w, sql) {
     // Analytics Engine has no WEEK unit ("unsupported time unit: WEEK"): weeks are days added up, below.
     sql(`SELECT toStartOfInterval(timestamp, INTERVAL '1' ${step === 'WEEK' ? 'DAY' : step}) AS t, COUNT(DISTINCT ${VISITOR}) AS v, SUM(_sample_interval) AS pv, COUNT(DISTINCT blob9) AS vs ${base(site, win(w))} GROUP BY t ORDER BY t`),
     // Bounce and duration need a subquery. If Analytics Engine refuses it these two show a dash instead of failing the page.
-    sql(`SELECT COUNT() AS sessions, SUM(IF(pv = 1, 1, 0)) AS bounces, AVG(dur) AS dur FROM (SELECT blob9 AS sid, SUM(_sample_interval) AS pv, toUnixTimestamp(MAX(timestamp)) - toUnixTimestamp(MIN(timestamp)) AS dur ${base(site, win(w))} GROUP BY sid)`).catch(() => null),
+    // A visit is one session id (sessionStorage, so one tab). The empty id is every browser that keeps no sessionStorage,
+    // not one visit, so it is left out. A tab left open for days is not a days-long visit: each one counts at most
+    // VISIT_CAP seconds (Analytics Engine has no window functions to split a tab at 30 idle minutes).
+    sql(`SELECT COUNT() AS sessions, SUM(IF(pv = 1, 1, 0)) AS bounces, AVG(IF(dur > ${VISIT_CAP}, ${VISIT_CAP}, dur)) AS dur FROM (SELECT blob9 AS sid, SUM(_sample_interval) AS pv, toUnixTimestamp(MAX(timestamp)) - toUnixTimestamp(MIN(timestamp)) AS dur ${base(site, win(w))} AND blob9 != '' GROUP BY sid)`).catch(() => null),
   ]);
   const a = cur[0] || {}, p = prev[0] || {};
   const metrics = (x, s) => {
