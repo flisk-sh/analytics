@@ -1,6 +1,14 @@
 import { expect, test } from 'bun:test';
 import { dashboardPage } from '../src/ui.js';
 
+function sanitizeForFunctionBody(code) {
+  return String(code)
+    .replace(/\\/g, '\\\\')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029')
+    .replace(/<\/script/gi, '<\\/script');
+}
+
 // Pull the dashboard's client script out of the page and run rows() against it.
 function client() {
   const html = dashboardPage('alice', 'flisk.sh');
@@ -42,7 +50,8 @@ test('dashboard has a click heatmap that reads /api/clicks', () => {
   expect(html).toContain('id="heat"');
   const js = html.split('<script>').pop().split('</script>')[0];
   expect(js).toContain('/api/clicks?site=');
-  const make = new Function('SITE', 'ORG', `function fmt(n){return String(n)}function esc(s){return String(s)}var data={},hm={days:7};var SITE='flisk.sh';var location={host:'analytics.flisk.si'};${js.slice(js.indexOf('function heatHtml'), js.indexOf('function drawHeat'))};return heatHtml`);
+  const heatFns = sanitizeForFunctionBody(js.slice(js.indexOf('function heatHtml'), js.indexOf('function drawHeat')));
+  const make = new Function('SITE', 'ORG', `function fmt(n){return String(n)}function esc(s){return String(s)}var data={},hm={days:7};var SITE='flisk.sh';var location={host:'analytics.flisk.si'};${heatFns};return heatHtml`);
   const out = make('flisk.sh')({ page: '/', clicks: 3, dead: 1, since: '2026-11-16', cells: [{ x: 10, y: 0, n: 2 }, { x: 50, y: 100, n: 1 }], targets: [{ target: 'Sign up', kind: 'ctl', n: 2 }] }, 'mobile');
   expect(out).toContain('class="hc"');
   // Smooth density render: one canvas overlay, and the per-cell boxes carry only the tooltip (no flat fill).
