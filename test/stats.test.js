@@ -155,3 +155,23 @@ test('runSql does not retry: a rejected query throws with the original answer', 
   const f = async () => new Response('bad query', { status: 400 });
   await expect(runSql({}, 'SELECT 1', f)).rejects.toThrow('sql 400: bad query');
 });
+
+// flisk.sh showed "Visit duration 243m 13s" next to an 87% bounce rate. A visit was last pageview minus first for each
+// session id, with no limit: a tab left open for days was a days-long visit, and every visitor whose browser keeps no
+// sessionStorage sent the same empty id, so all of them were one visit spanning the whole window.
+test('visit duration skips the empty session id and counts at most 30 minutes a visit', async () => {
+  let sub = '';
+  const sql = async (q) => { if (q.includes('FROM (SELECT')) { sub = q; return [{ sessions: '4', bounces: '3', dur: '45' }]; } if (q.includes('GROUP BY t')) return []; return [{ pv: 5, uv: 4, visits: 4 }]; };
+  const out = await siteStats({}, 'flisk.sh', '7d', [], { sql, cache: fakeCache() });
+  expect(sub).toContain("blob9 != ''");
+  expect(sub).toContain('IF(dur > 1800, 1800, dur)');
+  expect(sub).not.toMatch(/AVG\(dur\)/);
+  expect(out.current.duration).toBe(45);
+});
+
+test('the dashboard and the MCP tool say what visit duration is: an average, at most 30 minutes a visit', async () => {
+  const { dashboardPage } = await import('../src/ui.js');
+  const { TOOLS } = await import('../src/mcp.js');
+  expect(dashboardPage('me', 'flisk.sh')).toContain('Average, at most 30 min a visit');
+  expect(TOOLS.find((t) => t.name === 'site_stats').description).toContain('duration (average seconds a visit, each visit counted at most 30 minutes)');
+});
