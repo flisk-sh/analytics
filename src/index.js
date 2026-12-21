@@ -1,4 +1,5 @@
 import { allowed, githubAuthorizeUrl, githubLogin } from './auth.js';
+import { ORG_SITE } from './org.js';
 import { clearSession, makeSession, readSession, sameOrigin } from './session.js';
 import { CORS, handleBeacon, markOwner } from './ingest.js';
 import { DEFAULT_PANELS, siteLogs, siteStats, sitesOverview, validDomain, stuckVisitors } from './stats.js';
@@ -186,6 +187,7 @@ async function route(request, env, { waitUntil = null } = {}) {
   if (m && method === 'GET') {
     const domain = decodeURIComponent(m[1]);
     if (!validDomain(domain) || (await ownerOf(env, domain)) !== login) return html(messagePage('Site not found', 'It is not in your list.', login), 404);
+    if (m[2] && domain === ORG_SITE) return redirect(`/site/${domain}`); // nothing to install on GitHub
     return html(m[2] ? installPage(login, domain) : dashboardPage(login, domain));
   }
 

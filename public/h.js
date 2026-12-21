@@ -2,7 +2,13 @@
 (function (f) {
 if (!f || f.h) return;
 f.h = 1;
-var P = f.P, l = location, O = {}, de = document.documentElement;
+var P = f.P, l = location, O = {}, de = document.documentElement, G;
+try {
+G = new URL(performance.getEntriesByType('navigation')[0].name).searchParams;
+if (G.get('utm_medium') == 'org-profile') sessionStorage.setItem('_fo', G.get('utm_campaign'));
+G = sessionStorage.getItem('_fo');
+} catch (x) { G = 0; }
+if (G) (window.flisk = function (x) { P({ e: 'event', p: l.pathname, n: x, o: G }); }).h = 1;
 var C = function (t, s) { return t && (t.closest && t.closest(s) || C(t.getRootNode && t.getRootNode().host, s)); };
 addEventListener('click', function (e) {
 var a = C(e.composedPath()[0], 'a[href]'), u;
@@ -22,7 +28,7 @@ addEventListener('click', function (e) {
 var t = e.composedPath()[0], c = C(t, 'a,button,input,label,select,textarea,summary,[role=button],[role=tab]'), k;
 if (l.pathname != qp) { F(); qp = l.pathname; }
 var g = C(t, '[data-flisk-event],[data-cta]'), n = g && (g.getAttribute('data-flisk-event') || g.getAttribute('data-cta'));
-if (n && !O['_' + n]) f(n, O['_' + n] = 1);
+if (n && !O['_' + n]) window.flisk(n, O['_' + n] = 1);
 k = c ? c.matches('input,textarea,select,label') ? (c.type || c.tagName).toLowerCase() : (c.getAttribute('aria-label') || c.innerText || c.tagName).replace(/\s+/g, ' ').trim().slice(0, 60) : t && t.tagName;
 var el = c || t, x = C(el, '[id]'), a = c && C(c, 'a[href]'), o = { x: e.pageX / de.scrollWidth, y: Math.round(e.pageY), k: c ? 'ctl' : 'dead', t: k, h: de.scrollHeight, w: innerWidth, g: el.tagName, s: x && x.id, n: n };
 if (a) try { a = new URL(a.href); o.a = a.host + a.pathname + a.hash; } catch (x) {}

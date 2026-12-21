@@ -5,6 +5,7 @@
 export const BLOBS = ['path', 'source', 'channel', 'country', 'browser', 'os', 'device', 'visitor', 'sid', 'campaign', 'region', 'city', 'theme', 'kind', 'target', 'language', 'utm_source', 'utm_medium'];
 // New blobs only ever go at the END: old data points keep their column numbers (see PANELS in src/stats.js).
 
+import { ORG_MEDIUM, ORG_SITE, orgBlobs } from './org.js';
 import { recordClicks, recordScroll } from './clicks.js';
 import { cleanEvent } from './events.js';
 import { readSession } from './session.js';
@@ -206,5 +207,10 @@ export async function handleBeacon(request, env, now = Date.now()) {
   const ip = request.headers.get('cf-connecting-ip') || '';
   const blobs = [cleanPath(b.p), clip(source), channel, countryName(cf.country), browser, os, device, await visitorHash(env, site, ip, ua, new Date(now)), clip(b.s, 24), cleanCampaign(b.u), clip(cf.region, 60), clip(cf.city, 60), cleanTheme(b.t), click ? 'click' : event ? 'event' : '', event ? name : target, click || event ? '' : primaryLanguage(request.headers.get('accept-language')), us, um];
   env.EVENTS.writeDataPoint({ indexes: [site], blobs, doubles: [1] });
+  // A visit that came through a link on the GitHub org page, and an event later in that visit (h.js sends the link as `o`).
+  const link = click ? '' : event ? cleanUtm(b.o) : um === ORG_MEDIUM ? cleanUtm(b.u) : '';
+  if (link && site !== ORG_SITE && siteOwners.has(ORG_SITE) && siteOwners.get(ORG_SITE) === siteOwners.get(site)) {
+    env.EVENTS.writeDataPoint({ indexes: [ORG_SITE], blobs: orgBlobs(blobs, { site, link, visitor: await visitorHash(env, ORG_SITE, ip, ua, new Date(now)) }), doubles: [1] });
+  }
   return done();
 }

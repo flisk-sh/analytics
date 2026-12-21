@@ -10,6 +10,7 @@ The tracker is two files, so the notes live here instead of in them:
 - A reload is not counted again. A route change in a single-page app counts once per path.
 - The theme is `data-flisk-theme`, or `data-theme` when it is not just `light` or `dark`.
 - Events: `window.flisk('name')`, or a click on an element with `data-flisk-event` or `data-cta` (once per name per page load).
+- A tab opened from the GitHub org page (`utm_medium=org-profile`): `h.js` keeps the link's `utm_campaign` in `sessionStorage` (`_fo`) and sends it as `o` with each event, so the org page's numbers say what people did next. It names the link, not the visitor, and goes when the tab closes.
 - Clicks inside a shadow root are seen through `composedPath()`, since `e.target` hides shadow DOM.
 - Link clicks out of the site and file downloads send host and path, never the query.
 - Off with Do Not Track or Global Privacy Control: the click map, scroll depth and tagged clicks.
