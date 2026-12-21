@@ -3,6 +3,7 @@
 
 import { deadByDevice } from './clicks.js';
 import { insights } from './insights.js';
+import { stuckJourneys } from './journeys.js';
 import { countryFlag, flagOf, languagesToAdd, nameOf, suggestLanguages } from './languages.js';
 
 export const DATASET = 'flisk_analytics';
@@ -193,6 +194,19 @@ export async function siteLogs(env, site, { limit = 50, kind = '' } = {}, { sql 
   return cached(cache, `${site}/logs/${n}/${kind || 'all'}`, 20, async () => {
     const rows = await sql(`SELECT timestamp AS t, blob14 AS kind, blob1 AS path, blob15 AS target, blob2 AS source, blob4 AS country, blob12 AS city, blob5 AS browser, blob6 AS os, blob7 AS device, blob8 AS visitor FROM ${DATASET} WHERE index1 = '${site}' ${only} AND timestamp > NOW() - INTERVAL '7' DAY ORDER BY t DESC LIMIT ${n}`);
     return rows.map((r) => ({ t: `${String(r.t).slice(0, 19).replace(' ', 'T')}Z`, kind: r.kind === 'click' || r.kind === 'event' ? r.kind : 'pageview', path: String(r.path || ''), target: String(r.target || ''), source: String(r.source || ''), country: String(r.country || ''), city: String(r.city || ''), browser: String(r.browser || ''), os: String(r.os || ''), device: String(r.device || ''), visitor: String(r.visitor || '').slice(0, 6) }));
+  });
+}
+
+// Visitors who may be stuck, over one or many sites, in one read. The newest STUCK_ROWS data points of at most 7 days:
+// with more, the oldest are not read and `truncated` says so.
+export const STUCK_ROWS = 5000;
+export async function stuckVisitors(env, domains, { days = 7 } = {}, { sql = (q) => runSql(env, q), cache = globalThis.caches?.default } = {}) {
+  const list = domains.filter(validDomain).sort();
+  const n = Math.min(Math.max(Math.floor(Number(days)) || 7, 1), 7);
+  if (!list.length) return { days: n, truncated: false, visitors: [] };
+  return cached(cache, `stuck/${n}/${list.join(',')}`, 120, async () => {
+    const rows = await sql(`SELECT index1 AS site, timestamp AS t, blob14 AS kind, blob1 AS path, blob15 AS target, blob2 AS source, blob4 AS country, blob12 AS city, blob5 AS browser, blob6 AS os, blob8 AS visitor FROM ${DATASET} WHERE index1 IN (${list.map((d) => `'${d}'`).join(',')}) AND timestamp > NOW() - INTERVAL '${n}' DAY ORDER BY t DESC LIMIT ${STUCK_ROWS}`);
+    return { days: n, truncated: rows.length >= STUCK_ROWS, visitors: stuckJourneys(rows) };
   });
 }
 

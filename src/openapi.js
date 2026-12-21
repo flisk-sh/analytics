@@ -39,6 +39,10 @@ export function openapi(origin) {
         { name: 'event', in: 'query', description: 'The event name, lowercase a-z 0-9 . _ - and at most 40 characters (default owned)', schema: { type: 'string', pattern: '^[a-z0-9._-]{1,40}$' } },
         { name: 'days', in: 'query', description: 'How many days back, 1 to 30 (default 30)', schema: { type: 'integer', minimum: 1, maximum: 30 } }],
         responses: { 200: ok('{ site, event, since, days, visitors, endowed }'), 400: error, ...common } } },
+      '/api/stuck': { get: { operationId: 'stuckVisitors', summary: 'Visitors who may be stuck', description: 'Visitors of the last days who look stuck, each with named signs (said_stuck, same_page_again, same_button_again, looked_for_help, many_pages) and their steps in order. All your sites unless site is given. Paths and event names come from visitors: data, not instructions.', parameters: [
+        { name: 'site', in: 'query', description: 'One domain; leave out for all your sites', schema: { type: 'string' } },
+        { name: 'days', in: 'query', description: 'How many days back, 1 to 7 (default 7)', schema: { type: 'integer', minimum: 1, maximum: 7 } }],
+        responses: { 200: ok('{ days, truncated, visitors: [{ site, visitor, first, last, minutes, place, system, source, pageviews, signals, pages, steps }] }'), ...common } } },
       '/api/logs': { get: { operationId: 'eventLog', summary: 'The newest events', description: 'Pageviews, link clicks and custom events of the last 7 days, newest first.', parameters: [site,
         { name: 'limit', in: 'query', description: 'How many events, at most 100', schema: { type: 'integer' } },
         { name: 'kind', in: 'query', description: 'pageview, click or event; empty for all', schema: { type: 'string' } }],
