@@ -1,7 +1,7 @@
 // The cabinet pages, in the Ember look. The pages are shells; the numbers come from /api/* in the browser.
 import { CSS } from './css.js';
 import { tr } from './i18n-hi.js';
-import { ORG_SITE, ORG_URL, siteName } from './org.js';
+import { ORG_PAGES, orgPage, siteName } from './org.js';
 
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -123,7 +123,7 @@ load();setInterval(function(){if(!document.hidden)load()},180000)})();
 `;
 
 const SITES_JS = `
-var ORG='${ORG_SITE}';
+var ORG=${JSON.stringify(Object.values(ORG_PAGES).map((p) => p.site))};
 var grid=document.getElementById('grid'),q=document.getElementById('q'),all=[];
 function fmt(n){return n.toLocaleString('en-US')}
 function spark(d){var w=300,h=50,m=Math.max.apply(null,d)||1,p=d.map(function(v,i){return [2+i*(w-4)/(d.length-1),3+(h-6)*(1-v/(m*1.12))]});
@@ -131,10 +131,10 @@ var l='M'+p.map(function(x){return x[0].toFixed(1)+','+x[1].toFixed(1)}).join(' 
 return '<svg class="ch" viewBox="0 0 '+w+' '+h+'"><path class="ar" d="'+a+'" fill="#16a34a" fill-opacity=".14"/><path class="ln" d="'+l+'"/><circle class="dot" cx="'+e[0]+'" cy="'+e[1]+'" r="3.5"/></svg>'}
 function ask(s,l){return 'Add '+l.name+' ('+l.code+') to '+s.domain+'. '+l.v+' daily visitors in the last 30 days browse in '+l.name+' (Flisk Analytics, Visitor languages). Find the site repo, add the '+l.name+' translation under /'+l.code+'/ with hreflang links, keep English as the default, and open a PR.'}
 function langs(s){if(!s.add||!s.add.length)return '';return '<div class="sl"><span class="m">Add</span>'+s.add.map(function(l){return '<a class="lng" target="_blank" rel="noopener" title="'+l.v+' daily visitors, 30d. Opens Claude with a ready prompt" href="https://claude.ai/new?q='+encodeURIComponent(ask(s,l))+'"><b>'+l.flag+'</b> '+l.name+' <small>'+l.v+'</small></a>'}).join('')+'</div>'}
-function card(s){var up=s.change==null||s.change>=0;return '<div class="sc"><a class="sca" href="/site/'+s.domain+'"><div class="sch"><em class="fav" data-l="'+s.domain[0].toUpperCase()+'"><img src="'+(s.domain===ORG?'https://github.com':'https://'+s.domain)+'/favicon.ico" alt="" width="20" height="20" loading="lazy" style="border-radius:inherit" onerror="this.parentNode.textContent=this.parentNode.dataset.l"></em><span>'+(s.name||s.domain)+'</span></div><div class="spk">'+spark(s.days)+'</div><div class="scn"><b>'+fmt(s.total)+'</b><span>daily visitors · 30d</span>'+(s.change==null?'':'<i class="kd '+(up?'up':'dn')+'">'+(up?'↗ ':'↘ ')+Math.abs(s.change)+'%</i>')+'</div></a>'+langs(s)+'</div>'}
+function card(s){var up=s.change==null||s.change>=0;return '<div class="sc"><a class="sca" href="/site/'+s.domain+'"><div class="sch"><em class="fav" data-l="'+s.domain[0].toUpperCase()+'"><img src="'+(ORG.indexOf(s.domain)>-1?'https://github.com':'https://'+s.domain)+'/favicon.ico" alt="" width="20" height="20" loading="lazy" style="border-radius:inherit" onerror="this.parentNode.textContent=this.parentNode.dataset.l"></em><span>'+(s.name||s.domain)+'</span></div><div class="spk">'+spark(s.days)+'</div><div class="scn"><b>'+fmt(s.total)+'</b><span>daily visitors · 30d</span>'+(s.change==null?'':'<i class="kd '+(up?'up':'dn')+'">'+(up?'↗ ':'↘ ')+Math.abs(s.change)+'%</i>')+'</div></a>'+langs(s)+'</div>'}
 function draw(){var t=q.value.toLowerCase(),list=all.filter(function(s){return (s.domain+' '+(s.name||'')).toLowerCase().indexOf(t)>-1});
 grid.innerHTML=list.map(card).join('')+(t&&!list.length?'<div class="empty" style="grid-column:1/-1">No sites match "'+t.replace(/[&<>"]/g,function(c){return '&#'+c.charCodeAt(0)+';'})+'"</div>':'')+'<a class="sc add" href="/new"><div>+<br>Add website</div></a>';
-document.getElementById('sum').textContent=all.length+' site'+(all.length==1?'':'s')+' · '+fmt(all.reduce(function(a,s){return a+(s.domain===ORG?0:s.total)},0))+' daily visitors in the last 30 days'}
+document.getElementById('sum').textContent=all.length+' site'+(all.length==1?'':'s')+' · '+fmt(all.reduce(function(a,s){return a+(ORG.indexOf(s.domain)>-1?0:s.total)},0))+' daily visitors in the last 30 days'}
 q.oninput=draw;
 fetch('/api/sites').then(function(r){return r.json()}).then(function(j){all=j.sites;draw()}).catch(function(){grid.innerHTML='<div class="empty">Could not load the numbers. Reload in a minute.</div>'});
 `;
@@ -201,7 +201,7 @@ svg.ondblclick=function(){if(from)resetZoom()}}
 function zoom(t0,t1,step){from=when(t0).getTime();to=when(t1).getTime()+STEP_MS[step];by='';reload()}
 function resetZoom(){from=to=0;by='';reload()}
 function openLink(k,key){var u='';if(key==='pages'&&k[0]==='/')u=ORG?'':'https://'+SITE+k;else if(key==='links'||key==='sources'){if(k.indexOf('http://')===0||k.indexOf('https://')===0)u=k;else if(k.indexOf('.')>0&&k.indexOf(' ')<0)u='https://'+k}if(!u)return '';return '<a class="ol" href="'+esc(u)+'" target="_blank" rel="noopener noreferrer" title="Open '+esc(u)+'" aria-label="Open '+esc(u)+' in a new tab">↗</a>'}
-function rows(list,key){if(!list||!list.length)return '<div class="empty" style="padding:18px 0">'+(key==='links'?'No link clicks yet. Links that leave the site and file downloads show up here.':key==='events'?'No events yet. Add data-flisk-event="name" to an element, or call window.flisk("name").':ORG?'No clicks yet. A link counts here when it carries utm_medium=org-profile and a utm_campaign.':'No data yet')+'</div>';var m=list[0].v;return list.map(function(x){return '<div class="r"><i class="fill" style="width:'+(x.v/m*100).toFixed(0)+'%"></i><span class="rl"><em class="ic'+(x.flag?' fl':'')+'"'+(x.flag?' aria-hidden="true"':'')+'>'+(x.flag?x.flag:esc(x.k[0]||'?').toUpperCase())+'</em>'+esc(x.k)+openLink(x.k,key)+(x.n?'<small class="m" style="color:var(--dim);margin-left:4px">'+esc(x.n)+'</small>':'')+'</span><span class="rv">'+fmt(x.v)+'</span></div>'}).join('')}
+function rows(list,key){if(!list||!list.length)return '<div class="empty" style="padding:18px 0">'+(key==='links'?'No link clicks yet. Links that leave the site and file downloads show up here.':key==='events'?'No events yet. Add data-flisk-event="name" to an element, or call window.flisk("name").':ORG?'No clicks yet. A link counts here when it carries this page\\'s utm_medium and a utm_campaign.':'No data yet')+'</div>';var m=list[0].v;return list.map(function(x){return '<div class="r"><i class="fill" style="width:'+(x.v/m*100).toFixed(0)+'%"></i><span class="rl"><em class="ic'+(x.flag?' fl':'')+'"'+(x.flag?' aria-hidden="true"':'')+'>'+(x.flag?x.flag:esc(x.k[0]||'?').toUpperCase())+'</em>'+esc(x.k)+openLink(x.k,key)+(x.n?'<small class="m" style="color:var(--dim);margin-left:4px">'+esc(x.n)+'</small>':'')+'</span><span class="rv">'+fmt(x.v)+'</span></div>'}).join('')}
 function need(){var p=[0,1,2,3].map(keyOf).concat('insights');if(p.indexOf('channels')<0)p.push('channels');return p}
 function keyOf(i){return tabState[i]||DEFS[i].tabs[0][1]}
 function panel(i){var D=DEFS[i],key=keyOf(i),tabs=D.tabs.map(function(t){return '<a data-p="'+i+'" data-k="'+t[1]+'" tabindex="0" role="button" aria-pressed="'+(t[1]===key)+'" class="'+(t[1]===key?'on':'')+'">'+t[0]+'</a>'}).join('');
@@ -299,8 +299,8 @@ export function dashboardPage(login, site) {
   const rel = RELEASES[site] ? [['Installer downloads on GitHub', `https://api.github.com/repos/${RELEASES[site]}/releases/latest`, 'download', NEW_TAB]] : [];
   const seg = [['today', 'Today'], ['7d', '7D'], ['30d', '30D'], ['12m', '12M']].map(([r, n]) => `<a data-r="${r}" tabindex="0" role="button" aria-label="${{ today: 'Last 24 hours', '7d': 'Last 7 days', '30d': 'Last 30 days', '12m': 'Last 12 months' }[r]}">${n}</a>`).join('');
   const S = esc(site);
-  // The org page is not a page we run: no install steps, no click heatmap, nobody to get stuck on it (src/org.js).
-  const org = site === ORG_SITE, name = esc(siteName(site)), home = org ? ORG_URL : `https://${S}`;
+  // An org page is not a page we run: no install steps, no click heatmap, nobody to get stuck on it (src/org.js).
+  const org = orgPage(site), name = esc(siteName(site)), home = org ? org.url : `https://${S}`;
   const has = ([, href]) => !org || !(/^#(stuck|heat)$/.test(href) || href.includes('/install') || href.includes('#flisk-ignore'));
   const fav = `<em class="fav" data-l="${esc(site[0].toUpperCase())}"><img src="${org ? 'https://github.com' : home}/favicon.ico" alt="" width="20" height="20" style="border-radius:inherit" onerror="this.parentNode.textContent=this.parentNode.dataset.l"></em>`;
   const rail = [['Sources', '#p0', 'share'], ['Pages', '#p1', 'file'], ['Places', '#p2', 'globe'], ['Browsers and devices', '#p3', 'monitor'], ['May be stuck', '#stuck', 'eye'], ['Click heatmap', '#heat', 'flame'], ['Live log', '#logs', 'list'], ['Install', `/site/${S}/install`, 'code'], ...rel].filter(has).map((r) => railItem(r, false)).join('');

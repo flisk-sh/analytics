@@ -5,10 +5,10 @@ f.h = 1;
 var P = f.P, l = location, O = {}, de = document.documentElement, G;
 try {
 G = new URL(performance.getEntriesByType('navigation')[0].name).searchParams;
-if (G.get('utm_medium') == 'org-profile') sessionStorage.setItem('_fo', G.get('utm_campaign'));
-G = sessionStorage.getItem('_fo');
-} catch (x) { G = 0; }
-if (G) (window.flisk = function (x) { P({ e: 'event', p: l.pathname, n: x, o: G }); }).h = 1;
+if (/^org-(profile|members)$/.test(G.get('utm_medium'))) sessionStorage.setItem('_fo', G.get('utm_medium') + ' ' + G.get('utm_campaign'));
+G = (sessionStorage.getItem('_fo') || '').split(' ');
+} catch (x) { G = []; }
+if (G[1]) (window.flisk = function (x) { P({ e: 'event', p: l.pathname, n: x, om: G[0], o: G[1] }); }).h = 1;
 var C = function (t, s) { return t && (t.closest && t.closest(s) || C(t.getRootNode && t.getRootNode().host, s)); };
 addEventListener('click', function (e) {
 var a = C(e.composedPath()[0], 'a[href]'), u;

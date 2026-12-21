@@ -3,7 +3,7 @@ import { handle } from '../src/index.js';
 import { makeSession } from '../src/session.js';
 
 const PORT = Number(process.env.PORT) || 8815;
-const sites = new Map([['flisk.sh', 'odykyi'], ['chat.flisk.si', 'odykyi'], ['fleet.flisk.si', 'odykyi'], ['inference.flisk.si', 'odykyi'], ['flisk-sh.github', 'odykyi']]);
+const sites = new Map([['flisk.sh', 'odykyi'], ['chat.flisk.si', 'odykyi'], ['fleet.flisk.si', 'odykyi'], ['inference.flisk.si', 'odykyi'], ['flisk-sh.github', 'odykyi'], ['flisk-sh.github-private', 'odykyi']]);
 const points = [];
 const tokens = [];
 const clickRows = [];
@@ -69,7 +69,7 @@ globalThis.fetch = async (url, init) => {
     return j(logRows(200).filter((r) => !want || (want === 'click' ? r.kind === 'click' : r.kind !== 'click')).slice(0, Number(/LIMIT (\d+)/.exec(q)[1])));
   }
   // The org page (src/org.js): links as pages, the sites they open as sources.
-  if (q.includes("index1 = 'flisk-sh.github'") && q.includes('GROUP BY k')) {
+  if (/index1 = 'flisk-sh\.github/.test(q) && q.includes('GROUP BY k')) {
     if (q.includes("blob14 = 'event'")) return j([{ k: 'own-coffee → owned', v: '9' }, { k: 'own-wedding → owned', v: '3' }]);
     if (/blob1 AS k/.test(q)) return j([['/own-coffee', 31], ['/card-code', 18], ['/own-wedding', 12], ['/card-citable', 7]].map(([k, v]) => ({ k, v })));
     if (/blob[23] AS k/.test(q)) return j([['chat.flisk.si', 43], ['code.flisk.si', 18], ['citable.flisk.si', 7]].map(([k, v]) => ({ k, v })));

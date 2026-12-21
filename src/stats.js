@@ -5,7 +5,7 @@ import { deadByDevice } from './clicks.js';
 import { insights } from './insights.js';
 import { stuckJourneys } from './journeys.js';
 import { countryFlag, flagOf, languagesToAdd, nameOf, suggestLanguages } from './languages.js';
-import { ORG_SITE, siteName } from './org.js';
+import { isOrg, siteName } from './org.js';
 
 export const DATASET = 'flisk_analytics';
 // A visitor is the daily hash (blob8, see visitorHash in ingest.js). It changes every day, so a distinct count over
@@ -181,7 +181,7 @@ async function panel(env, site, w, key, sql) {
   if (key === 'languages') return languages(site, w, sql);
   const col = PANELS[key], kind = KIND[key] || '';
   const agg = kind ? 'SUM(_sample_interval)' : `COUNT(DISTINCT ${VISITOR})`;
-  const rows = await sql(`SELECT ${col} AS k, ${agg} AS v ${base(site, win(w), kind)} AND ${col} != '' GROUP BY k ORDER BY v DESC LIMIT ${site === ORG_SITE ? 40 : 10}`); // the org page has more links than ten
+  const rows = await sql(`SELECT ${col} AS k, ${agg} AS v ${base(site, win(w), kind)} AND ${col} != '' GROUP BY k ORDER BY v DESC LIMIT ${isOrg(site) ? 40 : 10}`); // the org page has more links than ten
   if (key === 'visitorlangs') return withShare(rows.map((r) => ({ k: nameOf(String(r.k)), code: String(r.k), flag: flagOf(String(r.k)), v: num(r.v) })), num((await sql(`SELECT COUNT(DISTINCT ${VISITOR}) AS uv ${base(site, win(w))}`))[0]?.uv));
   if (key === 'countries') return rows.map((r) => ({ k: String(r.k), flag: countryFlag(r.k), v: num(r.v) }));
   return rows.map((r) => ({ k: String(r.k), v: num(r.v) }));
@@ -202,8 +202,8 @@ export async function siteLogs(env, site, { limit = 50, kind = '' } = {}, { sql 
 // with more, the oldest are not read and `truncated` says so.
 export const STUCK_ROWS = 5000;
 export async function stuckVisitors(env, domains, { days = 7 } = {}, { sql = (q) => runSql(env, q), cache = globalThis.caches?.default } = {}) {
-  // The org page repeats visits already read from the site they opened.
-  const list = domains.filter((d) => validDomain(d) && d !== ORG_SITE).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  // An org page repeats visits already read from the site they opened.
+  const list = domains.filter((d) => validDomain(d) && !isOrg(d)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const n = Math.min(Math.max(Math.floor(Number(days)) || 7, 1), 7);
   if (!list.length) return { days: n, truncated: false, visitors: [] };
   return cached(cache, `stuck/${n}/${list.join(',')}`, 120, async () => {
@@ -245,14 +245,14 @@ export async function siteStats(env, site, range, parts, { sql = (q) => runSql(e
     cached(cache, `${site}/${w.key}/overview`, w.ttl, () => overview(env, site, w, sql)),
     cached(cache, `${site}/live`, 15, async () => num((await sql(`SELECT COUNT(DISTINCT ${VISITOR}) AS v ${base(site, "timestamp > NOW() - INTERVAL '5' MINUTE")}`))[0]?.v)),
   ]);
-  // Every visit to the org page is one click on a link, so it always "bounces" and has no length: say nothing.
-  if (site === ORG_SITE) for (const x of [main.current, main.previous]) Object.assign(x, { bounceRate: null, duration: null });
+  // Every visit to an org page is one click on a link, so it always "bounces" and has no length: say nothing.
+  if (isOrg(site)) for (const x of [main.current, main.previous]) Object.assign(x, { bounceRate: null, duration: null });
   const out = { site, range: w.from != null ? 'custom' : range, ...main, live, panels: {} };
   // One read per list even when the page and the insights both want it.
   const asked = new Map();
   const list = (p) => asked.get(p) || asked.set(p, cached(cache, `${site}/${w.key}/${p}`, w.ttl, () => panel(env, site, w, p, sql))).get(p);
   await Promise.all(want.filter((p) => p !== 'insights').map(async (p) => { out.panels[p] = await list(p); }));
-  if (want.includes('insights') && site !== ORG_SITE) {
+  if (want.includes('insights') && !isOrg(site)) {
     // Extra: if a list cannot be read, the numbers still show without the sentences.
     out.insights = await Promise.all(['pages', 'sources', 'links'].map(list))
       .then(async ([pages, sources, links]) => insights(main, { pages, sources, links, clicks: await busiestClicks(env, site, w, pages[0]?.k, cache) }))
@@ -288,7 +288,7 @@ export async function sitesOverview(env, domains, { sql = (q) => runSql(env, q),
       const sum = (list_) => list_.reduce((s, r) => s + num(r.v), 0);
       const before = sum(old);
       const total = sum(mine);
-      return { domain, name: siteName(domain), total, previous: before, change: before ? Math.round(((total - before) / before) * 100) : null, days, last: lastOf([...old, ...mine]), add: domain === ORG_SITE ? [] : toAdd.get(domain) || [] };
+      return { domain, name: siteName(domain), total, previous: before, change: before ? Math.round(((total - before) / before) * 100) : null, days, last: lastOf([...old, ...mine]), add: isOrg(domain) ? [] : toAdd.get(domain) || [] };
     });
     // Most recently visited first; sites with no visits keep their alphabetical order at the end.
     return out.sort((a, b) => b.last - a.last);
