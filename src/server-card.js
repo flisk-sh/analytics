@@ -18,8 +18,8 @@ export function serverCard(origin) {
         headers: [
           {
             name: 'Authorization',
-            description: `An analytics key, sent as "Bearer fa_...". Create one at ${base}/tokens after signing in.`,
-            isRequired: true,
+            description: `An analytics key, sent as "Bearer fa_...". Create one at ${base}/tokens after signing in. Not needed by clients that sign in with OAuth.`,
+            isRequired: false,
             isSecret: true,
             value: 'Bearer {analytics_key}',
             variables: { analytics_key: { description: 'Your analytics key', isRequired: true, isSecret: true } },

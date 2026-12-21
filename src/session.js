@@ -3,7 +3,7 @@ const enc = new TextEncoder();
 const COOKIE = 'fa_sess';
 const DAYS = 7;
 
-async function hmac(secret, text) {
+export async function hmac(secret, text) {
   const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sig = await crypto.subtle.sign('HMAC', key, enc.encode(text));
   let b64 = btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/\+/g, '-').replace(/\//g, '_');

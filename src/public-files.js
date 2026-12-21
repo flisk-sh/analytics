@@ -46,7 +46,7 @@ Cookieless web analytics for the Flisk sites, using a Cloudflare Worker and Anal
 - [Sign in](${home}): GitHub sign-in is limited to allowed logins; dashboards and site data are private.
 - [Source and setup](https://github.com/flisk-sh/analytics): tracker installation and local development.
 - OpenAPI: ${home}openapi.json, every HTTP call with its parameters and errors (each error has a code and a hint).
-- MCP: ${home}mcp. Requires Authorization: Bearer <key>, made in the signed-in cabinet at /tokens.
+- MCP: ${home}mcp. In claude.ai, add it as a custom connector and sign in (OAuth). Elsewhere send Authorization: Bearer <key>, made in the signed-in cabinet at /tokens.
 - Authenticated tools: list_sites, add_site, install_snippet, site_stats, stuck_visitors (who looks stuck and their steps, all sites), click_heatmap. The same key works on /api/sites, /api/stats, /api/stuck, /api/clicks and /api/heatmap (a page's clicks by section and element, dead clicks and scroll depth as JSON), and /api/endowment (visitor counts for one custom event, for gel endowment).
 `,
     '/robots.txt': `User-agent: *

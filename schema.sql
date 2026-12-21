@@ -28,3 +28,8 @@ CREATE TABLE IF NOT EXISTS hidden_visits (owner TEXT NOT NULL, country TEXT NOT 
 -- Owner marks (src/ingest.js markOwner): a keyed hash of IP and browser per signed-in owner per day, never the IP.
 -- A beacon from a matching hash on the owner's site is dropped. Rows older than yesterday are deleted as new ones come.
 CREATE TABLE IF NOT EXISTS owner_marks (day TEXT NOT NULL, key TEXT NOT NULL, owner TEXT NOT NULL, PRIMARY KEY (day, key));
+-- OAuth for the MCP server (src/oauth.js). Hashes only. A code lives a minute and is deleted when used.
+-- grant_id: one press of Allow. used: when a refresh token was exchanged (epoch ms, 0 = not yet).
+CREATE TABLE IF NOT EXISTS oauth_codes (hash TEXT PRIMARY KEY, owner TEXT NOT NULL, app TEXT NOT NULL, client TEXT NOT NULL, redirect TEXT NOT NULL, challenge TEXT NOT NULL, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS oauth_tokens (hash TEXT PRIMARY KEY, kind TEXT NOT NULL, grant_id TEXT NOT NULL, owner TEXT NOT NULL, app TEXT NOT NULL, client TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS oauth_tokens_grant ON oauth_tokens (grant_id);

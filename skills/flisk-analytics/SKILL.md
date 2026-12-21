@@ -15,6 +15,8 @@ The user makes a key at https://analytics.flisk.si/tokens (GitHub sign-in) and r
 claude mcp add --transport http flisk-analytics https://analytics.flisk.si/mcp --header "Authorization: Bearer fa_<key>"
 ```
 
+In claude.ai there is no key: add `https://analytics.flisk.si/mcp` as a custom connector and sign in.
+
 Never print or store the key anywhere else. If the tools below are missing, ask the user to do this once.
 
 ## Tools

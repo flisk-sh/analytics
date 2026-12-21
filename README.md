@@ -42,6 +42,8 @@ Make a key at `/tokens`, then:
 claude mcp add --transport http flisk-analytics https://analytics.flisk.si/mcp --header "Authorization: Bearer fa_<key>"
 ```
 
+In claude.ai, add `https://analytics.flisk.si/mcp` as a custom connector and sign in with GitHub: no key needed (OAuth with PKCE, `src/oauth.js`). Only Claude and apps on your own computer can connect. Disconnect them at `/tokens`.
+
 Tools: `list_sites`, `add_site`, `install_snippet`, `site_stats`, `stuck_visitors`, `click_heatmap`. Tool calls are counted: a tool name and a total in a Durable Object (`src/counter.js`), nothing about the call, the key or the site; `GET /api/count` answers `{"made": N}`. The same key works as `Authorization: Bearer` on `/api/sites`, `/api/stats`, `/api/stuck`, `/api/clicks`, `/api/heatmap` and `/api/endowment`. Only a SHA-256 of a key is stored. A ready skill is in `skills/flisk-analytics/`.
 
 ## License
