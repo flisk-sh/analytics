@@ -201,7 +201,7 @@ export async function siteLogs(env, site, { limit = 50, kind = '' } = {}, { sql 
 // with more, the oldest are not read and `truncated` says so.
 export const STUCK_ROWS = 5000;
 export async function stuckVisitors(env, domains, { days = 7 } = {}, { sql = (q) => runSql(env, q), cache = globalThis.caches?.default } = {}) {
-  const list = domains.filter(validDomain).sort();
+  const list = domains.filter(validDomain).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const n = Math.min(Math.max(Math.floor(Number(days)) || 7, 1), 7);
   if (!list.length) return { days: n, truncated: false, visitors: [] };
   return cached(cache, `stuck/${n}/${list.join(',')}`, 120, async () => {
