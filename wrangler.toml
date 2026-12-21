@@ -42,6 +42,15 @@ CLICKS_PER_DAY = "20000"
 # the daily visitor hash), CF_ACCOUNT_ID and CF_API_TOKEN (Account Analytics: Read, renewed by flisk-sh/secrets).
 # GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET come from the GitHub OAuth app (callback https://analytics.flisk.si/auth/callback).
 
+# The count of MCP tool calls (src/counter.js), numbers only. Deploy creates the object.
+[[durable_objects.bindings]]
+name = "COUNTER"
+class_name = "CallCounter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CallCounter"]
+
 [observability]
 enabled = true
 # Sample 10% of invocations to limit log volume.
