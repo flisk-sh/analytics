@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from 'bun:test';
 import { handleBeacon, resetSitesCache } from '../src/ingest.js';
 import { cleanClicks, clickMap, recordClicks } from '../src/clicks.js';
 import { handle } from '../src/index.js';
-import { makeSession } from '../src/session.js';
+import { makeSession } from './session.js';
 import { createToken } from '../src/tokens.js';
 import { beacon, fakeEnv, sqliteD1 } from './helpers.js';
 import { trackerSrc } from './tracker-src.js';

@@ -4,7 +4,7 @@ import { beforeEach, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { handle } from '../src/index.js';
 import { BLOBS, handleBeacon, resetSitesCache } from '../src/ingest.js';
-import { makeSession } from '../src/session.js';
+import { makeSession } from './session.js';
 import { beacon, fakeEnv } from './helpers.js';
 
 const file = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -23,15 +23,15 @@ test('the public page sets no cookie before sign-in, and sign-in sets only its o
   const get = (path) => handle(new Request(`https://analytics.flisk.si${path}`), env);
   expect((await get('/')).headers.get('set-cookie')).toBeNull();
   const names = (await get('/auth/login')).headers.getSetCookie().map((c) => c.split('=')[0]);
-  expect(names.sort()).toEqual(['fa_next', 'fa_state']);
-  expect(await makeSession(env, 'odykyi')).toStartWith('fa_sess=');
+  expect(names.sort()).toEqual(['__Host-flisk_analytics_state']);
+  expect(await makeSession(env, 'odykyi')).toStartWith('__Host-flisk_analytics=');
 });
 
 test('PRIVACY.md names every cookie the code sets', () => {
-  const src = readdirSync(new URL('../src', import.meta.url)).map((f) => file(`src/${f}`)).join('\n');
+  const src = readdirSync(new URL('../src', import.meta.url)).filter((f) => f !== 'flisk-session.js').map((f) => file(`src/${f}`)).join('\n');
   const set = [...src.matchAll(/`\$\{(\w+)\}=[^`\n]*Path=/g)].map((m) => new RegExp(`const ${m[1]} = '(\\w+)'`).exec(src)?.[1]);
-  expect([...new Set(set)].sort()).toEqual(['fa_fresh', 'fa_next', 'fa_sess', 'fa_state']);
-  for (const name of set) expect(file('PRIVACY.md')).toContain(`\`${name}\``);
+  expect([...new Set(set)].sort()).toEqual(['fa_fresh']);
+  for (const name of [...set, '__Host-flisk_analytics', '__Host-flisk_analytics_state']) expect(file('PRIVACY.md')).toContain(`\`${name}\``);
 });
 
 test('PRIVACY.md names every table, and every field of a visit', () => {

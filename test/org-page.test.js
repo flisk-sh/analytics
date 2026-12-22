@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { handle } from '../src/index.js';
 import { BLOBS, handleBeacon, resetSitesCache } from '../src/ingest.js';
 import { ORG_PAGES } from '../src/org.js';
-import { makeSession } from '../src/session.js';
+import { makeSession } from './session.js';
 import { siteStats, sitesOverview, stuckVisitors } from '../src/stats.js';
 import { dashboardPage } from '../src/ui.js';
 import { beacon, fakeCache, fakeEnv, sqliteD1 } from './helpers.js';

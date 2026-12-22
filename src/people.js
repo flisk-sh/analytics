@@ -18,7 +18,7 @@ export async function ownsName(env, { login, id }) {
   return stored === null || stored === id;
 }
 
-// At sign-in: keep the id GitHub gave, only where there is none yet. Returns what ownsName returns.
+// At sign-in: keep the id login.flisk.si gave, only where there is none yet. Returns what ownsName returns.
 export async function saveSignIn(env, { login, id, created }) {
   if (!id) return true;
   const stored = await idOf(env, login);

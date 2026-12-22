@@ -43,6 +43,6 @@ if (import.meta.main) {
     process.stdout.write(`set ${name}\n`);
   }
   for (const name of ["GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET"]) {
-    if (!names.includes(name)) process.stdout.write(`::warning::The Worker has no ${name}: GitHub sign-in needs an OAuth app\n`);
+    if (!names.includes(name)) process.stdout.write(`::warning::The Worker has no ${name}: optional, it raises GitHub's limit when old logins are looked up\n`);
   }
 }

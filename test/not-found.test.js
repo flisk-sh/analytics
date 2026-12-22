@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
-import { makeSession } from '../src/session.js';
+import { makeSession } from './session.js';
 import { fakeEnv } from './helpers.js';
 
 const origin = 'https://analytics.flisk.si';

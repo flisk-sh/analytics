@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { endowment, endowmentAnswer, endowmentParams } from '../src/endowment.js';
 import { handle } from '../src/index.js';
-import { makeSession } from '../src/session.js';
+import { makeSession } from './session.js';
 import { createToken } from '../src/tokens.js';
 import { fakeCache, fakeEnv } from './helpers.js';
 

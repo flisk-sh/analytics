@@ -5,6 +5,7 @@ import { resetSitesCache } from '../src/ingest.js';
 import { CSS } from '../src/css.js';
 import { createToken } from '../src/tokens.js';
 import { fakeEnv } from './helpers.js';
+import { signIn } from './session.js';
 
 beforeEach(() => resetSitesCache());
 const get = (path, headers = {}, env = fakeEnv()) => handle(new Request(`https://analytics.flisk.si${path}`, { headers }), env);
@@ -20,23 +21,11 @@ test('a signed-out cabinet page offers Sign in and comes back to that page after
   expect(page).toContain('href="/auth/login?next=%2Fsite%2Fflisk.sh"');
   expect(page).toContain('Sign in with GitHub');
   expect(page).not.toContain('Get a free API key');
-  const login = await get('/auth/login?next=%2Fsite%2Fflisk.sh');
-  expect(login.status).toBe(303);
-  expect(login.headers.getSetCookie().find((c) => c.startsWith('fa_next='))).toStartWith('fa_next=%2Fsite%2Fflisk.sh;');
+  const after = async (next) => (await signIn(fakeEnv(), {}, `/auth/login?next=${encodeURIComponent(next)}`)).headers.get('location');
+  expect(await after('/site/flisk.sh')).toBe('/site/flisk.sh');
+  expect(await after('/tokens')).toBe('/tokens');
   // Anything that is not a cabinet page falls back to the sites list.
-  for (const bad of ['https://evil.example/', '//evil.example', '/api/sites', '/site/a/b/c']) {
-    const r = await get(`/auth/login?next=${encodeURIComponent(bad)}`);
-    expect(r.headers.getSetCookie().find((c) => c.startsWith('fa_next='))).toStartWith('fa_next=%2F;');
-  }
-  const real = globalThis.fetch;
-  globalThis.fetch = async (u) => new Response(JSON.stringify(String(u).includes('access_token') ? { access_token: 't' } : { login: 'odykyi' }), { headers: { 'content-type': 'application/json' } });
-  try {
-    const cb = (next) => get('/auth/callback?code=c&state=good', { cookie: `fa_state=good; fa_next=${next}` });
-    expect((await cb('%2Fsite%2Fflisk.sh')).headers.get('location')).toBe('/site/flisk.sh');
-    expect((await cb('%2Ftokens')).headers.get('location')).toBe('/tokens');
-    expect((await cb(encodeURIComponent('//evil.example'))).headers.get('location')).toBe('/');
-    expect((await cb('%E0%A4')).headers.get('location')).toBe('/'); // broken encoding
-  } finally { globalThis.fetch = real; }
+  for (const bad of ['https://evil.example/', '//evil.example', '/api/sites', '/site/a/b/c']) expect(await after(bad)).toBe('/');
 });
 
 test('the landing page says sign-in is invite only, and a refused login says how to ask (ISSUE-003)', async () => {
@@ -44,13 +33,9 @@ test('the landing page says sign-in is invite only, and a refused login says how
   expect(page).toContain('Invite only for now: ask at <a href="mailto:hello@flisk.sh">hello@flisk.sh</a>.');
   const hi = await (await get('/hi/')).text();
   expect(hi).toContain('अभी केवल आमंत्रण से');
-  const real = globalThis.fetch;
-  globalThis.fetch = async (u) => new Response(JSON.stringify(String(u).includes('access_token') ? { access_token: 't' } : { login: 'stranger' }), { headers: { 'content-type': 'application/json' } });
-  try {
-    const res = await get('/auth/callback?code=c&state=good', { cookie: 'fa_state=good' });
-    expect(res.status).toBe(403);
-    expect(await res.text()).toContain('stranger is not on the list yet. Flisk Analytics is invite only for now: ask at hello@flisk.sh.');
-  } finally { globalThis.fetch = real; }
+  const res = await signIn(fakeEnv(), { login: 'stranger' });
+  expect(res.status).toBe(403);
+  expect(await res.text()).toContain('stranger is not on the list yet. Flisk Analytics is invite only for now: ask at hello@flisk.sh.');
 });
 
 test('only the landing pages can be indexed, and robots.txt agrees with the sitemap (ISSUE-004)', async () => {

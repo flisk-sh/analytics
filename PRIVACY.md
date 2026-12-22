@@ -53,9 +53,8 @@ Visitors of a site that uses Flisk Analytics get no cookies from it. That is wha
 
 Only a person who signs in on analytics.flisk.si, to see the numbers of their own sites, gets cookies:
 
-- `fa_sess`: keeps you signed in, for 7 days
-- `fa_state`: protects the sign-in, for 600 seconds
-- `fa_next`: the page to open after sign-in, for 600 seconds
+- `__Host-flisk_analytics`: keeps you signed in, for 7 days
+- `__Host-flisk_analytics_state`: protects the sign-in and remembers the page to open after it, for 600 seconds
 - `fa_fresh`: shows a new API key once, for 120 seconds
 
 ## Browser storage
@@ -77,7 +76,7 @@ The code calls or loads these hosts:
 
 ## Signing in
 
-Sign-in goes through github.com (GitHub). The service also asks api.github.com which account a stored login name belongs to.
+Sign-in goes through login.flisk.si, which uses github.com (GitHub). The service also asks api.github.com which account a stored login name belongs to.
 
 ## What is public
 

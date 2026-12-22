@@ -1,8 +1,8 @@
 import { beforeEach, expect, test } from 'bun:test';
 import { cleanDomain, handle } from '../src/index.js';
 import { resetSitesCache } from '../src/ingest.js';
-import { makeSession } from '../src/session.js';
-import { allowed, githubLogin } from '../src/auth.js';
+import { makeSession, sessionCookie, signIn } from './session.js';
+import { allowed } from '../src/auth.js';
 import { beacon, fakeEnv } from './helpers.js';
 
 beforeEach(() => resetSitesCache());
@@ -71,44 +71,22 @@ test('only logins on the list get in, even with a valid GitHub sign-in', async (
   expect(res.status).toBe(401);
 });
 
-test('the OAuth callback rejects a wrong state', async () => {
-  const env = fakeEnv();
-  const res = await handle(new Request('https://analytics.flisk.si/auth/callback?code=c&state=bad', { headers: { cookie: 'fa_state=good' } }), env);
+test('a sign-in that this browser did not start is refused', async () => {
+  const res = await handle(new Request('https://analytics.flisk.si/auth/done?s=bad&flisk_token=x', { headers: { cookie: '__Host-flisk_analytics_state=good.%2F' } }), fakeEnv());
   expect(res.status).toBe(400);
+  expect(sessionCookie(res)).toBeUndefined();
 });
 
 test('the free-key button returns to /tokens after sign-in, other logins to /', async () => {
   const env = fakeEnv();
-  const real = globalThis.fetch;
-  globalThis.fetch = async (u) => new Response(JSON.stringify(String(u).includes('access_token') ? { access_token: 't' } : { login: 'odykyi' }), { headers: { 'content-type': 'application/json' } });
-  try {
-    const start = await handle(new Request('https://analytics.flisk.si/auth/login?utm_source=analytics&utm_medium=cta&utm_campaign=free-key'), env);
-    const cookies = start.headers.getSetCookie().join('; ');
-    expect(cookies).toContain('fa_next=%2Ftokens');
-    const back = await handle(new Request('https://analytics.flisk.si/auth/callback?code=c&state=good', { headers: { cookie: 'fa_state=good; fa_next=/tokens' } }), env);
-    expect(back.headers.get('location')).toBe('/tokens');
-    const plain = await handle(new Request('https://analytics.flisk.si/auth/callback?code=c&state=good', { headers: { cookie: 'fa_state=good; fa_next=https://evil.example/' } }), env);
-    expect(plain.headers.get('location')).toBe('/');
-    const other = await handle(new Request('https://analytics.flisk.si/auth/login'), env);
-    expect(other.headers.getSetCookie().join('; ')).toContain('fa_next=%2F;');
-  } finally { globalThis.fetch = real; }
+  expect((await signIn(env, {}, '/auth/login?utm_source=analytics&utm_medium=cta&utm_campaign=free-key')).headers.get('location')).toBe('/tokens');
+  expect((await signIn(env)).headers.get('location')).toBe('/');
 });
 
 test('a missing SESSION_SECRET says so instead of looping back to sign-in', async () => {
-  const env = fakeEnv({ SESSION_SECRET: '' });
-  const real = globalThis.fetch;
-  globalThis.fetch = async (u) => new Response(JSON.stringify(String(u).includes('access_token') ? { access_token: 't' } : { login: 'odykyi' }), { headers: { 'content-type': 'application/json' } });
-  try {
-    const res = await handle(new Request('https://analytics.flisk.si/auth/callback?code=c&state=good', { headers: { cookie: 'fa_state=good' } }), env);
-    expect(res.status).toBe(503);
-    expect(await res.text()).toContain('session secret');
-  } finally { globalThis.fetch = real; }
-});
-
-test('githubLogin returns the login or null', async () => {
-  const ok = async (u) => new Response(JSON.stringify(String(u).includes('access_token') ? { access_token: 't' } : { login: 'odykyi' }));
-  expect(await githubLogin({}, 'c', ok)).toMatchObject({ login: 'odykyi', id: null });
-  expect(await githubLogin({}, 'c', async () => new Response('{}'))).toBeNull();
+  const res = await signIn(fakeEnv({ SESSION_SECRET: '' }));
+  expect(res.status).toBe(503);
+  expect(await res.text()).toContain('session secret');
 });
 
 test('cleanDomain keeps only a bare domain', () => {
