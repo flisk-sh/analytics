@@ -2,11 +2,19 @@
   "name": "analytics",
   "private": true,
   "type": "module",
-  "repository": {"type": "git", "url": "git+https://github.com/flisk-sh/analytics.git"},
-  "engines": {"node": ">=22"},
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/flisk-sh/analytics.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
   "license": "MIT",
   "description": "Cookieless web analytics for the Flisk sites. One Cloudflare Worker, Analytics Engine for events, GitHub login.",
   "scripts": {
     "test": "bun test"
+  },
+  "dependencies": {
+    "jose": "6.3.1"
   }
 }

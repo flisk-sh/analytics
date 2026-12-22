@@ -3,7 +3,7 @@ import { isOrg } from './org.js';
 import { clearSession, makeSession, readSession, sameOrigin } from './session.js';
 import { CORS, handleBeacon, markOwner } from './ingest.js';
 import { DEFAULT_PANELS, siteLogs, siteStats, sitesOverview, validDomain, stuckVisitors } from './stats.js';
-import { dashboardPage, installPage, loginPage, messagePage, newSitePage, sitesPage, tokensPage } from './ui.js';
+import { snippets, dashboardPage, installPage, loginPage, messagePage, newSitePage, sitesPage, tokensPage } from './ui.js';
 import { fillSoon, ownsName, saveSignIn } from './people.js';
 import { addSite, cleanDomain, listDomains, ownerOf } from './sites.js';
 import { bearerLogin, createToken, isProbeKey, listTokens, revokeToken } from './tokens.js';
@@ -11,6 +11,7 @@ import { clickMap } from './clicks.js';
 import { heatmap } from './heatmap.js';
 import { endowment, endowmentParams } from './endowment.js';
 import { mcpResponse } from './mcp.js';
+import { callersOf, CHECK_PATH, checkJwt, tokenLogin } from './service-callers.js';
 import { addCall, CallCounter, totalCalls } from './counter.js';
 import { publicFile } from './public-files.js';
 import { notFoundPage } from './not-found.js';
@@ -89,6 +90,11 @@ async function route(request, env, { waitUntil = null } = {}) {
     fillSoon(env, waitUntil);
     return json(200, { ok: true });
   }
+  // flisk-sh/secrets tests a new service key here before it gives the caller its half (its ADR 0033).
+  if (method === 'GET' && path === CHECK_PATH) {
+    const jwt = await checkJwt(request, { callers: callersOf(env), aud: env.PUBLIC_ORIGIN || url.origin, now: Math.floor(Date.now() / 1000) });
+    return new Response(null, { status: jwt && !jwt.refused ? 204 : 401, headers: { 'cache-control': 'no-store', ...SECURITY } });
+  }
   // The number of MCP tool calls so far (src/counter.js), public: what GEL's endowment check reads.
   if (path === '/api/count' && method === 'GET') {
     const made = env.COUNTER ? await totalCalls(env.COUNTER) : undefined;
@@ -136,6 +142,12 @@ async function route(request, env, { waitUntil = null } = {}) {
     return redirect('/', clearSession());
   }
 
+  // The gateway (connectors.flisk.si) sends a signed service token for one person and one action (src/service-callers.js, ADR 0134).
+  const service = await tokenLogin(env, request, { path, origin: env.PUBLIC_ORIGIN || url.origin });
+  if (service?.refused) return apiError(401, { code: 'service_token_refused', error: 'service token refused', hint: 'The gateway signs each call for one person and one action.' });
+  if (service && !allowed(env, service.login)) return apiError(403, { code: 'not_on_the_list', error: 'this login is not on the list', hint: 'Analytics is invite only for now.' });
+  // A token that names a GitHub id is held to the id stored for that name (src/people.js).
+  if (service && !(await ownsName(env, service))) return apiError(403, { code: 'other_account', error: 'this GitHub name belongs to another account here', hint: 'Write to hello@flisk.sh.' });
   // Agents send `Authorization: Bearer fa_...` to /mcp and /api/*; people use the GitHub session cookie.
   const isApi = path.startsWith('/api/');
   if (path === '/mcp') {
@@ -147,7 +159,7 @@ async function route(request, env, { waitUntil = null } = {}) {
     return apiError(401, { code: 'bad_key', error: 'send Authorization: Bearer <key>. Make a key at /tokens.', hint: 'Make a key at https://analytics.flisk.si/tokens and send it as Authorization: Bearer <key>.' });
   }
   const session = await readSession(env, request);
-  const bearer = isApi && !session ? await bearerLogin(env, request) : '';
+  const bearer = service?.login || (isApi && !session ? await bearerLogin(env, request) : '');
   if (!bearer && (!session || !allowed(env, session.login))) {
     // A key that was sent and refused says so; with no key at all, say how to authenticate.
     if (isApi && request.headers.has('authorization')) return apiError(401, { code: 'bad_key', error: 'API key not accepted.', hint: 'Make a new key at https://analytics.flisk.si/tokens and send it as Authorization: Bearer <key>.' });
@@ -215,6 +227,17 @@ async function route(request, env, { waitUntil = null } = {}) {
     } catch {
       return json(200, { sites: domains.map((domain) => ({ domain, total: 0, previous: 0, change: null, days: Array(30).fill(0) })), note: 'stats unavailable' });
     }
+  }
+  // Added for the gateway, which calls HTTP routes: the same as the MCP tools add_site and install_snippet.
+  if (path === '/api/sites' && method === 'POST') {
+    const body = await request.json().catch(() => null);
+    const r = await addSite(env, login, body?.domain);
+    return r.error ? json(r.status, { error: r.error, code: 'site_refused', hint: 'Send {"domain": "example.com"}.' }) : json(200, { domain: r.domain, created: r.created, install: snippets(r.domain) });
+  }
+  if (path === '/api/install' && method === 'GET') {
+    const site = url.searchParams.get('site') || '';
+    if (!validDomain(site) || (await ownerOf(env, site)) !== login) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites, or add it first (POST /api/sites).' });
+    return json(200, snippets(site));
   }
   if (path === '/api/stats' && method === 'GET') {
     const site = url.searchParams.get('site') || '';

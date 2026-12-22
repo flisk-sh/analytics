@@ -40,6 +40,7 @@ CLICKS_PER_DAY = "20000"
 
 # Secrets: the deploy sets them (scripts/worker-secrets.mjs): SESSION_SECRET (signs the cabinet cookie), HASH_SECRET (salts
 # the daily visitor hash), CF_ACCOUNT_ID and CF_API_TOKEN (Account Analytics: Read, renewed by flisk-sh/secrets).
+# FS1_PUB_CONNECTORS_<time> is the public key of the gateway's signing key (src/service-callers.js). flisk-sh/secrets sets it, never by hand.
 # GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET come from the GitHub OAuth app (callback https://analytics.flisk.si/auth/callback).
 
 # The count of MCP tool calls (src/counter.js), numbers only. Deploy creates the object.
