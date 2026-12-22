@@ -107,7 +107,7 @@ test('a missing SESSION_SECRET says so instead of looping back to sign-in', asyn
 
 test('githubLogin returns the login or null', async () => {
   const ok = async (u) => new Response(JSON.stringify(String(u).includes('access_token') ? { access_token: 't' } : { login: 'odykyi' }));
-  expect(await githubLogin({}, 'c', ok)).toBe('odykyi');
+  expect(await githubLogin({}, 'c', ok)).toMatchObject({ login: 'odykyi', id: null });
   expect(await githubLogin({}, 'c', async () => new Response('{}'))).toBeNull();
 });
 
