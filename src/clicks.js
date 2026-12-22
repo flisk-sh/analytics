@@ -36,11 +36,12 @@ export function cleanClicks(b) {
 const px = (v, max) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 && n < max ? n : 0; };
 export const cleanTag = (v) => { const s = String(v ?? '').toLowerCase(); return /^[a-z][a-z0-9-]{0,31}$/.test(s) ? s : ''; };
 export const cleanId = (v) => { const s = String(v ?? ''); return /^[A-Za-z][\w:.-]{0,59}$/.test(s) ? s : ''; };
+const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // A link target. a.js sends host, path and #anchor (never the query). A link on the site itself is stored as its path and
 // anchor (/docs/#install); a link elsewhere as host and path (github.com/flisk-sh/flisk-cli).
 export function cleanHref(v, site = '') {
   let s = String(v ?? '').trim().split('?')[0];
-  const own = site && new RegExp(`^(www\\.)?${site.replace(/[.]/g, '\\.')}(?=/|#|$)`, 'i').exec(s);
+  const own = site && new RegExp(`^(www\\.)?${escRe(site)}(?=/|#|$)`, 'i').exec(s);
   if (own) s = s.slice(own[0].length) || '/';
   if (s.startsWith('#')) s = `/${s}`;
   if (s.startsWith('/')) return /^\/[\w\-./~%#:@!$&'()*+,;=]{0,119}$/.test(s) ? s : '';
