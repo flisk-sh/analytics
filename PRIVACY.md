@@ -35,6 +35,7 @@ In our database, with no visitor code, tab id or IP address. Nothing is recorded
 
 ### People who sign in
 
+- `people`: a GitHub login with the number GitHub gives that account, so that a name that passes to someone else does not pass your data with it. For logins stored before this, the service asks GitHub once which account has the name
 - `sites`: each site's domain, the GitHub login of its owner, and when it was added
 - `tokens`: for each API key, a hash of it (never the key), its label, the GitHub login of its owner, and when it was made. Removing a key deletes the row
 - `owner_marks`: a hash of a secret, the day, the IP address and the browser, with the day and the GitHub login, so that owners are not counted on their own sites. Rows from before yesterday are deleted the next time an owner is marked
@@ -76,7 +77,7 @@ The code calls or loads these hosts:
 
 ## Signing in
 
-Sign-in goes through github.com (GitHub).
+Sign-in goes through github.com (GitHub). The service also asks api.github.com which account a stored login name belongs to.
 
 ## What is public
 
