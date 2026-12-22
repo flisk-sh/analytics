@@ -1,6 +1,6 @@
 // GET /api/endowment?site=&event=owned&days=30: how many daily visitors a site had, and how many of them sent one custom event.
 // `gel endowment` reads it to judge whether people get something of their own on first use (the endowed share).
-// Counts only. This Worker is cookieless: a visitor is a hash that changes every day, so it cannot follow a person across
+// Counts only. Visitors get no cookie (docs/adr/0002): a visitor is a hash that changes every day, so it cannot follow a person across
 // days and has no "kept" number. The product counts what people kept from its own store.
 // Nothing new is stored: it reads the data points a.js already writes (blob14 = '' for a pageview, 'event' with the name in blob15).
 import { DATASET, cached, runSql, validDomain } from './stats.js';

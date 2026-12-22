@@ -1,0 +1,37 @@
+# Flisk Analytics
+
+Counts visits to websites without following the people who make them, and shows the numbers to the sites' owners.
+
+## Language
+
+**Visitor**:
+A person who opens a tracked site. A visitor is known for one day only: the same person tomorrow is a new visitor.
+_Avoid_: user, unique user
+
+**Owner**:
+A person who signs in to see the numbers of their own sites. An owner is not a visitor of those sites.
+_Avoid_: user, customer, visitor
+
+**Tracked site**:
+A website whose pages load the tracker.
+_Avoid_: property, project
+
+**Tracker**:
+The script a tracked site loads to count visits.
+_Avoid_: snippet (the one line of HTML that loads it), pixel, SDK
+
+**Cabinet**:
+The signed-in pages where an owner reads the numbers, adds sites and makes keys.
+_Avoid_: dashboard, console, admin
+
+**Cookieless**:
+The tracker sets no cookie on a visitor. It is a promise about visitors of tracked sites; it does not cover the cabinet, and it does not mean that nothing is kept in the visitor's browser.
+_Avoid_: "no cookies" with no word about whom, "this service is cookieless", storage-free
+
+**Sign-in cookie**:
+A cookie the cabinet sets on an owner, to sign them in and to show them a new key once. A visitor never gets one.
+_Avoid_: tracking cookie, analytics cookie
+
+**Tab id**:
+A random value the tracker keeps in one browser tab to join its pageviews into a visit. It is gone when the tab closes and names no person.
+_Avoid_: session cookie, visitor id
