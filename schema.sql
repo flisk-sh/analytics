@@ -28,3 +28,6 @@ CREATE TABLE IF NOT EXISTS hidden_visits (owner TEXT NOT NULL, country TEXT NOT 
 -- Owner marks (src/ingest.js markOwner): a keyed hash of IP and browser per signed-in owner per day, never the IP.
 -- A beacon from a matching hash on the owner's site is dropped. Rows older than yesterday are deleted as new ones come.
 CREATE TABLE IF NOT EXISTS owner_marks (day TEXT NOT NULL, key TEXT NOT NULL, owner TEXT NOT NULL, PRIMARY KEY (day, key));
+-- The GitHub id behind a login name (docs/adr/0003-owners-are-known-by-github-id.md). A name can pass to someone else,
+-- an id cannot. github_id is NULL where it could not be told whose the rows are.
+CREATE TABLE IF NOT EXISTS people (login TEXT PRIMARY KEY, github_id INTEGER);
