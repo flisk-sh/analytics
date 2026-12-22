@@ -10,7 +10,7 @@ import { clickMap } from './clicks.js';
 import { heatmap } from './heatmap.js';
 import { endowment, endowmentParams } from './endowment.js';
 import { mcpResponse } from './mcp.js';
-import { callersOf, CHECK_PATH, checkJwt, tokenLogin } from './service-callers.js';
+import { callersOf, CHECK_PATH, checkJwt, limitedSites, limitedStats, tokenLogin, withinLimits } from './service-callers.js';
 import { addCall, CallCounter, totalCalls } from './counter.js';
 import { publicFile } from './public-files.js';
 import { notFoundPage } from './not-found.js';
@@ -135,9 +135,9 @@ async function route(request, env, { waitUntil = null } = {}) {
     return redirect('/', auth.signOut(siteOf(env, request)));
   }
 
-  // The gateway (connectors.flisk.si) sends a signed service token for one person and one action (src/service-callers.js, ADR 0134).
+  // Another Flisk service sends a signed token for one person and one action (src/service-callers.js, ADR 0134 and 0143).
   const service = await tokenLogin(env, request, { path, origin: env.PUBLIC_ORIGIN || url.origin });
-  if (service?.refused) return apiError(401, { code: 'service_token_refused', error: 'service token refused', hint: 'The gateway signs each call for one person and one action.' });
+  if (service?.refused) return apiError(401, { code: 'service_token_refused', error: 'service token refused', hint: 'The calling service signs each call for one person and one action.' });
   if (service && !allowed(env, service.login)) return apiError(403, { code: 'not_on_the_list', error: 'this login is not on the list', hint: 'Analytics is invite only for now.' });
   // A token that names a GitHub id is held to the id stored for that name (src/people.js).
   if (service && !(await ownsName(env, service))) return apiError(403, { code: 'other_account', error: 'this GitHub name belongs to another account here', hint: 'Write to hello@flisk.sh.' });
@@ -216,7 +216,8 @@ async function route(request, env, { waitUntil = null } = {}) {
   if (path === '/api/sites' && method === 'GET') {
     const domains = await listDomains(env, login);
     try {
-      return json(200, { sites: await sitesOverview(env, domains) });
+      const sites = await sitesOverview(env, domains);
+      return json(200, { sites: service?.only ? limitedSites(sites) : sites });
     } catch {
       return json(200, { sites: domains.map((domain) => ({ domain, total: 0, previous: 0, change: null, days: Array(30).fill(0) })), note: 'stats unavailable' });
     }
@@ -233,13 +234,14 @@ async function route(request, env, { waitUntil = null } = {}) {
     return json(200, snippets(site));
   }
   if (path === '/api/stats' && method === 'GET') {
+    if (service?.only && !withinLimits(url.searchParams, service.only, DEFAULT_PANELS)) return apiError(403, { code: 'outside_caller_limits', error: 'this caller may not ask for that', hint: 'Use range=7d or 30d and parts=pages,channels, with no from, to or by.' });
     const site = url.searchParams.get('site') || '';
     if (!validDomain(site) || (await ownerOf(env, site)) !== login) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites, or add it first (MCP tool add_site).' });
     const parts = (url.searchParams.get('parts') ?? DEFAULT_PANELS.join(',')).split(',').filter(Boolean);
     try {
       const q = url.searchParams;
       const out = await siteStats(env, site, q.get('range') || '30d', parts, { from: q.get('from') ?? undefined, to: q.get('to') ?? undefined, by: q.get('by') ?? undefined });
-      return out ? json(200, out) : apiError(400, { code: 'bad_range', error: 'bad range', hint: 'Use range=today, 7d, 30d or 12m, or from and to in epoch ms (at most 400 days).' });
+      return out ? json(200, service?.only ? limitedStats(out) : out) : apiError(400, { code: 'bad_range', error: 'bad range', hint: 'Use range=today, 7d, 30d or 12m, or from and to in epoch ms (at most 400 days).' });
     } catch (e) {
       console.error('stats failed', site, String(e?.message ?? e).slice(0, 300));
       return apiError(502, { code: 'stats_unavailable', error: 'stats unavailable', hint: 'Analytics Engine did not answer. Try again in a minute.' });
