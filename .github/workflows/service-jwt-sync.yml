@@ -1,0 +1,25 @@
+name: Service JWT file
+
+# src/service-jwt.js is an exact copy of worker/src/service-jwt.js in flisk-sh/connectors (ADRs 0127, 0129). Nobody pastes it by
+# hand: this fails when the copy differs. Fix it with: bun scripts/sync-service-jwt.mjs
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  match:
+    name: Matches flisk-sh/connectors
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - run: bun scripts/sync-service-jwt.mjs --check
