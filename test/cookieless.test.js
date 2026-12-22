@@ -1,8 +1,9 @@
-// "Cookieless" is a promise about visitors (docs/adr/0002-visitors-get-no-cookies-owners-do.md). Only sign-in sets cookies, and PRIVACY.md lists them.
+// "Cookieless" is a promise about visitors (docs/adr/0002-visitors-get-no-cookies-owners-do.md). Only sign-in sets cookies, and PRIVACY.md lists them
+// and everything else that is stored.
 import { beforeEach, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { handle } from '../src/index.js';
-import { handleBeacon, resetSitesCache } from '../src/ingest.js';
+import { BLOBS, handleBeacon, resetSitesCache } from '../src/ingest.js';
 import { makeSession } from '../src/session.js';
 import { beacon, fakeEnv } from './helpers.js';
 
@@ -31,4 +32,20 @@ test('PRIVACY.md names every cookie the code sets', () => {
   const set = [...src.matchAll(/`\$\{(\w+)\}=[^`\n]*Path=/g)].map((m) => new RegExp(`const ${m[1]} = '(\\w+)'`).exec(src)?.[1]);
   expect([...new Set(set)].sort()).toEqual(['fa_fresh', 'fa_next', 'fa_sess', 'fa_state']);
   for (const name of set) expect(file('PRIVACY.md')).toContain(`\`${name}\``);
+});
+
+test('PRIVACY.md names every table, and every field of a visit', () => {
+  const page = file('PRIVACY.md');
+  const sql = ['schema.sql', ...readdirSync(new URL('../migrations', import.meta.url)).map((f) => `migrations/${f}`)].map(file).join('\n');
+  const tables = [...sql.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((m) => m[1]);
+  expect(tables.length).toBeGreaterThan(5);
+  for (const table of tables) expect(page).toContain(`- \`${table}\`:`);
+  // A new field in a visit record needs its words here and in PRIVACY.md.
+  const words = {
+    path: "page's path", source: 'the source', channel: 'its kind', country: 'country', browser: 'browser', os: 'operating system', device: 'kind of device',
+    visitor: 'a visitor code', sid: 'random id of the browser tab', campaign: '`utm_campaign`', region: 'region', city: 'city', theme: 'colour theme',
+    kind: 'page view, custom event, and click', target: 'the name of the event, or the address of the link', language: "browser's first language", utm_source: '`utm_source`', utm_medium: '`utm_medium`',
+  };
+  expect(Object.keys(words).sort()).toEqual([...BLOBS].sort());
+  for (const w of Object.values(words)) expect(page).toContain(w);
 });
