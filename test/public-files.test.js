@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
+import { ICON_SVG, TOUCH_PNG_BASE64 } from '../src/icon.js';
 
 const get = (path, init = {}, env = {}) => handle(new Request(`https://analytics.flisk.si${path}`, init), env);
 
@@ -7,7 +8,7 @@ test('the public favicon is the Flisk SVG, without sign-in or external requests'
   const res = await get('/favicon.ico');
   expect(res.status).toBe(200);
   expect(res.headers.get('content-type')).toBe('image/svg+xml');
-  expect(await res.text()).toContain('<svg xmlns="http://www.w3.org/2000/svg"');
+  expect(await res.text()).toBe(ICON_SVG);
 });
 
 test.each(['/', '/hi/'])('the page at %s declares the Flisk touch icon', async (path) => {
@@ -24,6 +25,7 @@ test('the public touch icon is a cacheable 180×180 PNG', async () => {
   expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
   expect(png.readUInt32BE(16)).toBe(180);
   expect(png.readUInt32BE(20)).toBe(180);
+  expect(png.toString('base64')).toBe(TOUCH_PNG_BASE64);
 });
 
 test('the sitemap lists the English landing page and its Hindi twin, each with the full hreflang set', async () => {

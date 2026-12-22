@@ -19,8 +19,9 @@ export async function githubLogin(env, code, fetchImpl = fetch) {
   const userRes = await fetchImpl('https://api.github.com/user', {
     headers: { authorization: `Bearer ${token}`, 'user-agent': 'flisk-analytics', accept: 'application/vnd.github+json' },
   });
-  const login = (await userRes.json().catch(() => ({}))).login;
-  return typeof login === 'string' && login ? login : null;
+  const { login, id, created_at: made } = await userRes.json().catch(() => ({}));
+  if (typeof login !== 'string' || !login) return null;
+  return { login, id: Number.isSafeInteger(id) && id > 0 ? id : null, created: Date.parse(made) };
 }
 
 export function allowed(env, login) {

@@ -4,6 +4,7 @@ import { clearSession, makeSession, readSession, sameOrigin } from './session.js
 import { CORS, handleBeacon, markOwner } from './ingest.js';
 import { DEFAULT_PANELS, siteLogs, siteStats, sitesOverview, validDomain, stuckVisitors } from './stats.js';
 import { snippets, dashboardPage, installPage, loginPage, messagePage, newSitePage, sitesPage, tokensPage } from './ui.js';
+import { fillSoon, ownsName, saveSignIn } from './people.js';
 import { addSite, cleanDomain, listDomains, ownerOf } from './sites.js';
 import { bearerLogin, createToken, isProbeKey, listTokens, revokeToken } from './tokens.js';
 import { clickMap } from './clicks.js';
@@ -33,6 +34,7 @@ const apiError = (status, { code, error, hint }) => json(status, { error, code, 
 const html = (body, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...SECURITY } });
 const redirect = (location, cookie) => { const h = new Headers({ location }); if (cookie) for (const c of [].concat(cookie)) h.append('set-cookie', c); return new Response(null, { status: 303, headers: h }); };
 
+const OTHER_ACCOUNT = 'The data under this GitHub name belongs to another GitHub account. Write to hello@flisk.sh.';
 const landing = loginPage();
 let landingTag;
 async function landingPage(request) {
@@ -83,7 +85,11 @@ async function route(request, env, { waitUntil = null } = {}) {
     if (method === 'POST' || method === 'OPTIONS') return handleBeacon(request, env);
     return new Response(null, { status: 405, headers: CORS });
   }
-  if (path === '/health') return json(200, { ok: true });
+  if (path === '/health') {
+    // The deploy asks /health, so the fill starts with no one signing in.
+    fillSoon(env, waitUntil);
+    return json(200, { ok: true });
+  }
   // flisk-sh/secrets tests a new service key here before it gives the caller its half (its ADR 0033).
   if (method === 'GET' && path === CHECK_PATH) {
     const jwt = await checkJwt(request, { callers: callersOf(env), aud: env.PUBLIC_ORIGIN || url.origin, now: Math.floor(Date.now() / 1000) });
@@ -118,16 +124,18 @@ async function route(request, env, { waitUntil = null } = {}) {
     const state = url.searchParams.get('state') || '';
     const code = url.searchParams.get('code') || '';
     if (!code || !state || state !== cookieOf(request, STATE)) return html(loginPage('Sign-in expired. Try again.'), 400);
-    const login = await githubLogin(env, code).catch(() => null);
+    const user = await githubLogin(env, code).catch(() => null);
+    const login = user?.login;
     if (!login) return html(loginPage('GitHub did not sign you in. Try again.'), 400);
     if (!allowed(env, login)) return html(loginPage(`${login} is not on the list yet. Flisk Analytics is invite only for now: ask at hello@flisk.sh.`), 403);
     // Without the secret the cookie cannot be read back, so sign-in would loop with no message.
     if (!env.SESSION_SECRET) return html(loginPage('This site is not set up for sign-in yet: the session secret is missing. An administrator has to set SESSION_SECRET.'), 503);
+    if (!(await saveSignIn(env, user))) return html(loginPage(OTHER_ACCOUNT), 403);
     // Only cabinet pages (PAGES) are honoured; the cookie is never used as a free-form redirect.
     let next = '/';
     try { next = decodeURIComponent(cookieOf(request, NEXT)); } catch { /* keep / */ }
     if (!PAGES.test(next)) next = '/';
-    return redirect(next, [await makeSession(env, login), `${STATE}=; Path=/; Max-Age=0`, `${NEXT}=; Path=/; Max-Age=0`]);
+    return redirect(next, [await makeSession(env, login, Date.now(), user.id), `${STATE}=; Path=/; Max-Age=0`, `${NEXT}=; Path=/; Max-Age=0`]);
   }
   if (path === '/logout' && method === 'POST') {
     if (!sameOrigin(request, env.PUBLIC_ORIGIN)) return html(messagePage('Not allowed', 'Sign out from the cabinet.'), 403);
@@ -158,9 +166,18 @@ async function route(request, env, { waitUntil = null } = {}) {
     // Only real pages show the sign-in; any other address is a plain 404.
     return PAGES.test(path) ? html(loginPage('', 'en', false, path)) : html(notFoundPage(), 404);
   }
+  // The name in this session may now mean another account's data. API keys are not affected.
+  if (!bearer && !(await ownsName(env, session))) {
+    const res = isApi ? apiError(403, { code: 'other_account', error: 'this GitHub name belongs to another account here', hint: 'Write to hello@flisk.sh.' }) : html(messagePage('Another account', OTHER_ACCOUNT), 403);
+    res.headers.append('set-cookie', clearSession());
+    return res;
+  }
   const login = bearer || session.login;
   // The owner's own visits to their sites are not counted: mark this IP and browser as theirs for the day (see isOwnVisit).
-  if (session && !isApi && method === 'GET') await markOwner(env, request, session.login);
+  if (session && !isApi && method === 'GET') {
+    await markOwner(env, request, session.login);
+    fillSoon(env, waitUntil);
+  }
 
   if (path === '/' && (method === 'GET' || method === 'HEAD')) {
     const response = html(method === 'HEAD' ? null : sitesPage(login));
