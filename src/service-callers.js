@@ -4,10 +4,37 @@
 // The public keys are Worker secrets that flisk-sh/secrets sets (FS1_PUB_<CALLER>_<time>). A caller without one is refused.
 import { callersWithKeys, ServiceJwtError, serviceJwtOf, verifyServiceJwt } from './service-jwt.js';
 
-// Only the gateway calls, and only for what a person ticked and approved there (ADR 0134). Reads use `approved` too (ADR 0127).
+// The gateway calls only for what a person ticked and approved there (ADR 0134). Reads use `approved` too (ADR 0127).
+// Flisk Business shows a signed-in owner their own numbers (flisk-sh/connectors ADR 0143): two reads, when the person opens
+// the page, and `only` holds which ranges and parts it may ask for. Widening them is a reviewed change here.
 export const CALLERS = {
   connectors: { actions: ['list_sites', 'site_stats', 'install_snippet', 'click_heatmap', 'stuck_visitors', 'add_site'], why: ['approved'] },
+  business: { actions: ['list_sites', 'site_stats'], why: ['person'], only: { ranges: ['7d', '30d'], parts: ['pages', 'channels'] } },
 };
+
+// Whether a /api/stats query stays inside a caller's `only`. from, to and by would pick another window, so none of them
+// passes. A query with no parts asks for the default panels, which include others.
+export function withinLimits(query, only, defaultParts) {
+  const parts = (query.get('parts') ?? defaultParts.join(',')).split(',').filter(Boolean);
+  return !['from', 'to', 'by'].some((k) => query.has(k)) && only.ranges.includes(query.get('range') || '30d') && parts.every((p) => only.parts.includes(p));
+}
+
+// What leaves for a caller with `only` (ADR 0143, point 3): counts of visitors and page views, top pages and where people
+// came from, ten of each. Built field by field, so a new field in stats.js does not reach the caller by itself.
+export const limitedSites = (sites) => sites.map(({ domain, total, previous, change, days }) => ({ domain, total, previous, change, days }));
+
+export function limitedStats({ site, range, current, previous, step, series, panels }) {
+  const counts = ({ visitors, pageviews }) => ({ visitors, pageviews });
+  return {
+    site,
+    range,
+    current: counts(current),
+    previous: counts(previous),
+    step,
+    series: series.map(({ t, v, pv }) => ({ t, v, pv })),
+    panels: Object.fromEntries(Object.entries(panels).map(([name, rows]) => [name, rows.slice(0, 10).map(({ k, v }) => ({ k, v }))])),
+  };
+}
 
 const ROUTES = [
   ['GET', '/api/sites', 'list_sites'],
@@ -41,14 +68,15 @@ export async function checkJwt(request, { callers, aud, now }) {
   }
 }
 
-// null when the request carries no service token. Else {login, id} or {refused: reason}; id is undefined when the token names none.  serviceJwtOf already refuses a request with an Origin header.
+// null when the request carries no service token. Else {login, id, only} or {refused: reason}; id is undefined when the token names none,
+// only when the caller has no limits beyond its actions.  serviceJwtOf already refuses a request with an Origin header.
 export async function tokenLogin(env, request, { path, origin, now = Math.floor(Date.now() / 1000) }) {
   try {
     const jwt = serviceJwtOf(request);
     if (!jwt) return null;
     const got = await verifyServiceJwt(jwt, { callers: callersOf(env), aud: origin, action: actionOf(request.method, path), now });
     console.log(JSON.stringify({ service: got.iss, login: got.login, action: got.action, why: got.why, jti: got.jti }));
-    return { login: got.login, id: got.githubId };
+    return { login: got.login, id: got.githubId, only: CALLERS[got.iss].only };
   } catch (err) {
     return refusal(err);
   }

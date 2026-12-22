@@ -42,7 +42,8 @@ CLICKS_PER_DAY = "20000"
 
 # Secrets: the deploy sets them (scripts/worker-secrets.mjs): SESSION_SECRET (signs the cabinet cookie), HASH_SECRET (salts
 # the daily visitor hash), CF_ACCOUNT_ID and CF_API_TOKEN (Account Analytics: Read, renewed by flisk-sh/secrets).
-# FS1_PUB_CONNECTORS_<time> is the public key of the gateway's signing key (src/service-callers.js). flisk-sh/secrets sets it, never by hand.
+# FS1_PUB_CONNECTORS_<time> and FS1_PUB_BUSINESS_<time> are the public keys of the services that call (src/service-callers.js).
+# flisk-sh/secrets sets them, never by hand.
 # GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET are optional: people sign in through login.flisk.si, and these only raise GitHub's limit
 # when an old login is looked up (src/people.js).
 
