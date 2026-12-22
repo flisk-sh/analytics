@@ -74,7 +74,6 @@ The code calls or loads these hosts:
 - analytics.flisk.si (a script: analytics.flisk.si/a.js)
 - flisk.sh
 - flisk.si (a script: flisk.si/assets/bar.js)
-- fonts.googleapis.com
 
 ## Signing in
 
