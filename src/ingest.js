@@ -8,7 +8,7 @@ export const BLOBS = ['path', 'source', 'channel', 'country', 'browser', 'os', '
 import { orgBlobs, orgVisit } from './org.js';
 import { recordClicks, recordScroll } from './clicks.js';
 import { cleanEvent } from './events.js';
-import { readSession } from './session.js';
+import { auth, siteOf } from './auth.js';
 
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|curl|wget|python|node-fetch|axios|go-http|java\/|monitor|uptime|pingdom|phantom|puppeteer|playwright/i;
 export const isBot = (ua) => !ua || BOT.test(ua);
@@ -157,7 +157,7 @@ export async function markOwner(env, request, login, now = Date.now()) {
 export async function isOwnVisit(env, request, site, now = Date.now()) {
   const owner = siteOwners.get(site);
   if (!owner) return false;
-  if ((await readSession(env, request, now))?.login === owner) return true;
+  if ((await auth.read(request, siteOf(env, request), now))?.login === owner) return true;
   return (await todaysMarks(env, now)).get(await ownKey(env, request, now)) === owner;
 }
 

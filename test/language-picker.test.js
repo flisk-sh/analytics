@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { LANGS, LANG_JS, langPicker, loginPage, tokensPage } from '../src/ui.js';
 import { handle } from '../src/index.js';
-import { makeSession } from '../src/session.js';
+import { makeSession } from './session.js';
 import { fakeEnv } from './helpers.js';
 
 const get = (path, init = {}) => handle(new Request(`https://analytics.flisk.si${path}`, init), fakeEnv());

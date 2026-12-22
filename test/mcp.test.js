@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
 import { resetSitesCache } from '../src/ingest.js';
-import { makeSession } from '../src/session.js';
+import { makeSession } from './session.js';
 import { createToken, isProbeKey, sha } from '../src/tokens.js';
 import { fakeEnv } from './helpers.js';
 

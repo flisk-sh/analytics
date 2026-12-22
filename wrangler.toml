@@ -31,6 +31,8 @@ database_id = "7d802197-fe6b-46c4-af8f-4df2aca82a16"
 
 [vars]
 PUBLIC_ORIGIN = "https://analytics.flisk.si"
+# The public half of login.flisk.si's signing key (https://login.flisk.si/key). Not a secret.
+LOGIN_PUBLIC_KEY = "g_3cGlqaMDf4mM4Bgfv8EO6js7yW_bcSW7cOUpSwLc0"
 ALLOWED_LOGINS = "odykyi"
 # The Workers Free plan allows 100,000 requests a day for the whole account, shared with chat, fleet and inference.
 # Past this many counted pageviews a day (per data centre, approximate) the beacon returns 204 and writes nothing.
@@ -41,7 +43,8 @@ CLICKS_PER_DAY = "20000"
 # Secrets: the deploy sets them (scripts/worker-secrets.mjs): SESSION_SECRET (signs the cabinet cookie), HASH_SECRET (salts
 # the daily visitor hash), CF_ACCOUNT_ID and CF_API_TOKEN (Account Analytics: Read, renewed by flisk-sh/secrets).
 # FS1_PUB_CONNECTORS_<time> is the public key of the gateway's signing key (src/service-callers.js). flisk-sh/secrets sets it, never by hand.
-# GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET come from the GitHub OAuth app (callback https://analytics.flisk.si/auth/callback).
+# GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET are optional: people sign in through login.flisk.si, and these only raise GitHub's limit
+# when an old login is looked up (src/people.js).
 
 # The count of MCP tool calls (src/counter.js), numbers only. Deploy creates the object.
 [[durable_objects.bindings]]

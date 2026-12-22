@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { handleBeacon, isOwnVisit, markOwner, resetSitesCache } from '../src/ingest.js';
 import { handle } from '../src/index.js';
-import { makeSession } from '../src/session.js';
+import { makeSession } from './session.js';
 import { beacon, fakeCache, fakeEnv, sqliteD1 } from './helpers.js';
 
 let cache;

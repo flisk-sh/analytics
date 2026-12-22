@@ -1,28 +1,10 @@
-// GitHub sign-in. The cabinet is open to the logins in ALLOWED_LOGINS only.
+// Sign-in through login.flisk.si. The cabinet is open to the logins in ALLOWED_LOGINS only.
+import { fliskSession } from './flisk-session.js';
 
-export function githubAuthorizeUrl(env, state) {
-  const u = new URL('https://github.com/login/oauth/authorize');
-  u.searchParams.set('client_id', env.GITHUB_CLIENT_ID || '');
-  u.searchParams.set('redirect_uri', `${env.PUBLIC_ORIGIN}/auth/callback`);
-  u.searchParams.set('state', state);
-  return u.toString();
-}
+export const auth = fliskSession({ slug: 'analytics', days: 7 });
 
-export async function githubLogin(env, code, fetchImpl = fetch) {
-  const tokenRes = await fetchImpl('https://github.com/login/oauth/access_token', {
-    method: 'POST',
-    headers: { accept: 'application/json', 'content-type': 'application/json' },
-    body: JSON.stringify({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code }),
-  });
-  const token = (await tokenRes.json().catch(() => ({}))).access_token;
-  if (!token) return null;
-  const userRes = await fetchImpl('https://api.github.com/user', {
-    headers: { authorization: `Bearer ${token}`, 'user-agent': 'flisk-analytics', accept: 'application/vnd.github+json' },
-  });
-  const { login, id, created_at: made } = await userRes.json().catch(() => ({}));
-  if (typeof login !== 'string' || !login) return null;
-  return { login, id: Number.isSafeInteger(id) && id > 0 ? id : null, created: Date.parse(made) };
-}
+// The shared file needs the site's address. A copy that does not set it uses the address of the request.
+export const siteOf = (env, request) => (env.PUBLIC_ORIGIN ? env : { ...env, PUBLIC_ORIGIN: new URL(request.url).origin });
 
 export function allowed(env, login) {
   const list = String(env.ALLOWED_LOGINS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);

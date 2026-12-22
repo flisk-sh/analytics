@@ -1,6 +1,5 @@
-import { allowed, githubAuthorizeUrl, githubLogin } from './auth.js';
+import { allowed, auth, siteOf } from './auth.js';
 import { isOrg } from './org.js';
-import { clearSession, makeSession, readSession, sameOrigin } from './session.js';
 import { CORS, handleBeacon, markOwner } from './ingest.js';
 import { DEFAULT_PANELS, siteLogs, siteStats, sitesOverview, validDomain, stuckVisitors } from './stats.js';
 import { snippets, dashboardPage, installPage, loginPage, messagePage, newSitePage, sitesPage, tokensPage } from './ui.js';
@@ -55,8 +54,6 @@ async function landingPage(request) {
   return matches ? new Response(null, { status: 304, headers: response.headers }) : response;
 }
 
-const STATE = 'fa_state';
-const NEXT = 'fa_next';
 const FRESH = 'fa_fresh';
 const PAGES = /^\/(new|tokens|sites|site\/[^/]+(\/install)?)?$/;
 // Pages that only ever read. `/sites` and `/tokens` also take a POST.
@@ -104,7 +101,7 @@ async function route(request, env, { waitUntil = null } = {}) {
   if (path === '/hi' || path === '/hi/') {
     if (method !== 'GET' && method !== 'HEAD') return new Response(null, { status: 405, headers: { allow: 'GET, HEAD', ...SECURITY } });
     // Someone signed in who picks हिन्दी in the header gets a way back to their sites, not a second sign-in button.
-    const s = await readSession(env, request).catch(() => null);
+    const s = await auth.read(request, siteOf(env, request)).catch(() => null);
     const res = html(loginPage('', 'hi', !!(s && allowed(env, s.login))));
     res.headers.append('vary', 'Cookie');
     return res;
@@ -113,33 +110,29 @@ async function route(request, env, { waitUntil = null } = {}) {
   if (file) return file;
 
   if (path === '/auth/login') {
-    const state = crypto.randomUUID();
     // The "Get a free API key" button goes to /tokens after sign-in, where the key is made. Anything else lands on the sites list.
     // A signed-out visitor to a cabinet page signs in with ?next=<that page> and comes back to it.
     const want = url.searchParams.get('next') || '';
-    const afterLogin = url.searchParams.get('utm_campaign') === 'free-key' ? '/tokens' : PAGES.test(want) ? want : '/';
-    return redirect(githubAuthorizeUrl(env, state), [`${STATE}=${state}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`, `${NEXT}=${encodeURIComponent(afterLogin)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`]);
+    const next = url.searchParams.get('utm_campaign') === 'free-key' ? '/tokens' : PAGES.test(want) ? want : '/';
+    return auth.start(request, siteOf(env, request), { next });
   }
-  if (path === '/auth/callback') {
-    const state = url.searchParams.get('state') || '';
-    const code = url.searchParams.get('code') || '';
-    if (!code || !state || state !== cookieOf(request, STATE)) return html(loginPage('Sign-in expired. Try again.'), 400);
-    const user = await githubLogin(env, code).catch(() => null);
-    const login = user?.login;
-    if (!login) return html(loginPage('GitHub did not sign you in. Try again.'), 400);
-    if (!allowed(env, login)) return html(loginPage(`${login} is not on the list yet. Flisk Analytics is invite only for now: ask at hello@flisk.sh.`), 403);
-    // Without the secret the cookie cannot be read back, so sign-in would loop with no message.
-    if (!env.SESSION_SECRET) return html(loginPage('This site is not set up for sign-in yet: the session secret is missing. An administrator has to set SESSION_SECRET.'), 503);
-    if (!(await saveSignIn(env, user))) return html(loginPage(OTHER_ACCOUNT), 403);
-    // Only cabinet pages (PAGES) are honoured; the cookie is never used as a free-form redirect.
-    let next = '/';
-    try { next = decodeURIComponent(cookieOf(request, NEXT)); } catch { /* keep / */ }
-    if (!PAGES.test(next)) next = '/';
-    return redirect(next, [await makeSession(env, login, Date.now(), user.id), `${STATE}=; Path=/; Max-Age=0`, `${NEXT}=; Path=/; Max-Age=0`]);
+  if (path === '/auth/done') {
+    const { user, next } = await auth.done(request, siteOf(env, request));
+    const refuse = (status, text) => {
+      const res = html(loginPage(text), status);
+      res.headers.append('set-cookie', auth.clearState(siteOf(env, request)));
+      return res;
+    };
+    if (!user) return refuse(400, 'Sign-in expired. Try again.');
+    if (!allowed(env, user.login)) return refuse(403, `${user.login} is not on the list yet. Flisk Analytics is invite only for now: ask at hello@flisk.sh.`);
+    // Without the secret the cookie cannot be signed.
+    if (!env.SESSION_SECRET) return refuse(503, 'This site is not set up for sign-in yet: the session secret is missing. An administrator has to set SESSION_SECRET.');
+    if (!(await saveSignIn(env, { ...user, created: Date.parse(user.createdAt) }))) return refuse(403, OTHER_ACCOUNT);
+    return auth.finish(siteOf(env, request), user, PAGES.test(next) ? next : '/');
   }
   if (path === '/logout' && method === 'POST') {
-    if (!sameOrigin(request, env.PUBLIC_ORIGIN)) return html(messagePage('Not allowed', 'Sign out from the cabinet.'), 403);
-    return redirect('/', clearSession());
+    if (!auth.fromOurPages(request, siteOf(env, request))) return html(messagePage('Not allowed', 'Sign out from the cabinet.'), 403);
+    return redirect('/', auth.signOut(siteOf(env, request)));
   }
 
   // The gateway (connectors.flisk.si) sends a signed service token for one person and one action (src/service-callers.js, ADR 0134).
@@ -158,7 +151,7 @@ async function route(request, env, { waitUntil = null } = {}) {
     if (await isProbeKey(env, request)) return mcpResponse(request, env, '', { probeOnly: true });
     return apiError(401, { code: 'bad_key', error: 'send Authorization: Bearer <key>. Make a key at /tokens.', hint: 'Make a key at https://analytics.flisk.si/tokens and send it as Authorization: Bearer <key>.' });
   }
-  const session = await readSession(env, request);
+  const session = await auth.read(request, siteOf(env, request));
   const bearer = service?.login || (isApi && !session ? await bearerLogin(env, request) : '');
   if (!bearer && (!session || !allowed(env, session.login))) {
     // A key that was sent and refused says so; with no key at all, say how to authenticate.
@@ -171,7 +164,7 @@ async function route(request, env, { waitUntil = null } = {}) {
   // The name in this session may now mean another account's data. API keys are not affected.
   if (!bearer && !(await ownsName(env, session))) {
     const res = isApi ? apiError(403, { code: 'other_account', error: 'this GitHub name belongs to another account here', hint: 'Write to hello@flisk.sh.' }) : html(messagePage('Another account', OTHER_ACCOUNT), 403);
-    res.headers.append('set-cookie', clearSession());
+    res.headers.append('set-cookie', auth.signOut(siteOf(env, request)));
     return res;
   }
   const login = bearer || session.login;
@@ -188,7 +181,7 @@ async function route(request, env, { waitUntil = null } = {}) {
   }
   if (path === '/new' && method === 'GET') return html(newSitePage(login));
   if (path === '/sites' && method === 'POST') {
-    if (!sameOrigin(request, env.PUBLIC_ORIGIN)) return html(messagePage('Not allowed', 'Add sites from the cabinet.', login), 403);
+    if (!auth.fromOurPages(request, siteOf(env, request))) return html(messagePage('Not allowed', 'Add sites from the cabinet.', login), 403);
     const typed = (await request.formData().catch(() => null))?.get('domain');
     const r = await addSite(env, login, typed);
     if (r.error) return html(newSitePage(login, r.error, String(typed ?? '').slice(0, 253)), r.status);
@@ -205,7 +198,7 @@ async function route(request, env, { waitUntil = null } = {}) {
     return res;
   }
   if (path === '/tokens' && method === 'POST') {
-    if (!sameOrigin(request, env.PUBLIC_ORIGIN)) return html(messagePage('Not allowed', 'Make keys from the cabinet.', login), 403);
+    if (!auth.fromOurPages(request, siteOf(env, request))) return html(messagePage('Not allowed', 'Make keys from the cabinet.', login), 403);
     const form = await request.formData().catch(() => null);
     if (form?.get('revoke')) { await revokeToken(env, login, String(form.get('revoke'))); return redirect('/tokens'); }
     const made = await createToken(env, login, form?.get('label'));

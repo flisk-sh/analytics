@@ -1,6 +1,6 @@
 // Local preview with fake bindings and synthetic numbers. Run: bun scripts/dev.mjs  (http://localhost:8815/dev-login signs you in as odykyi)
 import { handle } from '../src/index.js';
-import { makeSession } from '../src/session.js';
+import { auth } from '../src/auth.js';
 
 const PORT = Number(process.env.PORT) || 8815;
 const sites = new Map([['flisk.sh', 'odykyi'], ['chat.flisk.si', 'odykyi'], ['fleet.flisk.si', 'odykyi'], ['inference.flisk.si', 'odykyi'], ['flisk-sh.github', 'odykyi'], ['flisk-sh.github-private', 'odykyi']]);
@@ -85,7 +85,7 @@ globalThis.fetch = async (url, init) => {
 
 Bun.serve({ port: PORT, async fetch(req) {
   const u = new URL(req.url);
-  if (u.pathname === '/dev-login') return new Response(null, { status: 303, headers: { location: '/', 'set-cookie': await makeSession(env, 'odykyi').then((c) => c.replace('; Secure', '')) } });
+  if (u.pathname === '/dev-login') return new Response(null, { status: 303, headers: { location: '/', 'set-cookie': await auth.cookie(env, { login: 'odykyi', id: 1 }) } });
   return handle(req, env);
 } });
 console.log(`analytics dev on http://localhost:${PORT}  (sign in: /dev-login)`);
