@@ -26,7 +26,7 @@ const ICO = {
 };
 const icon = (n, s = 18) => `<svg class="ico" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[n]}</svg>`;
 
-const FONTS = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">';
+const FONTS = '<link rel="stylesheet" href="/fonts/fonts-a50f2e6a.css">';
 // Only the public landing page carries social metadata; the signed-in cabinet pages stay private.
 const SITE_URL = 'https://analytics.flisk.si/';
 // English lives at /, Hindi at /hi/. Both carry the same hreflang set and their own canonical link.
