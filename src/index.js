@@ -146,6 +146,8 @@ async function route(request, env, { waitUntil = null } = {}) {
   const service = await tokenLogin(env, request, { path, origin: env.PUBLIC_ORIGIN || url.origin });
   if (service?.refused) return apiError(401, { code: 'service_token_refused', error: 'service token refused', hint: 'The gateway signs each call for one person and one action.' });
   if (service && !allowed(env, service.login)) return apiError(403, { code: 'not_on_the_list', error: 'this login is not on the list', hint: 'Analytics is invite only for now.' });
+  // A token that names a GitHub id is held to the id stored for that name (src/people.js).
+  if (service && !(await ownsName(env, service))) return apiError(403, { code: 'other_account', error: 'this GitHub name belongs to another account here', hint: 'Write to hello@flisk.sh.' });
   // Agents send `Authorization: Bearer fa_...` to /mcp and /api/*; people use the GitHub session cookie.
   const isApi = path.startsWith('/api/');
   if (path === '/mcp') {

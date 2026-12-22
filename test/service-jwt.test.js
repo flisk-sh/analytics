@@ -78,3 +78,15 @@ test('GET /fs1/check answers 204 for a good test token and 401 for none', async 
   expect((await call('/fs1/check', { jwt: check })).status).toBe(204);
   expect((await call('/fs1/check')).status).toBe(401);
 });
+
+test('a token with another GitHub id than the one stored for the name is refused', async () => {
+  const db = env.DB;
+  env.DB = { prepare: (sql) => (/FROM people/.test(sql) ? { bind: () => ({ first: async () => ({ github_id: 7 }) }) } : db.prepare(sql)) };
+  try {
+    const path = '/api/install?site=flisk.sh';
+    expect((await call(path, { jwt: await token({ action: 'install_snippet', githubId: 7 }) })).status).toBe(200);
+    expect((await call(path, { jwt: await token({ action: 'install_snippet', githubId: 8 }) })).status).toBe(403);
+  } finally {
+    env.DB = db;
+  }
+});

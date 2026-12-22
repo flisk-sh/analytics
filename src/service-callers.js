@@ -41,14 +41,14 @@ export async function checkJwt(request, { callers, aud, now }) {
   }
 }
 
-// null when the request carries no service token. Else {login} or {refused: reason}.  serviceJwtOf already refuses a request with an Origin header.
+// null when the request carries no service token. Else {login, id} or {refused: reason}; id is undefined when the token names none.  serviceJwtOf already refuses a request with an Origin header.
 export async function tokenLogin(env, request, { path, origin, now = Math.floor(Date.now() / 1000) }) {
   try {
     const jwt = serviceJwtOf(request);
     if (!jwt) return null;
     const got = await verifyServiceJwt(jwt, { callers: callersOf(env), aud: origin, action: actionOf(request.method, path), now });
     console.log(JSON.stringify({ service: got.iss, login: got.login, action: got.action, why: got.why, jti: got.jti }));
-    return { login: got.login };
+    return { login: got.login, id: got.githubId };
   } catch (err) {
     return refusal(err);
   }
