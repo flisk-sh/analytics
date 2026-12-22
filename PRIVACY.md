@@ -15,9 +15,22 @@ A Cloudflare Durable Object holds a count of MCP tool calls: for each tool, its 
 
 ## Cookies
 
-The app sets these cookies: `fa_sess`, `max-age`.
+Visitors of a site that uses Flisk Analytics get no cookies from it. That is what "cookieless" means here.
 
-Lifetime found in the code: 120 seconds, 600 seconds, 7 days.
+Only a person who signs in on analytics.flisk.si, to see the numbers of their own sites, gets cookies:
+
+- `fa_sess`: keeps you signed in, for 7 days
+- `fa_state`: protects the sign-in, for 600 seconds
+- `fa_next`: the page to open after sign-in, for 600 seconds
+- `fa_fresh`: shows a new API key once, for 120 seconds
+
+## Browser storage
+
+On a site that uses Flisk Analytics, the script keeps this in the visitor's browser. These are not cookies:
+
+- `_fa` (`sessionStorage`): a random id for one tab, sent with each count to join the pages of one visit. It goes when the tab closes.
+- `_fo` (`sessionStorage`): only after a link from a Flisk page on GitHub, the name of that link. It goes when the tab closes.
+- `f_no` (`localStorage`): only if you open a page with `#flisk-ignore`, so that you are not counted. `#flisk-count` removes it.
 
 ## Other services
 
@@ -42,4 +55,4 @@ Sign-in goes through github.com (GitHub).
 
 Questions or a request to remove your data: open an issue at https://github.com/flisk-sh/analytics/issues.
 
-Last generated: 2026-12-20
+Last updated: 2026-12-22
