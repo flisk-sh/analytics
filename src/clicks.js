@@ -53,9 +53,24 @@ const INSERT = 'INSERT INTO clicks (site, day, page, dev, x, y, kind, target, ph
 const INSERT_OLD = 'INSERT INTO clicks (site, day, page, dev, x, y, kind, target) VALUES (?, ?, ?, ?, ?, ?, ?, ?)';
 const bump = (env, day, n) => env.DB.prepare('INSERT INTO click_days (day, n) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET n = n + ?').bind(day, n, n);
 const today = (now) => new Date(now).toISOString().slice(0, 10);
-async function underClickCap(env, day, n) {
+
+// Clicks, scroll counts and their daily totals are deleted once they are more than KEEP_DAYS old, as PRIVACY.md says.
+// Runs with the first click or scroll of each UTC day, so it needs no cron trigger (the account has few).
+// Rows are written in day order, so the old ones are the first by rowid: only CLICKS_PER_DAY rows are read, never the whole
+// table. That is the most that one day can add, so a sweep a day keeps up. Later sweeps finish what one leaves.
+export const KEEP_DAYS = 90;
+const sweepRows = (env) => Number(env.CLICKS_PER_DAY) || 20000;
+export async function dropOldClicks(env, now = Date.now(), rows = sweepRows(env)) {
+  const before = today(now - KEEP_DAYS * DAY_MS);
+  const old = (table) => env.DB.prepare(`DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM (SELECT rowid, day FROM ${table} ORDER BY rowid LIMIT ?) WHERE day < ?)`).bind(rows, before);
+  await env.DB.batch([old('clicks'), old('scrolls'), env.DB.prepare('DELETE FROM click_days WHERE day < ?').bind(before)]);
+}
+
+async function underClickCap(env, day, n, now) {
   const cap = Number(env.CLICKS_PER_DAY) || 20000;
   const row = await env.DB.prepare('SELECT n FROM click_days WHERE day = ?').bind(day).first();
+  // A failed sweep never loses the click; the next day tries again.
+  if (!row) await dropOldClicks(env, now).catch((e) => console.error('old clicks not deleted:', e?.message || e));
   return (row?.n || 0) + n <= cap;
 }
 
@@ -68,7 +83,7 @@ export async function recordClicks(env, site, b, now = Date.now()) {
   const list = cleanClicks(b).map((c) => ({ ...c, a: cleanHref(c.a, site) })).map((c) => (PRIVATE_LABELS.has(site) ? privateRow(c) : c));
   if (!list.length) return 0;
   const day = today(now);
-  if (!(await underClickCap(env, day, list.length))) return 0;
+  if (!(await underClickCap(env, day, list.length, now))) return 0;
   try {
     await env.DB.batch([bump(env, day, list.length), ...list.map((c) => env.DB.prepare(INSERT).bind(site, day, c.page, c.dev, c.x, c.y, c.k, c.t, c.h, c.w, c.g, c.s, c.a, c.n, c.i))]);
   } catch {
@@ -89,7 +104,7 @@ export async function recordScroll(env, site, b, now = Date.now()) {
   const page = cleanPage(b?.p), depth = tenth(m), day = today(now);
   const from = Number.isFinite(f) && f >= 0 ? tenth(f) : -1;
   if (from >= depth) return 0;
-  if (!(await underClickCap(env, day, 1))) return 0;
+  if (!(await underClickCap(env, day, 1, now))) return 0;
   const key = [site, day, page, dev];
   await env.DB.batch([
     bump(env, day, 1),

@@ -33,6 +33,8 @@ In our database, with no visitor code, tab id or IP address. Nothing is recorded
 - `scrolls`: how many views reached each tenth of a page, per site, page, day, and mobile or desktop
 - `click_days`: how many of these were stored each day
 
+Rows more than 90 days old are deleted when the first click or scroll of a day is stored.
+
 ### People who sign in
 
 - `people`: a GitHub login with the number GitHub gives that account, so that a name that passes to someone else does not pass your data with it. For logins stored before this, the service asks GitHub once which account has the name
@@ -41,7 +43,7 @@ In our database, with no visitor code, tab id or IP address. Nothing is recorded
 - `owner_marks`: a hash of a secret, the day, the IP address and the browser, with the day and the GitHub login, so that owners are not counted on their own sites. Rows from before yesterday are deleted the next time an owner is marked
 - `hidden_visits`: a GitHub login with a country, city, operating system and time, to leave an owner's older visits out of the numbers
 
-Apart from removed API keys and `owner_marks`, the code has no end date for what is in the database.
+Apart from removed API keys and `owner_marks`, the code has no end date for what this section lists.
 
 ### Calls to the MCP server
 

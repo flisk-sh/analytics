@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from 'bun:test';
 import { handleBeacon, resetSitesCache } from '../src/ingest.js';
-import { cleanClicks, clickMap, recordClicks } from '../src/clicks.js';
+import { cleanClicks, clickMap, dropOldClicks, recordClicks } from '../src/clicks.js';
 import { handle } from '../src/index.js';
 import { makeSession } from '../src/session.js';
 import { createToken } from '../src/tokens.js';
@@ -181,4 +181,38 @@ test('on chat no label that could hold typed words is stored', async () => {
   await recordClicks(env, 'chat.flisk.si', batch(c));
   await recordClicks(env, 'flisk.sh', batch(c));
   expect(saved).toEqual(['', 'span', 'my medical question', 'span']);
+});
+
+test('clicks, scroll counts and daily totals more than 90 days old go with the first click of a day; newer ones stay', async () => {
+  const e = env();
+  const day = (n) => new Date(NOW - n * 864e5).toISOString().slice(0, 10);
+  for (const n of [200, 91, 90, 1]) await handleBeacon(beacon(batch([{ x: 0.1, y: n }])), e, NOW - n * 864e5);
+  for (const n of [91, 90]) await handleBeacon(beacon({ d: 'flisk.sh', e: 'scroll', p: '/', v: 'mobile', m: 0.5 }), e, NOW - n * 864e5);
+  const days = (t) => e.DB.db.query(`SELECT DISTINCT day FROM ${t} ORDER BY day`).all().map((r) => r.day);
+  await handleBeacon(beacon(batch([{ x: 0.1, y: 1 }])), e, NOW);
+  expect(days('clicks')).toEqual([day(90), day(1), day(0)]);
+  expect(days('scrolls')).toEqual([day(90)]);
+  expect(days('click_days')).toEqual([day(90), day(1), day(0)]);
+});
+
+test('a sweep deletes only so many rows at once, the oldest first, and runs once a day', async () => {
+  const e = env();
+  for (const n of [120, 119, 118]) e.DB.db.query("INSERT INTO clicks (site, day, page, dev, x, y, kind) VALUES ('flisk.sh', ?, '/', 'mobile', 1, ?, 'dead')").run(new Date(NOW - n * 864e5).toISOString().slice(0, 10), n);
+  await dropOldClicks(e, NOW, 2);
+  expect(rows(e).map((r) => r.y)).toEqual([118]);
+  await handleBeacon(beacon(batch([{ x: 0.1, y: 1 }])), e, NOW);
+  expect(rows(e).map((r) => r.y)).toEqual([1]);
+  let swept = 0;
+  const run = e.DB.batch;
+  e.DB.batch = (list) => { swept += list.filter((s) => /^DELETE/.test(s.sql)).length; return run(list); };
+  await handleBeacon(beacon(batch([{ x: 0.1, y: 2 }])), e, NOW);
+  expect(swept).toBe(0);
+});
+
+test('a sweep that fails does not lose the click', async () => {
+  const e = env();
+  const run = e.DB.batch;
+  e.DB.batch = (list) => { if (list.some((s) => /^DELETE/.test(s.sql))) throw new Error('D1 down'); return run(list); };
+  await handleBeacon(beacon(batch([{ x: 0.1, y: 1 }])), e, NOW);
+  expect(rows(e)).toHaveLength(1);
 });
