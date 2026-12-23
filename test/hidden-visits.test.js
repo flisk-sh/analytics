@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'bun:test';
-import { hiddenFilter, resetHiddenCache, runSql, withHidden } from '../src/stats.js';
+import { FAKE_SOURCES, hiddenFilter, resetHiddenCache, runSql, withHidden } from '../src/stats.js';
 import { sqliteD1 } from './helpers.js';
 
 beforeEach(() => resetHiddenCache());
@@ -42,4 +42,12 @@ test("a rule's text cannot break out of its string", async () => {
 
 test('a rule for someone who owns no site hides nothing', async () => {
   expect(await hiddenFilter(envWith([['nobody', 'Netherlands', 'Somewhere', 'macOS', BEFORE]]))).toBe('');
+});
+
+test('a forged referrer is left out of every query, with no rule in the database', async () => {
+  let sent = '';
+  const fetchImpl = async (_u, o) => { sent = o.body; return new Response(JSON.stringify({ data: [] })); };
+  await runSql(envWith([]), "SELECT a FROM flisk_analytics WHERE index1 = 'flisk.sh'", fetchImpl);
+  expect(FAKE_SOURCES).toContain('aocr.org');
+  expect(sent).toBe("SELECT a FROM flisk_analytics WHERE NOT (blob2 IN ('aocr.org')) AND index1 = 'flisk.sh'");
 });

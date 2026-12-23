@@ -54,8 +54,14 @@ export async function hiddenFilter(env, now = Date.now()) {
 }
 export const withHidden = (sql, cond) => (cond ? sql.replaceAll(`FROM ${DATASET} WHERE `, `FROM ${DATASET} WHERE ${cond} AND `) : sql);
 
+// Sources that bots forge as their referrer. Visits that carry one are left out of every chart, list and log, past ones too.
+// The records stay, so removing a name brings them back. aocr.org: one Chrome version on many home connections, one page each.
+export const FAKE_SOURCES = ['aocr.org'];
+const NOT_FAKE = `NOT (blob2 IN (${FAKE_SOURCES.map(lit).join(', ')}))`;
+
 export async function runSql(env, sql, fetchImpl = fetch) {
-  sql = withHidden(sql, await hiddenFilter(env));
+  // The owner's rule goes on last, so it reads first after WHERE.
+  sql = withHidden(withHidden(sql, NOT_FAKE), await hiddenFilter(env));
   const post = (q) => fetchImpl(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/analytics_engine/sql`, {
     method: 'POST',
     headers: { authorization: `Bearer ${env.CF_API_TOKEN}`, 'content-type': 'text/plain' },
@@ -227,7 +233,7 @@ async function busiestClicks(env, site, w, page, cache) {
 
 // Each piece (the overview, then every panel) is cached on its own, so opening another tab costs one query, not seven.
 export async function cached(cache, name, ttl, make) {
-  const key = new Request(`https://stats.invalid/v2/${name}`);
+  const key = new Request(`https://stats.invalid/v3/${name}`);
   const hit = await cache?.match(key);
   if (hit) return hit.json();
   const value = await make();
