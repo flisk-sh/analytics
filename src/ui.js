@@ -26,9 +26,9 @@ const ICO = {
 };
 const icon = (n, s = 18) => `<svg class="ico" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[n]}</svg>`;
 
-// Flisk Sans (text) comes from flisk.si; the code font, JetBrains Mono, is served from this app.
-export const FLISK_SANS = '<link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=1">';
-const FONTS = FLISK_SANS + '<link rel="stylesheet" href="/fonts/fonts-016c0ac4.css">';
+// Flisk Sans (text) and JetBrains Mono (code) both come from the one stylesheet on flisk.si; the files load from GitHub.
+export const FLISK_SANS = '<link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=2">';
+const FONTS = FLISK_SANS;
 // Only the public landing page carries social metadata; the signed-in cabinet pages stay private.
 const SITE_URL = 'https://analytics.flisk.si/';
 // English lives at /, Hindi at /hi/. Both carry the same hreflang set and their own canonical link.

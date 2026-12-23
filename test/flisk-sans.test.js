@@ -1,13 +1,13 @@
 // The typeface is Flisk Sans, loaded from flisk.si (stylesheet) and GitHub (files): every page kind links it, the CSP lets it in,
-// and no text font is served from here any more. The code font (JetBrains Mono) stays self-hosted.
+// and no text font is served from here any more. The code font (JetBrains Mono) comes from the same stylesheet, so no font file lives in public/.
 import { expect, test } from 'bun:test';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { handle } from '../src/index.js';
 import { CSS } from '../src/css.js';
 import { fakeEnv } from './helpers.js';
 
 const root = new URL('../', import.meta.url);
-const LINK = '<link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=1">';
+const LINK = '<link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=2">';
 const origin = 'https://analytics.flisk.si';
 
 test('the signed-out home, the Hindi home and the 404 page link Flisk Sans', async () => {
@@ -29,8 +29,6 @@ test('text uses Flisk Sans first, headlines weigh 450, and no Inter Tight is lef
   expect(CSS).toContain("--serif:'Flisk Sans',system-ui,sans-serif");
   expect(CSS).toMatch(/\.ph h1[^{]*\{font-weight:450;letter-spacing:-\.016em\}/);
   expect(CSS).not.toContain('Inter Tight');
-  expect(readdirSync(new URL('public/fonts/', root)).filter((f) => /intertight/i.test(f))).toEqual([]);
-  for (const f of readdirSync(new URL('public/fonts/', root)).filter((f) => f.endsWith('.css'))) {
-    expect(readFileSync(new URL(`public/fonts/${f}`, root), 'utf8')).not.toContain('Inter Tight');
-  }
+  expect(existsSync(new URL('public/fonts/', root))).toBe(false);
+  expect(readFileSync(new URL('src/ui.js', root), 'utf8')).not.toMatch(/\/fonts\/fonts-/);
 });
