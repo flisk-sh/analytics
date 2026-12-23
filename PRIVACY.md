@@ -13,6 +13,8 @@ For each page view, custom event, and click on a download or a link to another s
 - the site and the page's path, without what follows `?` or `#`
 - the time
 - where the visit came from: the source, its kind, and the campaign names in the link (`utm_source`, `utm_medium`, `utm_campaign`)
+- for a page view that came from another site, the address of that page, without what follows `?` or `#`
+- the name and number of the network the request came from, as Cloudflare works them out from the IP address
 - country, region and city, as Cloudflare works them out from the IP address
 - browser, operating system and kind of device, by name only
 - the browser's first language, for a page view

@@ -189,7 +189,7 @@ test('utm_source names the Source and utm_medium the Channel; known sources get 
 test('a pageview with utm_source shows it as the Source and keeps the blob layout (new blobs are appended)', async () => {
   const { BLOBS } = await import('../src/ingest.js');
   expect(BLOBS.slice(0, 16)).toEqual(['path', 'source', 'channel', 'country', 'browser', 'os', 'device', 'visitor', 'sid', 'campaign', 'region', 'city', 'theme', 'kind', 'target', 'language']);
-  expect(BLOBS.slice(16)).toEqual(['utm_source', 'utm_medium']);
+  expect(BLOBS.slice(16)).toEqual(['utm_source', 'utm_medium', 'network', 'referrer']);
   const env = fakeEnv();
   // A social app strips the referrer: only the utm values say where the visit came from.
   await handleBeacon(beacon({ d: 'flisk.sh', p: '/', r: '', u: 'launch?x=1', us: 'X', um: 'Social' }), env);
@@ -198,9 +198,9 @@ test('a pageview with utm_source shows it as the Source and keeps the blob layou
   expect(a).toHaveLength(BLOBS.length);
   expect(a.slice(1, 3)).toEqual(['X (Twitter)', 'Social']);
   expect(a[9]).toBe('launch');
-  expect(a.slice(16)).toEqual(['x', 'social']);
+  expect(a.slice(16, 18)).toEqual(['x', 'social']);
   expect(b.slice(1, 3)).toEqual(['X (Twitter)', 'Social']); // the referrer path is unchanged
-  expect(b.slice(16)).toEqual(['', '']);
+  expect(b.slice(16, 18)).toEqual(['', '']);
 });
 
 test('a.js sends utm_campaign, utm_source and utm_medium as u, us and um', async () => {
@@ -238,4 +238,14 @@ test('a.js counts a reload once: the first load is the pageview, the reload is n
   };
   expect(run('navigate').map((b) => b.p)).toEqual(['/docs/']);
   expect(run('reload')).toEqual([]);
+});
+
+test('network and referrer page: the AS name, and another site\'s page without its query', async () => {
+  const { networkName, referrerPage } = await import('../src/ingest.js');
+  expect(networkName({ asn: 24940, asOrganization: 'Hetzner Online GmbH' })).toBe('AS24940 Hetzner Online GmbH');
+  expect(networkName({})).toBe('');
+  expect(referrerPage('https://www.aocr.org/page/links?id=1#top', 'flisk.sh')).toBe('www.aocr.org/page/links');
+  expect(referrerPage('https://flisk.sh/docs/', 'flisk.sh')).toBe('');
+  expect(referrerPage('', 'flisk.sh')).toBe('');
+  expect(referrerPage('android-app://com.example', 'flisk.sh')).toBe('');
 });
