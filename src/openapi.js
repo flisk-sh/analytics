@@ -47,7 +47,7 @@ export function openapi(origin) {
       '/api/logs': { get: { operationId: 'eventLog', summary: 'The newest events', description: 'Pageviews, link clicks and custom events of the last 7 days, newest first.', parameters: [site,
         { name: 'limit', in: 'query', description: 'How many events, at most 100', schema: { type: 'integer' } },
         { name: 'kind', in: 'query', description: 'pageview, click or event; empty for all', schema: { type: 'string' } }],
-        responses: { 200: ok('{ site, events: [{ t, kind, path, target, source, country, city, browser, os }] }'), ...common } } },
+        responses: { 200: ok('{ site, events: [{ t, kind, path, target, source, country, city, browser, os, network, referrer }] }'), ...common } } },
     },
     components: {
       securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'A key from /tokens, like fa_…' } },
