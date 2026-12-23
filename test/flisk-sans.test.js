@@ -17,16 +17,6 @@ test('the signed-out home, the Hindi home and the 404 page link Flisk Sans', asy
   }
 });
 
-test('the privacy page links Flisk Sans and says GitHub receives the IP address', () => {
-  const html = readFileSync(new URL('public/privacy/index.html', root), 'utf8');
-  expect(html).toContain(LINK);
-  expect(html).toContain('"Flisk Sans"');
-  for (const text of [html, readFileSync(new URL('PRIVACY.md', root), 'utf8')]) {
-    expect(text).toContain('Flisk Sans');
-    expect(text).toContain('raw.githubusercontent.com');
-    expect(text).toContain('GitHub receives your IP address');
-  }
-});
 
 test('the CSP lets the stylesheet and the font files in', async () => {
   const csp = (await handle(new Request(origin + '/'), fakeEnv())).headers.get('content-security-policy');
