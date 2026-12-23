@@ -5,13 +5,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy</title>
+<link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=1">
 <meta name="description" content="What this site stores, which services it uses and how to ask for removal.">
 <style>
-:root{color-scheme:light dark;--bg:#fff;--fg:#1a1a1a;--mute:#5c5c5c;--line:#d9d9d9;--link:#0b57d0}
-@media (prefers-color-scheme:dark){:root{--bg:#111;--fg:#ececec;--mute:#a0a0a0;--line:#333;--link:#8ab4f8}}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+:root{color-scheme:light dark;--bg:#fff;--fg:#1a1a1a;--mute:#505050;--line:#d9d9d9;--link:#0b57d0}
+@media (prefers-color-scheme:dark){:root{--bg:#111;--fg:#ececec;--mute:#b4b4b4;--line:#333;--link:#8ab4f8}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 "Flisk Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main,footer{max-width:46rem;margin:0 auto;padding:1.5rem 16px}
-h1,h2,h3{line-height:1.25}code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;background:rgba(127,127,127,.15);padding:0 .25em;border-radius:3px}
+h1,h2,h3{line-height:1.25;font-weight:450;letter-spacing:-.016em}code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;background:rgba(127,127,127,.15);padding:0 .25em;border-radius:3px}
 a{color:var(--link)}table{border-collapse:collapse;width:100%;display:block;overflow-x:auto}th,td{border:1px solid var(--line);padding:.4rem .6rem;text-align:left}
 footer{border-top:1px solid var(--line);color:var(--mute);font-size:.9rem}
 </style>
@@ -45,7 +46,9 @@ footer{border-top:1px solid var(--line);color:var(--mute);font-size:.9rem}
 <ul><li><code>_fa</code> (<code>sessionStorage</code>): a random id for one tab, sent with each count to join the pages of one visit. It goes when the tab closes.</li><li><code>_fo</code> (<code>sessionStorage</code>): only after a link from a Flisk page on GitHub, the name of that link. It goes when the tab closes.</li><li><code>f_no</code> (<code>localStorage</code>): only if you open a page with <code>#flisk-ignore</code>, so that you are not counted. <code>#flisk-count</code> removes it.</li></ul>
 <h2>Other services</h2>
 <p>The code calls or loads these hosts:</p>
-<ul><li>analytics.flisk.si (a script: analytics.flisk.si/a.js)</li><li>flisk.sh</li><li>flisk.si (a script: flisk.si/assets/bar.js)</li></ul>
+<ul><li>analytics.flisk.si (a script: analytics.flisk.si/a.js)</li><li>flisk.sh</li><li>flisk.si (a script: flisk.si/assets/bar.js, and the stylesheet of the typeface Flisk Sans: flisk.si/assets/fonts/flisk-sans.css)</li><li>raw.githubusercontent.com (GitHub), the font files of Flisk Sans</li></ul>
+<h2>Fonts</h2>
+<p>The typeface, Flisk Sans, loads from GitHub (raw.githubusercontent.com, with its stylesheet from flisk.si), so GitHub receives your IP address. This applies to the pages of analytics.flisk.si, not to the sites that use the Flisk Analytics script. The code font, JetBrains Mono, is served by this app.</p>
 <h2>Signing in</h2>
 <p>Sign-in goes through login.flisk.si, which uses github.com (GitHub). The service also asks api.github.com which account a stored login name belongs to.</p>
 <h2>What is public</h2>

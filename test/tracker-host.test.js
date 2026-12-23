@@ -7,7 +7,7 @@ import { read } from './tracker-src.js';
 const root = new URL('../', import.meta.url);
 
 test('public/ holds the tracker, the fonts and the privacy page only, and wrangler serves it on both hosts', () => {
-  // The tracker, plus the self-hosted fonts (no request to Google Fonts) and the privacy page. Nothing else.
+  // The tracker, plus the self-hosted code font (no request to Google Fonts) and the privacy page. Nothing else.
   expect(readdirSync(new URL('public/', root)).sort()).toEqual(['a.js', 'fonts', 'h.js', 'privacy']);
   expect(readdirSync(new URL('public/privacy/', root))).toEqual(['index.html']);
   for (const f of readdirSync(new URL('public/fonts/', root))) expect(f).toMatch(/\.(woff2|css)$|^licenses$/);
@@ -31,5 +31,5 @@ test('no page or header asks the browser to reach Google Fonts', () => {
     const source = readFileSync(new URL(f, root), 'utf8');
     expect(source).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
   }
-  expect(readFileSync(new URL('src/index.js', root), 'utf8')).toContain("font-src 'self'");
+  expect(readFileSync(new URL('src/index.js', root), 'utf8')).toContain("font-src 'self' https://raw.githubusercontent.com;");
 });

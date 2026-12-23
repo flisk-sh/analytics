@@ -1,6 +1,6 @@
 // Ember look: dark warm crimson, after spacedesign.art "Animated Analytics Dashboard Shell". Structure from the Ledger design.
 export const CSS = `
-*{box-sizing:border-box}html,body{margin:0}body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased;min-height:100vh}
+*{box-sizing:border-box}html,body{margin:0}body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased;letter-spacing:normal;min-height:100vh}
 a{color:inherit;text-decoration:none}button{font:inherit;color:inherit;cursor:pointer;background:none;border:0}.i{flex-shrink:0}
 .skip-link{position:absolute;left:-9999px;top:0;z-index:100;padding:10px 14px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:var(--rbar);font:600 13px var(--sans)}.skip-link:focus{left:12px;top:12px;outline:2px solid var(--acc);outline-offset:2px}
 .fav{display:inline-grid;place-items:center;width:20px;height:20px;font:600 11px var(--sans);font-style:normal;background:var(--favbg);color:var(--favfg);border-radius:var(--favr)}
@@ -27,7 +27,7 @@ pre{margin:0;white-space:pre-wrap;word-break:break-all;font:12.5px/1.65 var(--mo
 .pulse{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--up);box-shadow:0 0 0 5px color-mix(in srgb,var(--up) 22%,transparent)}
 .spk svg{width:100%}
 
-:root{color-scheme:dark;--bg:#0d0a09;--panel:#171210;--panel2:#1f1714;--ink:#f7ede8;--dim:#ab978f;--line:#2e221e;--rule:#2e221e;--acc:#ff5a36;--acc2:#ff8a5c;--crim:#9e2414;--up:#7fe0a6;--dn:#ff8a7a;--barbg:rgba(255,90,54,.14);--icbg:#2a1f1b;--favbg:#f7ede8;--favfg:#170c09;--favr:6px;--rbar:8px;--r:18px;--oi-dim:#5c4a43;--oi-mute:#6b5850;--oi-hi:#140a08;--oi-line:#e2d3cc;--oi-up:#0f7a43;--oi-dn:#b42318;--ao:.22;--sans:'Inter Tight',system-ui,sans-serif;--mono:'JetBrains Mono',monospace;--serif:'Inter Tight',system-ui,sans-serif;--hero:radial-gradient(120% 150% at 88% -10%,#c2381d 0%,#7d1b10 32%,#3a0f0a 62%,#1a0c0a 100%)}
+:root{color-scheme:dark;--bg:#0d0a09;--panel:#171210;--panel2:#1f1714;--ink:#f7ede8;--dim:#c4b2aa;--line:#2e221e;--rule:#2e221e;--acc:#ff5a36;--acc2:#ff8a5c;--crim:#9e2414;--up:#7fe0a6;--dn:#ff8a7a;--barbg:rgba(255,90,54,.14);--icbg:#2a1f1b;--favbg:#f7ede8;--favfg:#170c09;--favr:6px;--rbar:8px;--r:18px;--oi-dim:#4a3a34;--oi-mute:#5a4740;--oi-hi:#140a08;--oi-line:#e2d3cc;--oi-up:#0f7a43;--oi-dn:#b42318;--ao:.22;--sans:'Flisk Sans',system-ui,sans-serif;--mono:'JetBrains Mono',monospace;--serif:'Flisk Sans',system-ui,sans-serif;--hero:radial-gradient(120% 150% at 88% -10%,#c2381d 0%,#7d1b10 32%,#3a0f0a 62%,#1a0c0a 100%)}
 .m,.kl,.th,.tabs,.seg,.ctl,.btn,.ctabs a,.sc.add{font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em;font-size:11.5px}
 .frame{max-width:1240px;margin:0 auto;border-left:1px solid var(--rule);border-right:1px solid var(--rule);min-height:100vh}
 .top{display:flex;justify-content:space-between;align-items:stretch;height:48px;border-bottom:1px solid var(--rule)}
@@ -258,6 +258,8 @@ button.cp{border:1px solid var(--line);border-radius:999px;padding:3px 10px;back
 @media (max-width:760px){.logs select{min-height:40px}}
 /* Devanagari has no glyphs in the mono font, and letter-spacing cuts the line that joins its letters. */
 :lang(hi) :is(.m,.kl,.th,.tabs,.seg,.ctl,.btn,.ctabs a,.gbtn,.lang>summary){font-family:var(--sans);letter-spacing:0;text-transform:none}
+/* Flisk Sans: text is weight 400 with normal letter-spacing, headlines weight 450 with -0.016em. Buttons and labels keep their weight. */
+.logo,.sw,.kv,.ph h1,.scn b,.cbody h3,.wait b,.lc h1,.lside .big,.err h1,.hh,.gv,.mv,.mh h2,.ht{font-weight:450;letter-spacing:-.016em}
 select:focus-visible,textarea:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 `;
