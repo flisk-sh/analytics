@@ -78,7 +78,7 @@ The code calls or loads these hosts:
 
 ## Fonts
 
-The typeface, Flisk Sans, loads from GitHub (raw.githubusercontent.com, with its stylesheet from flisk.si), so GitHub receives your IP address. This applies to the pages of analytics.flisk.si, not to the sites that use the Flisk Analytics script. The code font, JetBrains Mono, is served by this app.
+The typefaces, Flisk Sans and the code font JetBrains Mono, load from GitHub (raw.githubusercontent.com, with its stylesheet from flisk.si), so GitHub receives your IP address. This applies to the pages of analytics.flisk.si, not to the sites that use the Flisk Analytics script.
 
 ## Signing in
 

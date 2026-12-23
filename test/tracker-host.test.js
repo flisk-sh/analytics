@@ -6,11 +6,10 @@ import { read } from './tracker-src.js';
 
 const root = new URL('../', import.meta.url);
 
-test('public/ holds the tracker, the fonts and the privacy page only, and wrangler serves it on both hosts', () => {
-  // The tracker, plus the self-hosted code font (no request to Google Fonts) and the privacy page. Nothing else.
-  expect(readdirSync(new URL('public/', root)).sort()).toEqual(['a.js', 'fonts', 'h.js', 'privacy']);
+test('public/ holds the tracker and the privacy page only, and wrangler serves it on both hosts', () => {
+  // The tracker and the privacy page. Nothing else: both fonts load from the shared stylesheet, not from here.
+  expect(readdirSync(new URL('public/', root)).sort()).toEqual(['a.js', 'h.js', 'privacy']);
   expect(readdirSync(new URL('public/privacy/', root))).toEqual(['index.html']);
-  for (const f of readdirSync(new URL('public/fonts/', root))) expect(f).toMatch(/\.(woff2|css)$|^licenses$/);
   expect(readFileSync(new URL('public/privacy/index.html', root), 'utf8')).not.toContain('fonts.googleapis.com');
   const toml = readFileSync(new URL('wrangler.toml', root), 'utf8');
   expect(toml).toContain('[assets]\ndirectory = "public"');
