@@ -2,7 +2,8 @@ import { allowed, auth, siteOf } from './auth.js';
 import { isOrg } from './org.js';
 import { CORS, handleBeacon, markOwner } from './ingest.js';
 import { DEFAULT_PANELS, siteLogs, siteStats, sitesOverview, validDomain, stuckVisitors } from './stats.js';
-import { snippets, dashboardPage, installPage, loginPage, messagePage, newSitePage, sitesPage, tokensPage } from './ui.js';
+import { snippets, dashboardPage, installPage, loginPage, messagePage, ignorePage, ignoredPage, newSitePage, sitesPage, tokensPage } from './ui.js';
+import { hidePast, ignoreCookie, isIgnored } from './ignore.js';
 import { fillSoon, ownsName, saveSignIn } from './people.js';
 import { addSite, cleanDomain, listDomains, ownerOf } from './sites.js';
 import { bearerLogin, createToken, isProbeKey, listTokens, revokeToken } from './tokens.js';
@@ -55,7 +56,7 @@ async function landingPage(request) {
 }
 
 const FRESH = 'fa_fresh';
-const PAGES = /^\/(new|tokens|sites|site\/[^/]+(\/install)?)?$/;
+const PAGES = /^\/(new|ignore|tokens|sites|site\/[^/]+(\/install)?)?$/;
 // Pages that only ever read. `/sites` and `/tokens` also take a POST.
 const READ_ONLY_PAGES = /^\/(new|site\/[^/]+(\/install)?)?$/;
 const cookieOf = (request, name) => new RegExp(`(?:^|;\\s*)${name}=([^;]+)`).exec(request.headers.get('cookie') || '')?.[1] || '';
@@ -68,6 +69,14 @@ async function route(request, env, { waitUntil = null } = {}) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
+
+  // Public, on flisk.sh too (its own cookie): the second step of "Don't count me". ?on=0 counts the browser again.
+  if (path === '/_f/ignore' && method === 'GET') {
+    const on = url.searchParams.get('on') !== '0';
+    const res = html(ignoredPage(on));
+    res.headers.append('set-cookie', ignoreCookie(request, on));
+    return res;
+  }
 
   // A page route only reads. Answer write verbs with 405 instead of rendering
   // the page with a 200, so a script posting to the wrong address cannot look
@@ -180,6 +189,16 @@ async function route(request, env, { waitUntil = null } = {}) {
     return response;
   }
   if (path === '/new' && method === 'GET') return html(newSitePage(login));
+  if (path === '/ignore' && method === 'GET') return html(ignorePage(login, isIgnored(request)));
+  if (path === '/ignore' && method === 'POST') {
+    if (!auth.fromOurPages(request, siteOf(env, request))) return html(messagePage('Not allowed', 'Use the button in the cabinet.', login), 403);
+    const on = (await request.formData().catch(() => null))?.get('on') !== '0';
+    if (on) await hidePast(env, login, request);
+    // A meta refresh, not a redirect: form-action 'self' refuses a form that ends on another domain.
+    const res = html(ignoredPage(on, `https://flisk.sh/_f/ignore?on=${on ? 1 : 0}`));
+    res.headers.append('set-cookie', ignoreCookie(request, on));
+    return res;
+  }
   if (path === '/sites' && method === 'POST') {
     if (!auth.fromOurPages(request, siteOf(env, request))) return html(messagePage('Not allowed', 'Add sites from the cabinet.', login), 403);
     const typed = (await request.formData().catch(() => null))?.get('domain');

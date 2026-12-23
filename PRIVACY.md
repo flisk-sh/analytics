@@ -61,6 +61,10 @@ Only a person who signs in on analytics.flisk.si, to see the numbers of their ow
 - `__Host-flisk_analytics_state`: protects the sign-in and remembers the page to open after it, for 600 seconds
 - `fa_fresh`: shows a new API key once, for 120 seconds
 
+Anyone who asks not to be counted, with "Don't count me", gets one more:
+
+- `fa_ignore`: the beacon from this browser is dropped. On flisk.si and flisk.sh, for 400 days
+
 ## Browser storage
 
 On a site that uses Flisk Analytics, the script keeps this in the visitor's browser. These are not cookies:
