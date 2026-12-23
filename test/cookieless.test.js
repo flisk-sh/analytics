@@ -30,8 +30,8 @@ test('the public page sets no cookie before sign-in, and sign-in sets only its o
 test('PRIVACY.md names every cookie the code sets', () => {
   const src = readdirSync(new URL('../src', import.meta.url)).filter((f) => f !== 'flisk-session.js').map((f) => file(`src/${f}`)).join('\n');
   const set = [...src.matchAll(/`\$\{(\w+)\}=[^`\n]*Path=/g)].map((m) => new RegExp(`const ${m[1]} = '(\\w+)'`).exec(src)?.[1]);
-  expect([...new Set(set)].sort()).toEqual(['fa_fresh']);
-  for (const name of [...set, '__Host-flisk_analytics', '__Host-flisk_analytics_state']) expect(file('PRIVACY.md')).toContain(`\`${name}\``);
+  expect([...new Set(set)].sort()).toEqual(['fa_fresh', 'fa_ignore']);
+  for (const name of [...new Set(set), '__Host-flisk_analytics', '__Host-flisk_analytics_state']) expect(file('PRIVACY.md')).toContain(`\`${name}\``);
 });
 
 test('PRIVACY.md names every table, and every field of a visit', () => {

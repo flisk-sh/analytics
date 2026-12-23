@@ -9,6 +9,7 @@ import { orgBlobs, orgVisit } from './org.js';
 import { recordClicks, recordScroll } from './clicks.js';
 import { cleanEvent } from './events.js';
 import { auth, siteOf } from './auth.js';
+import { isIgnored } from './ignore.js';
 
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|curl|wget|python|node-fetch|axios|go-http|java\/|monitor|uptime|pingdom|phantom|puppeteer|playwright/i;
 export const isBot = (ua) => !ua || BOT.test(ua);
@@ -83,7 +84,7 @@ export async function visitorHash(env, site, ip, ua, now = new Date()) {
 }
 
 const names = typeof Intl !== 'undefined' && Intl.DisplayNames ? new Intl.DisplayNames(['en'], { type: 'region' }) : null;
-const countryName = (code) => { try { return (code && names?.of(code)) || ''; } catch { return ''; } };
+export const countryName = (code) => { try { return (code && names?.of(code)) || ''; } catch { return ''; } };
 
 const clip = (v, n = 120) => String(v ?? '').slice(0, n);
 // The network the request came from, such as "AS24940 Hetzner Online GmbH": it tells rented servers and proxies from home connections.
@@ -184,7 +185,7 @@ const done = () => new Response(null, { status: 204, headers: CORS });
 export async function handleBeacon(request, env, now = Date.now()) {
   if (request.method === 'OPTIONS') return done();
   const ua = request.headers.get('user-agent') || '';
-  if (isBotRequest(request)) return done();
+  if (isBotRequest(request) || isIgnored(request)) return done();
   let b;
   try { b = JSON.parse(await request.text()); } catch { return done(); }
   const site = clip(b?.d, 100).toLowerCase().replace(/^www\./, '');

@@ -2,6 +2,8 @@
 (function (f) {
 if (!f || f.h) return;
 f.h = 1;
+// Adding #flisk-ignore to an open page loads nothing by itself: reload so that a.js reads it.
+addEventListener('hashchange', function () { if (location.hash == '#flisk-ignore') location.reload(); });
 var P = f.P, l = location, O = {}, de = document.documentElement, G;
 try {
 G = new URL(performance.getEntriesByType('navigation')[0].name).searchParams;
