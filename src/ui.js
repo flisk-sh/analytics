@@ -135,7 +135,7 @@ function load(){fetch('/api/stuck'+(site?'?site='+encodeURIComponent(site):'')).
 load();setInterval(function(){if(!document.hidden)load()},180000)})();
 `;
 
-const SITES_JS = `
+export const SITES_JS = `
 var ORG=${JSON.stringify(Object.values(ORG_PAGES).map((p) => p.site))};
 var grid=document.getElementById('grid'),q=document.getElementById('q'),all=[];
 function fmt(n){return n.toLocaleString('en-US')}
@@ -144,11 +144,18 @@ var l='M'+p.map(function(x){return x[0].toFixed(1)+','+x[1].toFixed(1)}).join(' 
 return '<svg class="ch" viewBox="0 0 '+w+' '+h+'"><path class="ar" d="'+a+'" fill="#16a34a" fill-opacity=".14"/><path class="ln" d="'+l+'"/><circle class="dot" cx="'+e[0]+'" cy="'+e[1]+'" r="3.5"/></svg>'}
 function ask(s,l){return 'Add '+l.name+' ('+l.code+') to '+s.domain+'. '+l.v+' daily visitors in the last 30 days browse in '+l.name+' (Flisk Analytics, Visitor languages). Find the site repo, add the '+l.name+' translation under /'+l.code+'/ with hreflang links, keep English as the default, and open a PR.'}
 function langs(s){if(!s.add||!s.add.length)return '';return '<div class="sl"><span class="m">Add</span>'+s.add.map(function(l){return '<a class="lng" target="_blank" rel="noopener" title="'+l.v+' daily visitors, 30d. Opens Claude with a ready prompt" href="https://claude.ai/new?q='+encodeURIComponent(ask(s,l))+'"><b>'+l.flag+'</b> '+l.name+' <small>'+l.v+'</small></a>'}).join('')+'</div>'}
-function card(s){var up=s.change==null||s.change>=0;return '<div class="sc"><a class="sca" href="/site/'+s.domain+'"><div class="sch"><em class="fav" data-l="'+s.domain[0].toUpperCase()+'"><img src="'+(ORG.indexOf(s.domain)>-1?'https://github.com':'https://'+s.domain)+'/favicon.ico" alt="" width="20" height="20" loading="lazy" style="border-radius:inherit" onerror="this.parentNode.textContent=this.parentNode.dataset.l"></em><span>'+(s.name||s.domain)+'</span></div><div class="spk">'+spark(s.days)+'</div><div class="scn"><b>'+fmt(s.total)+'</b><span>daily visitors · 30d</span>'+(s.change==null?'':'<i class="kd '+(up?'up':'dn')+'">'+(up?'↗ ':'↘ ')+Math.abs(s.change)+'%</i>')+'</div></a>'+langs(s)+'</div>'}
+function card(s){var up=s.change==null||s.change>=0;return '<div class="sc"><a class="sca" href="/site/'+s.domain+'"><div class="sch"><em class="fav" data-l="'+s.domain[0].toUpperCase()+'"><img src="'+(ORG.indexOf(s.domain)>-1?'https://github.com':'https://'+s.domain)+'/favicon.ico" alt="" width="20" height="20" loading="lazy" style="border-radius:inherit" onerror="this.parentNode.textContent=this.parentNode.dataset.l"></em><span>'+(s.name||s.domain)+'</span></div><div class="spk">'+spark(s.days)+'</div><div class="scn"><b>'+fmt(s.total)+'</b><span>daily visitors · 30d</span>'+(s.change==null?'':'<i class="kd '+(up?'up':'dn')+'">'+(up?'↗ ':'↘ ')+Math.abs(s.change)+'%</i>')+'</div></a>'+langs(s)+fl(s)+'</div>'}
+var FL={available:false,projects:[]};
+function same(s){var f=FL.projects.filter(function(p){return p.host===s.domain});return f.length===1?f[0]:null}
+function fl(s){if(!FL.available)return '';var own=s.projectId&&FL.projects.filter(function(p){return p.id===s.projectId})[0];if(own)return '<div class="sl"><span class="m">Flisk project: '+esc(own.name)+'</span></div>';var m=!s.projectId&&same(s);return m?'<div class="sl"><span class="m">This is your Flisk project '+esc(m.name)+'.</span> <button type="button" class="lng" data-link="'+esc(s.domain)+'">Link</button></div>':''}
+function esc(x){return String(x).replace(/[&<>"']/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
 function draw(){var t=q.value.toLowerCase(),list=all.filter(function(s){return (s.domain+' '+(s.name||'')).toLowerCase().indexOf(t)>-1});
 grid.innerHTML=list.map(card).join('')+(t&&!list.length?'<div class="empty" style="grid-column:1/-1">No sites match "'+t.replace(/[&<>"]/g,function(c){return '&#'+c.charCodeAt(0)+';'})+'"</div>':'')+'<a class="sc add" href="/new"><div>+<br>Add website</div></a>';
 document.getElementById('sum').textContent=all.length+' site'+(all.length==1?'':'s')+' · '+fmt(all.reduce(function(a,s){return a+(ORG.indexOf(s.domain)>-1?0:s.total)},0))+' daily visitors in the last 30 days'}
 q.oninput=draw;
+grid.onclick=function(e){var b=e.target.closest&&e.target.closest('[data-link]');if(!b)return;var s=all.filter(function(x){return x.domain===b.dataset.link})[0],m=s&&same(s);if(!m)return;b.disabled=true;
+fetch('/api/sites/'+encodeURIComponent(s.domain)+'/flisk-project',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({id:m.id})}).then(function(r){if(!r.ok)throw 0;s.projectId=m.id;draw()}).catch(function(){b.disabled=false;b.textContent='Try again'})};
+fetch('/api/flisk-projects').then(function(r){return r.ok?r.json():null}).catch(function(){return null}).then(function(f){if(f&&f.available){FL=f;draw()}});
 fetch('/api/sites').then(function(r){return r.json()}).then(function(j){all=j.sites;draw()}).catch(function(){grid.innerHTML='<div class="empty">Could not load the numbers. Reload in a minute.</div>'});
 `;
 
@@ -157,11 +164,23 @@ export function sitesPage(login) {
   return layout('Sites · Flisk Analytics', shell(login, 'Sites', inner, '/'), SITES_JS + STUCK_JS);
 }
 
-export function newSitePage(login, error = '', typed = '') {
+// flisk: { available, projects: [{ id, name, host }] } from the platform. When it is not available the page is the plain form.
+// notice: a line that says something went right (a site saved to the Flisk projects).
+export function newSitePage(login, error = '', typed = '', flisk = { available: false, projects: [] }, notice = '') {
   // A refused domain stays in the field, marked invalid, with the reason read out.
   const bad = error ? ` value="${esc(typed)}" aria-invalid="true" aria-describedby="derr"` : '';
-  const inner = `<div class="ph"><div><div class="m" style="color:var(--dim);margin-bottom:10px">Growth / Analytics / New</div><h1>Add a website</h1><p class="sub">The domain only, like flisk.sh. You get the install steps next.</p></div></div><div class="cwrap"><form class="form" method="post" action="/sites"><input name="domain" aria-label="Website domain" placeholder="flisk.sh" autocomplete="off" autofocus required${bad}><button>Add website</button></form>${error ? `<p id="derr" role="alert" style="color:var(--dn)">${esc(error)}</p>` : ''}</div>`;
-  return layout('Add a website · Flisk Analytics', shell(login, 'Sites', inner, '/new'));
+  const options = flisk.projects.map((p) => `<option value="${esc(p.id)}" data-host="${esc(p.host)}">${esc(p.name)} (${esc(p.host)})</option>`).join('');
+  // The pick fills the domain field and nothing else. Save to my projects shows only for a domain that is not one of the person's projects.
+  const pick = flisk.available ? `<div class="form" id="frow" style="margin-top:12px${flisk.projects.length ? '' : ';display:none'}"><select id="fp" aria-label="Pick one of your Flisk projects" style="flex:1;border:0;background:var(--panel);padding:0 16px;height:46px;font:14px var(--mono);outline:0"><option value="">Pick one of your Flisk projects</option>${options}</select></div><div style="margin-top:12px"><button type="submit" form="addf" formaction="/flisk-projects" formnovalidate id="fsave" class="btn" style="display:none">Save to my projects</button></div>` : '';
+  const hosts = JSON.stringify(flisk.projects.map((p) => p.host)).replace(/</g, '\\u003c');
+  const script = flisk.available ? `var dom=document.getElementById('dom'),pid=document.getElementById('pid'),fp=document.getElementById('fp'),sv=document.getElementById('fsave'),HOSTS=${hosts};
+function host(v){return v.trim().toLowerCase().replace(/^https?:\\/\\//,'').replace(/^www\\./,'').split(/[\\/?#]/)[0]}
+function show(){var h=host(dom.value);sv.style.display=!h||h.indexOf('.')<1||HOSTS.indexOf(h)>-1?'none':''}
+if(fp)fp.onchange=function(){var o=fp.options[fp.selectedIndex];pid.value=o.value;if(o.value)dom.value=o.dataset.host;show()};
+dom.addEventListener('input',function(){var o=fp&&fp.options[fp.selectedIndex];if(pid.value&&o&&host(dom.value)!==o.dataset.host){pid.value='';fp.value=''}show()});
+show();` : '';
+  const inner = `<div class="ph"><div><div class="m" style="color:var(--dim);margin-bottom:10px">Growth / Analytics / New</div><h1>Add a website</h1><p class="sub">The domain only, like flisk.sh. You get the install steps next.</p></div></div><div class="cwrap"><form class="form" id="addf" method="post" action="/sites"><input id="dom" name="domain" aria-label="Website domain" placeholder="flisk.sh" autocomplete="off" autofocus required${bad}><input type="hidden" name="project_id" id="pid" value=""><button>Add website</button></form>${pick}${error ? `<p id="derr" role="alert" style="color:var(--dn)">${esc(error)}</p>` : ''}${notice ? `<p role="status">${esc(notice)}</p>` : ''}</div>`;
+  return layout('Add a website · Flisk Analytics', shell(login, 'Sites', inner, '/new'), script);
 }
 
 const DASH_JS = `
