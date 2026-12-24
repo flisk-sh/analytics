@@ -30,6 +30,12 @@ export async function saveSignIn(env, { login, id, created }) {
   return true;
 }
 
+// Before a signed-in person adds something: keep the id of their session when the name has no site, no key and no id here. That is a
+// browser that was still signed in when they pressed "Delete my data". Without the id, a removed site would not be known as theirs.
+export async function keepId(env, { login, id } = {}) {
+  if (id) await env.DB.prepare('INSERT INTO people (login, github_id) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM sites WHERE owner = ?1) AND NOT EXISTS (SELECT 1 FROM tokens WHERE owner = ?1) ON CONFLICT(login) DO NOTHING').bind(login, id).run();
+}
+
 // The one-time fill for rows made before `people`: a few logins a run, each asked once. A login that GitHub does not
 // know (404), or whose account is newer than its rows, is stored with no id and not asked again. Any other failure
 // stores nothing, so a later run tries it again. Returns true when no login is left to ask.

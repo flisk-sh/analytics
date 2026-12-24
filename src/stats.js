@@ -35,22 +35,23 @@ export const validDomain = (d) => SITE_RE.test(String(d || '')) && d.includes('.
 // out every pageview, click and event on that owner's sites from that place and system before that time. The rows are
 // read at most once a minute per isolate. Only the D1 row holds the place; the code never does.
 let hiddenAt = 0;
-let hiddenCond = '';
-export function resetHiddenCache() { hiddenAt = 0; hiddenCond = ''; }
+let hiddenRules = [];
+export function resetHiddenCache() { hiddenAt = 0; hiddenRules = []; }
 const lit = (v) => `'${String(v).replace(/[^\p{L}\p{N} .,'()-]/gu, '').replace(/'/g, "''")}'`;
-export async function hiddenFilter(env, now = Date.now()) {
-  if (hiddenAt && now - hiddenAt < 60_000) return hiddenCond;
-  try {
-    const { results: rules = [] } = await env.DB.prepare('SELECT owner, country, city, os, before FROM hidden_visits').all();
-    const { results: sites = [] } = rules.length ? await env.DB.prepare('SELECT domain, owner FROM sites').all() : { results: [] };
-    hiddenCond = rules.map((r) => {
-      const own = sites.filter((x) => x.owner === r.owner).map((x) => lit(x.domain));
-      if (!own.length) return '';
-      return `NOT (index1 IN (${own.join(', ')}) AND blob4 = ${lit(r.country)} AND blob12 = ${lit(r.city)} AND blob6 = ${lit(r.os)} AND timestamp < toDateTime('${new Date(Number(r.before)).toISOString().slice(0, 19).replace('T', ' ')}'))`;
-    }).filter(Boolean).join(' AND ');
-    hiddenAt = now;
-  } catch { /* no table yet: hide nothing */ }
-  return hiddenCond;
+// Every rule, or with `sql` only the rules for the sites that this query names: one person's rules never make another's query longer.
+export async function hiddenFilter(env, now = Date.now(), sql = null) {
+  if (!hiddenAt || now - hiddenAt >= 60_000) {
+    try {
+      const { results: rules = [] } = await env.DB.prepare('SELECT owner, country, city, os, before FROM hidden_visits').all();
+      const { results: sites = [] } = rules.length ? await env.DB.prepare('SELECT domain, owner FROM sites').all() : { results: [] };
+      hiddenRules = rules.map((r) => {
+        const own = sites.filter((x) => x.owner === r.owner).map((x) => lit(x.domain));
+        return { own, cond: `NOT (index1 IN (${own.join(', ')}) AND blob4 = ${lit(r.country)} AND blob12 = ${lit(r.city)} AND blob6 = ${lit(r.os)} AND timestamp < toDateTime('${new Date(Number(r.before)).toISOString().slice(0, 19).replace('T', ' ')}'))` };
+      }).filter((r) => r.own.length);
+      hiddenAt = now;
+    } catch { /* no table yet: hide nothing */ }
+  }
+  return hiddenRules.filter((r) => sql === null || r.own.some((d) => sql.includes(d))).map((r) => r.cond).join(' AND ');
 }
 export const withHidden = (sql, cond) => (cond ? sql.replaceAll(`FROM ${DATASET} WHERE `, `FROM ${DATASET} WHERE ${cond} AND `) : sql);
 
@@ -61,7 +62,8 @@ const NOT_FAKE = `NOT (blob2 IN (${FAKE_SOURCES.map(lit).join(', ')}))`;
 
 export async function runSql(env, sql, fetchImpl = fetch) {
   // The owner's rule goes on last, so it reads first after WHERE.
-  sql = withHidden(withHidden(sql, NOT_FAKE), await hiddenFilter(env));
+  sql = withHidden(withHidden(sql, NOT_FAKE), await hiddenFilter(env, Date.now(), sql));
+  env.onRead?.(); // one of the day's SQL reads (src/limits.js)
   const post = (q) => fetchImpl(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/analytics_engine/sql`, {
     method: 'POST',
     headers: { authorization: `Bearer ${env.CF_API_TOKEN}`, 'content-type': 'text/plain' },

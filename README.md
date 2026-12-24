@@ -1,6 +1,6 @@
 # Flisk Analytics
 
-Cookieless web analytics for the Flisk sites. One Cloudflare Worker, Analytics Engine for events, GitHub login. Built to stay inside the Workers Free plan.
+Cookieless web analytics for your websites. Anyone with a GitHub account can sign in; it is free, with daily limits. One Cloudflare Worker, Analytics Engine for events, GitHub login. Built to stay inside the Workers Free plan.
 
 "Cookieless" is about the visitors of a tracked site: the tracker sets no cookie on them. Only an owner who signs in to the cabinet gets cookies ([ADR-0002](docs/adr/0002-visitors-get-no-cookies-owners-do.md), [GLOSSARY.md](GLOSSARY.md), [PRIVACY.md](PRIVACY.md)).
 
@@ -18,16 +18,31 @@ Cookieless web analytics for the Flisk sites. One Cloudflare Worker, Analytics E
 - Custom events (`src/events.js`): `<button data-flisk-event="install_copied">` counts a click (the `data-cta` attributes flisk.sh already has work too; once per name per page load; not under Do Not Track or Global Privacy Control), and `window.flisk && window.flisk('key_created')` counts from code, every call (also under Do Not Track and GPC; calls made before the deferred `a.js` loads are lost). An event stores its name and page with the same visit data as a pageview (daily visitor hash, session id, country, region, city, browser, OS, device, theme), but no referrer, UTM values (one exception: the org pages, below), language, value or typed text. Names are lowercase `a-z 0-9 . _ -`, 40 characters. Shown in the Events tab, the activity log and `site_stats` (panel `events`). Each event is one request and one data point, under `DAILY_CAP`. Deploy the Worker before copying `a.js` to the website: an older Worker counts an event as a pageview.
 - The two GitHub org pages (`src/org.js`) are sites in the list: `.github (org page)`, and `.github-private (members page)` for what members see. GitHub runs no script of ours, so their views are not counted, only clicks: a link with `utm_medium=org-profile` (public) or `org-members` (members) and a `utm_campaign` that names it is counted on the site it opens and once more here, with the name as the page (`/own-coffee`). A later `window.flisk()` event in the same tab shows as `own-coffee → owned`. To count a new link, tag it; links to GitHub, npm or Discord cannot be counted.
 - `src/stats.js` reads the dashboard numbers through the Analytics Engine SQL API and caches every answer.
-- The cabinet (`src/ui.js`, `src/css.js`) uses the Ember look: dark warm crimson, after the spacedesign.art "Animated Analytics Dashboard Shell" (@ShadcnStudio). An icon rail with a goal meter, a centred Ask bar (Ctrl K palette that jumps to answers), a crimson hero with a semicircular tick gauge (this period against the previous one), metric cards with bar, step-line and dot-matrix charts, and a live-visits ticker. Only the logins in `ALLOWED_LOGINS` can sign in.
+- The cabinet (`src/ui.js`, `src/css.js`) uses the Ember look: dark warm crimson, after the spacedesign.art "Animated Analytics Dashboard Shell" (@ShadcnStudio). An icon rail with a goal meter, a centred Ask bar (Ctrl K palette that jumps to answers), a crimson hero with a semicircular tick gauge (this period against the previous one), metric cards with bar, step-line and dot-matrix charts, and a live-visits ticker. Who can sign in and how much they can use is below.
+
+## Who can sign in, and the limits
+
+Everyone with a GitHub account, while `OPEN_SIGN_IN` is `"1"` in `wrangler.toml` ([ADR-0006](docs/adr/0006-sign-in-is-open-with-limits.md)). `ALLOWED_LOGINS` are Flisk's own people, who have no personal limits. Without `OPEN_SIGN_IN` only they can sign in. Everyone else gets:
+
+| What | Limit | Variable |
+| --- | --- | --- |
+| Websites | 3 | `PERSON_SITES` |
+| Different websites in three months, removed ones too | 10 | `PERSON_DOMAINS` |
+| API keys | 5 | `PERSON_KEYS` |
+| Page views, link clicks and events a day, all websites together | 1,000 | `PERSON_EVENTS_PER_DAY` |
+| Clicks and scrolls for the heatmap a day | 500 | `PERSON_CLICKS_PER_DAY` |
+| Reads of the numbers a day (pages, API and MCP) | 500 | `PERSON_READS_PER_DAY` |
+
+The daily counts start again at 00:00 UTC and are approximate, one count per data centre. A heatmap of a page with many clicks costs a few more reads. A visit over the limit is not counted, and the site it came from never notices. Nobody but Flisk's own people can add a domain of Flisk, except their own app on Ship (`<repo>-<their GitHub name>.app.flisk.si`, `src/claim.js`). A removed website is held for its owner for three months, because its visit records stay that long.
 
 ## Free-plan budget
 
-Workers Free is 100,000 requests a day for the whole account, shared with chat, fleet and inference. One counted pageview is one request. Analytics Engine free is 100,000 data points written and 10,000 SQL reads a day; the cache keeps reads far below that. D1 holds only the list of sites.
+Workers Free is 100,000 requests a day for the whole account, shared with chat, fleet and inference. One counted pageview is one request. Analytics Engine free is 100,000 data points written and 10,000 SQL reads a day; the cache keeps reads far below that. D1 holds the list of sites, the keys and the clicks.
 
 ## Run and test
 
     bun test
-    bun scripts/dev.mjs      # http://localhost:8815/dev-login, fake bindings and synthetic numbers
+    bun scripts/dev.mjs      # http://localhost:8815/dev-login, fake bindings and synthetic numbers; /dev-login?as=ada has limits
 
 ## Deploy
 
@@ -45,7 +60,7 @@ Make a key at `/tokens`, then:
 claude mcp add --transport http flisk-analytics https://analytics.flisk.si/mcp --header "Authorization: Bearer fa_<key>"
 ```
 
-Tools: `list_sites`, `add_site`, `install_snippet`, `site_stats`, `stuck_visitors`, `click_heatmap`. Tool calls are counted: a tool name and a total in a Durable Object (`src/counter.js`), nothing about the call, the key or the site; `GET /api/count` answers `{"made": N}`. The same key works as `Authorization: Bearer` on `/api/sites`, `/api/stats`, `/api/stuck`, `/api/clicks`, `/api/heatmap` and `/api/endowment`. Only a SHA-256 of a key is stored. A ready skill is in `skills/flisk-analytics/`.
+Tools: `list_sites`, `add_site`, `install_snippet`, `site_stats`, `stuck_visitors`, `click_heatmap`. Tool calls are counted: a tool name and a total in a Durable Object (`src/counter.js`), nothing about the call, the key or the site; `GET /api/count` answers `{"made": N}`. Past a daily limit the API answers 429 with the code `daily_limit`. The same key works as `Authorization: Bearer` on `/api/sites`, `/api/stats`, `/api/stuck`, `/api/clicks`, `/api/heatmap` and `/api/endowment`. Only a SHA-256 of a key is stored. A ready skill is in `skills/flisk-analytics/`.
 
 ## License
 

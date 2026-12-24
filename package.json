@@ -10,7 +10,7 @@
     "node": ">=22"
   },
   "license": "MIT",
-  "description": "Cookieless web analytics for the Flisk sites. One Cloudflare Worker, Analytics Engine for events, GitHub login.",
+  "description": "Cookieless web analytics for your websites. One Cloudflare Worker, Analytics Engine for events, GitHub login.",
   "scripts": {
     "test": "bun test"
   },

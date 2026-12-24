@@ -34,7 +34,25 @@ database_id = "7d802197-fe6b-46c4-af8f-4df2aca82a16"
 PUBLIC_ORIGIN = "https://analytics.flisk.si"
 # The public half of login.flisk.si's signing key (https://login.flisk.si/key). Not a secret.
 LOGIN_PUBLIC_KEY = "g_3cGlqaMDf4mM4Bgfv8EO6js7yW_bcSW7cOUpSwLc0"
+# Flisk's own people. They have no personal limits.
 ALLOWED_LOGINS = "odykyi"
+# "1" lets everyone else who signs in with GitHub in too, with the limits below (docs/adr/0006-sign-in-is-open-with-limits.md).
+# Remove it and only ALLOWED_LOGINS get in, at the next deploy. To stop counting for everyone else as well, also set
+# PERSON_EVENTS_PER_DAY and PERSON_CLICKS_PER_DAY to "0".
+OPEN_SIGN_IN = "1"
+# For each person who is not in ALLOWED_LOGINS. The daily ones are per data centre and approximate, like DAILY_CAP.
+PERSON_SITES = "3"
+# Different domains in three months, removed ones included.
+PERSON_DOMAINS = "10"
+PERSON_KEYS = "5"
+# Page views, link clicks and events, for all their sites together.
+PERSON_EVENTS_PER_DAY = "1000"
+# Rows of the click map and scroll depth, out of CLICKS_PER_DAY.
+PERSON_CLICKS_PER_DAY = "500"
+# Queries behind the pages, the API and MCP that no cache answered.
+PERSON_READS_PER_DAY = "500"
+# The same, for all of these people together: Analytics Engine gives 10,000 a day, and the rest is for Flisk's own numbers.
+OPEN_READS_PER_DAY = "7000"
 # The Workers Free plan allows 100,000 requests a day for the whole account, shared with chat, fleet and inference.
 # Past this many counted pageviews a day (per data centre, approximate) the beacon returns 204 and writes nothing.
 DAILY_CAP = "30000"

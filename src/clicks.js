@@ -6,6 +6,7 @@
 // and one index entry, so CLICKS_PER_DAY (default 20,000) keeps clicks well under half of that.
 
 import { cleanEvent } from './events.js';
+import { rowReads } from './limits.js';
 
 const DAY_MS = 864e5;
 const PRIVATE_LABELS = new Set(['chat.flisk.si']);
@@ -59,11 +60,17 @@ const today = (now) => new Date(now).toISOString().slice(0, 10);
 // Rows are written in day order, so the old ones are the first by rowid: only CLICKS_PER_DAY rows are read, never the whole
 // table. That is the most that one day can add, so a sweep a day keeps up. Later sweeps finish what one leaves.
 export const KEEP_DAYS = 90;
+const REMOVED_A_DAY = 5000;
 const sweepRows = (env) => Number(env.CLICKS_PER_DAY) || 20000;
 export async function dropOldClicks(env, now = Date.now(), rows = sweepRows(env)) {
   const before = today(now - KEEP_DAYS * DAY_MS);
   const old = (table) => env.DB.prepare(`DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM (SELECT rowid, day FROM ${table} ORDER BY rowid LIMIT ?) WHERE day < ?)`).bind(rows, before);
-  await env.DB.batch([old('clicks'), old('scrolls'), env.DB.prepare('DELETE FROM click_days WHERE day < ?').bind(before)]);
+  // What is left of removed sites (src/sites.js), a part each day, and the domains whose time is over.
+  const removed = (table) => env.DB.prepare(`DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE site IN (SELECT domain FROM removed_sites WHERE domain NOT IN (SELECT domain FROM sites)) LIMIT ?)`).bind(REMOVED_A_DAY);
+  await env.DB.batch([
+    old('clicks'), old('scrolls'), env.DB.prepare('DELETE FROM click_days WHERE day < ?').bind(before),
+    removed('clicks'), removed('scrolls'), env.DB.prepare('DELETE FROM removed_sites WHERE removed < ?').bind(now - 100 * DAY_MS),
+  ]);
 }
 
 async function underClickCap(env, day, n, now) {
@@ -118,23 +125,27 @@ export async function recordScroll(env, site, b, now = Date.now()) {
 // Rows labelled flisk-bar or flisk-footer are clicks inside a shadow root that an older a.js could not see into: not counted.
 export async function deadByDevice(env, site, page, since, until) {
   const r = await env.DB.prepare(`SELECT dev, COUNT(*) AS n, SUM(kind = 'dead') AS dead FROM clicks WHERE site = ? AND page = ? AND dev IN ('mobile', 'desktop') AND day >= ? AND day <= ? AND target NOT IN ('flisk-bar', 'flisk-footer') GROUP BY dev`).bind(site, cleanPage(page), since, until).all();
+  env.onRead?.(rowReads([r], (r.results || []).reduce((n, x) => n + (Number(x.n) || 0), 0)));
   return (r.results || []).map((x) => ({ dev: x.dev, n: Number(x.n) || 0, dead: Number(x.dead) || 0 }));
 }
 
 // GET /api/clicks?site&page&dev&days, in Grow's shape: { page, dev, since, clicks, dead, targets, cells }.
 // Cells are 5% of the page width by 50 px of height.
 export async function clickMap(env, site, params, now = Date.now()) {
+  env.onRead?.(3); // three queries, and nothing here is cached (src/limits.js)
   const page = cleanPage(params.get('page') || '/');
   const dev = DEVS.has(params.get('dev')) ? params.get('dev') : 'mobile';
   const days = Math.min(30, Math.max(1, Math.floor(Number(params.get('days'))) || 7));
   const since = new Date(now - (days - 1) * DAY_MS).toISOString().slice(0, 10);
-  const q = (sql) => env.DB.prepare(sql).bind(site, page, dev, since).all().then((r) => r.results || []);
+  const answers = [];
+  const q = (sql) => env.DB.prepare(sql).bind(site, page, dev, since).all().then((r) => { answers.push(r); return r.results || []; });
   const where = 'FROM clicks WHERE site = ? AND page = ? AND dev = ? AND day >= ?';
   const [targets, cells, total] = await Promise.all([
     q(`SELECT target, kind, COUNT(*) AS n ${where} GROUP BY target, kind ORDER BY n DESC LIMIT 40`),
     q(`SELECT x / 5 AS cx, y / 50 AS cy, COUNT(*) AS n ${where} GROUP BY cx, cy`),
     q(`SELECT COUNT(*) AS n, SUM(kind = 'dead') AS dead ${where}`),
   ]);
+  env.onRead?.(rowReads(answers, 3 * (total[0]?.n || 0)));
   return {
     page, dev, since,
     clicks: total[0]?.n || 0,

@@ -28,14 +28,14 @@ test('a signed-out cabinet page offers Sign in and comes back to that page after
   for (const bad of ['https://evil.example/', '//evil.example', '/api/sites', '/site/a/b/c']) expect(await after(bad)).toBe('/');
 });
 
-test('the landing page says sign-in is invite only, and a refused login says how to ask (ISSUE-003)', async () => {
+test('while sign-in is closed, the landing page says so and a refused login says how to ask (ISSUE-003)', async () => {
   const page = await (await get('/')).text();
-  expect(page).toContain('Invite only for now: ask at <a href="mailto:hello@flisk.sh">hello@flisk.sh</a>.');
+  expect(page).toContain('Not open to new people right now: ask at <a href="mailto:hello@flisk.sh">hello@flisk.sh</a>.');
   const hi = await (await get('/hi/')).text();
-  expect(hi).toContain('अभी केवल आमंत्रण से');
+  expect(hi).toContain('अभी नए लोगों के लिए खुला नहीं है');
   const res = await signIn(fakeEnv(), { login: 'stranger' });
   expect(res.status).toBe(403);
-  expect(await res.text()).toContain('stranger is not on the list yet. Flisk Analytics is invite only for now: ask at hello@flisk.sh.');
+  expect(await res.text()).toContain('Flisk Analytics is not open to new people right now, and stranger is not on the list. Ask at hello@flisk.sh.');
 });
 
 test('only the landing pages can be indexed, and robots.txt agrees with the sitemap (ISSUE-004)', async () => {

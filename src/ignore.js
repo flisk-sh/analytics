@@ -1,4 +1,5 @@
 // "Don't count me" (docs/adr/0004-dont-count-me-is-a-cookie-the-server-sets.md): a cookie a person asks for, one per domain.
+import { onList } from './auth.js';
 import { countryName, parseUa } from './ingest.js';
 import { resetHiddenCache } from './stats.js';
 
@@ -19,6 +20,8 @@ export async function hidePast(env, login, request, now = Date.now()) {
   const who = [login, country, city, parseUa(request.headers.get('user-agent') || '').os];
   await env.DB.prepare('DELETE FROM hidden_visits WHERE owner = ? AND country = ? AND city = ? AND os = ?').bind(...who).run();
   await env.DB.prepare('INSERT INTO hidden_visits (owner, country, city, os, before) VALUES (?, ?, ?, ?, ?)').bind(...who, now).run();
+  // The oldest rules go first. Each one makes that person's own queries longer.
+  if (!onList(env, login)) await env.DB.prepare('DELETE FROM hidden_visits WHERE owner = ?1 AND rowid NOT IN (SELECT rowid FROM hidden_visits WHERE owner = ?1 ORDER BY before DESC LIMIT 10)').bind(login).run();
   resetHiddenCache();
   return true;
 }
