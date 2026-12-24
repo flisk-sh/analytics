@@ -2,6 +2,22 @@
 
 This page says what this app stores and who it talks to. GEL first wrote it from what the code does; it is now kept by hand because the MCP call count is stored in a Durable Object, which GEL's generator does not read.
 
+## Who this is about
+
+Anyone with a GitHub account can sign in and count visits to a website of their own. So this page is about two kinds of people:
+
+- **Visitors** of a website that uses Flisk Analytics. The person who added that website picked this service and sees its numbers. Ask them about their website, or us about this service.
+- **Owners**: people who sign in here.
+
+What an owner can see about visitors: the numbers, and a list of the newest visits, each with its time, page, source, network name, country, region, city, browser and system. Never an IP address or a name. An owner sees only websites they added. Flisk runs the service and can read everything that is stored.
+
+### If you put Flisk Analytics on your website
+
+- You decide that your visitors are counted, so tell them, for example with a link to this page.
+- The script sets no cookies, but it keeps a random id in the browser tab (see Browser storage). Whether you need to ask your visitors first depends on the law where you and they are. We cannot answer that for you.
+- An event is stored under the name you give it. Do not put a name, an email address or anything else about a person in an event name or in the address of a page.
+- The words on buttons and links that people click are stored, and the first 60 characters of plain text they click. Do not use this on pages that show private things about people.
+
 ## What is stored
 
 Everything is stored at Cloudflare, which runs this service.
@@ -23,7 +39,7 @@ For each page view, custom event, and click on a download or a link to another s
 - the random id of the browser tab (`_fa`, below)
 - a visitor code: a hash of a secret, the day, the site, the IP address and the browser's user agent. It is different every day and on every site
 
-The IP address and the full user agent are used to make that code and are not stored in the record. Cloudflare keeps these records for three months. We cannot delete a single one earlier.
+The IP address and the full user agent are used to make that code and are not stored in the record. Cloudflare keeps these records for three months. Nobody can delete one earlier, also not when the website is removed here.
 
 Page views are also counted when the browser sends Do Not Track or Global Privacy Control. To not be counted at all, use `#flisk-ignore` (below). A visit that comes from a link on a Flisk page on GitHub is recorded a second time, under that GitHub page.
 
@@ -35,17 +51,32 @@ In our database, with no visitor code, tab id or IP address. Nothing is recorded
 - `scrolls`: how many views reached each tenth of a page, per site, page, day, and mobile or desktop
 - `click_days`: how many of these were stored each day
 
-Rows more than 90 days old are deleted when the first click or scroll of a day is stored.
+Rows more than 90 days old are deleted when the first click or scroll of a day is stored. When an owner removes a website, up to 5,000 clicks and 5,000 scroll counts are deleted at once, and the rest in the same daily step.
 
 ### People who sign in
 
 - `people`: a GitHub login with the number GitHub gives that account, so that a name that passes to someone else does not pass your data with it. For logins stored before this, the service asks GitHub once which account has the name
-- `sites`: each site's domain, the GitHub login of its owner, and when it was added
+- `sites`: each site's domain, the GitHub login of its owner, when it was added, and the id of the Flisk project it was linked to, if any
+- `removed_sites`: the domain of a removed site, the time, and a code made from a secret and the number GitHub gives the owner's account, not their name. Because the visit records stay for three months, nobody else can add that domain for 95 days. The row is deleted by the first click or scroll of a day after 100 days
 - `tokens`: for each API key, a hash of it (never the key), its label, the GitHub login of its owner, and when it was made. Removing a key deletes the row
-- `owner_marks`: a hash of a secret, the day, the IP address and the browser, with the day and the GitHub login, so that owners are not counted on their own sites. Rows from before yesterday are deleted the next time an owner is marked
-- `hidden_visits`: a GitHub login with a country, city, operating system and time, to leave an owner's older visits out of the numbers
+- `owner_marks`: a hash of a secret, the day, the IP address and the browser, with the day and the GitHub login, so that owners are not counted on their own sites. At most 20 a day for one person. Rows from before yesterday are deleted the next time an owner is marked
+- `hidden_visits`: a GitHub login with a country, city, operating system and time, to leave an owner's older visits out of the numbers. Only when the owner pressed "Don't count me"; the newest 10 are kept
 
-Apart from removed API keys and `owner_marks`, the code has no end date for what this section lists.
+Daily limits are counted in Cloudflare's cache, under the GitHub login, and that count is gone after a day.
+
+What this section lists stays until you delete it, except where it says something else.
+
+### Delete my data
+
+Press **Your data and limits** in the cabinet, then **Delete my data**. It deletes your sites, their clicks and scrolls (as above), your API keys, and every row with your GitHub login, and it signs you out.
+
+What stays:
+
+- the visit records at Cloudflare, for up to three months. They never had your name on them
+- the domains in `removed_sites`, with the code and without your name, for up to 100 days
+- backups of the database, which go away by themselves within 30 days
+
+A site that is removed can still be counted for up to ten minutes. The people who work on Flisk itself cannot delete their account with this button. This deletes only what Flisk Analytics keeps, not what other Flisk services keep.
 
 ### Calls to the MCP server
 
@@ -98,6 +129,6 @@ Sign-in goes through login.flisk.si, which uses github.com (GitHub). The service
 
 ## Contact
 
-Questions or a request to remove your data: open an issue at https://github.com/flisk-sh/analytics/issues.
+Questions, or a request about your data that the button above does not cover: write to hello@flisk.sh, or open an issue at https://github.com/flisk-sh/analytics/issues. An issue is public.
 
-Last updated: 2026-12-22
+Last updated: 2026-12-24

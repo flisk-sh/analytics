@@ -3,7 +3,8 @@
 const site = { name: 'site', in: 'query', required: true, description: 'A domain from GET /api/sites, like flisk.sh', schema: { type: 'string' } };
 const error = { description: 'An error: error (a sentence), code (stable, machine-readable) and hint (what to do next)', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } };
 const ok = (description) => ({ description, content: { 'application/json': { schema: { type: 'object' } } } });
-const common = { 401: error, 404: error, 502: error };
+const daily = { ...error, description: `${error.description}. Your daily limit of reads is used up; it starts again at 00:00 UTC` };
+const common = { 401: error, 404: error, 429: daily, 502: error };
 
 export function openapi(origin) {
   return {
@@ -11,12 +12,12 @@ export function openapi(origin) {
     info: {
       title: 'Flisk Analytics API',
       version: '1.0.0',
-      description: 'Read the numbers of your sites on analytics.flisk.si: daily visitors, top lists, clicks, the click heatmap and the event log. Every call needs Authorization: Bearer <key>; make a key at /tokens. The same key works on the MCP server at /mcp.',
+      description: 'Read the numbers of your sites on analytics.flisk.si: daily visitors, top lists, clicks, the click heatmap and the event log. Every call needs Authorization: Bearer <key>; make a key at /tokens. The same key works on the MCP server at /mcp. Each person has a daily limit of reads; an answer 429 with code daily_limit says when it starts again.',
     },
     servers: [{ url: new URL('/', origin).href.replace(/\/$/, '') }],
     security: [{ bearer: [] }],
     paths: {
-      '/api/sites': { get: { operationId: 'listSites', summary: 'List your sites', description: 'Your sites with daily visitors per day for the last 30 days, the 30 before, and languages your visitors ask for that the site could add.', responses: { 200: ok('{ sites: [{ domain, total, previous, change, days, last, add }] }'), 401: error } }, post: { operationId: 'addSite', summary: 'Add a website', description: 'Register a domain you own, like flisk.sh, and get its install snippets. Safe to call again. Send {"domain": "example.com"}.', responses: { 200: ok('{ domain, created, install }'), 400: error, 401: error, 409: error } } },
+      '/api/sites': { get: { operationId: 'listSites', summary: 'List your sites', description: 'Your sites with daily visitors per day for the last 30 days, the 30 before, and languages your visitors ask for that the site could add. Past your daily limit of reads the numbers are 0 and note says so.', responses: { 200: ok('{ sites: [{ domain, total, previous, change, days, last, add }] }'), 401: error } }, post: { operationId: 'addSite', summary: 'Add a website', description: 'Register a domain you own, like flisk.sh, and get its install snippets. Safe to call again. Send {"domain": "example.com"}.', responses: { 200: ok('{ domain, created, install }'), 400: error, 401: error, 403: error, 409: error } } },
       '/api/install': { get: { operationId: 'installSnippet', summary: 'The install snippet of a site', description: 'The script tag and the one-command Jekyll installer for a site you already added.', parameters: [{ name: 'site', in: 'query', required: true, schema: { type: 'string' }, description: 'A domain from GET /api/sites' }], responses: { 200: ok('{ script tag and installer }'), 401: error, 404: error } } },
       '/api/stats': { get: { operationId: 'siteStats', summary: 'Read one site\'s stats', description: 'Daily visitors (once per day each, days added up), visits, pageviews, bounce rate, duration (average seconds a visit, each visit counted at most 30 minutes), a series per hour, day or week, the top lists named in parts, and plain-sentence insights.', parameters: [site,
         { name: 'range', in: 'query', description: 'today, 7d, 30d (default) or 12m', schema: { type: 'string', enum: ['today', '7d', '30d', '12m'] } },

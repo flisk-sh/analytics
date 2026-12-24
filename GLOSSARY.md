@@ -12,6 +12,14 @@ _Avoid_: user, unique user
 A person who signs in to see the numbers of their own sites. An owner is not a visitor of those sites.
 _Avoid_: user, customer, visitor
 
+**Flisk's own people**:
+The owners listed in `ALLOWED_LOGINS`. They have no personal limits.
+_Avoid_: admin, staff, allowed user
+
+**Held domain**:
+The domain of a removed site, which only the person who removed it can add again for 95 days, because its visit records still exist.
+_Avoid_: blocked, reserved (a reserved domain is one of Flisk's own)
+
 **Tracked site**:
 A website whose pages load the tracker.
 _Avoid_: property, project

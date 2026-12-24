@@ -1,13 +1,17 @@
 // API keys for agents: `fa_` plus 32 hex characters. Only a SHA-256 of the key is stored, so a key can be shown once and never again.
-import { allowed } from './auth.js';
+import { allowed, onList } from './auth.js';
+import { limit } from './limits.js';
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 export const sha = async (s) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
 
+// The count and the insert are one statement, so two presses at the same moment cannot both take the last place.
 export async function createToken(env, login, label, now = Date.now()) {
+  const max = onList(env, login) ? null : limit(env, 'PERSON_KEYS');
   const raw = `fa_${hex(crypto.getRandomValues(new Uint8Array(16)))}`;
   const name = String(label || '').trim().slice(0, 40) || 'agent';
-  await env.DB.prepare('INSERT INTO tokens (hash, owner, label, created) VALUES (?, ?, ?, ?)').bind(await sha(raw), login, name, now).run();
+  const res = await env.DB.prepare('INSERT INTO tokens (hash, owner, label, created) SELECT ?1, ?2, ?3, ?4 WHERE ?5 IS NULL OR (SELECT COUNT(*) FROM tokens WHERE owner = ?2) < ?5').bind(await sha(raw), login, name, now, max).run();
+  if (res?.meta?.changes === 0) return { error: `You can have ${max} API keys. Revoke one to make another.` };
   return { token: raw, label: name };
 }
 

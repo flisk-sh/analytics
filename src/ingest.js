@@ -6,9 +6,10 @@ export const BLOBS = ['path', 'source', 'channel', 'country', 'browser', 'os', '
 // New blobs only ever go at the END: old data points keep their column numbers (see PANELS in src/stats.js).
 
 import { orgBlobs, orgVisit } from './org.js';
-import { recordClicks, recordScroll } from './clicks.js';
+import { cleanClicks, recordClicks, recordScroll } from './clicks.js';
 import { cleanEvent } from './events.js';
-import { auth, siteOf } from './auth.js';
+import { auth, onList, siteOf } from './auth.js';
+import { ownerMayCount, spend } from './limits.js';
 import { isIgnored } from './ignore.js';
 
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|curl|wget|python|node-fetch|axios|go-http|java\/|monitor|uptime|pingdom|phantom|puppeteer|playwright/i;
@@ -108,13 +109,15 @@ export function primaryLanguage(header) {
 }
 const cleanPath = (p) => { const s = clip(p, 200); return s.startsWith('/') ? s.split('?')[0].split('#')[0] || '/' : '/'; };
 
-// Registered domains, read from D1 at most once a minute per isolate. A beacon for any other domain is dropped.
+// Registered domains with their owners, read from D1 at most once a minute per isolate. A beacon for any other domain is dropped.
+// D1 bills each row that is read, so a list that has the site is used for ten minutes: only a site it does not have asks again
+// after one. A new site counts within a minute, and a removed one stops within ten.
 let sitesAt = 0;
 let sitesSet = new Set();
 let siteOwners = new Map();
 export function resetSitesCache() { sitesAt = 0; sitesSet = new Set(); siteOwners = new Map(); resetMarksCache(); }
-export async function knownSites(env, now = Date.now()) {
-  if (now - sitesAt < 60_000 && sitesAt) return sitesSet;
+export async function knownSites(env, now = Date.now(), site = '') {
+  if (sitesAt && now - sitesAt < (sitesSet.has(site) ? 600_000 : 60_000)) return sitesSet;
   try {
     const { results } = await env.DB.prepare('SELECT domain, owner FROM sites').all();
     sitesSet = new Set((results || []).map((r) => r.domain));
@@ -150,10 +153,14 @@ async function todaysMarks(env, now) {
   } catch { /* no table yet: keep the last marks */ }
   return marks;
 }
+const MARKS_PER_PERSON = 20;
 export async function markOwner(env, request, login, now = Date.now()) {
   if (!login) return;
   const key = await ownKey(env, request, now);
-  if ((await todaysMarks(env, now)).get(key) === login) return; // already marked today: no write
+  const today = await todaysMarks(env, now);
+  if (today.get(key) === login) return; // already marked today: no write
+  // A script that changes its browser name on every page would fill the list that each beacon looks in.
+  if (!onList(env, login) && [...today.values()].filter((o) => o === login).length >= MARKS_PER_PERSON) return;
   const day = dayOf(now);
   try {
     await env.DB.prepare('INSERT OR IGNORE INTO owner_marks (day, key, owner) VALUES (?, ?, ?)').bind(day, key, login).run();
@@ -164,19 +171,15 @@ export async function markOwner(env, request, login, now = Date.now()) {
 export async function isOwnVisit(env, request, site, now = Date.now()) {
   const owner = siteOwners.get(site);
   if (!owner) return false;
-  if ((await auth.read(request, siteOf(env, request), now))?.login === owner) return true;
+  // Signed in as somebody else: not the owner, also when both share one address and kind of browser, as in a classroom.
+  const signedIn = (await auth.read(request, siteOf(env, request), now))?.login;
+  if (signedIn) return signedIn === owner;
   return (await todaysMarks(env, now)).get(await ownKey(env, request, now)) === owner;
 }
 
 // An approximate daily cap per data centre, kept in the free Cache API: a read and a write, no billed storage.
 export async function underCap(env, now = Date.now(), cache = globalThis.caches?.default) {
-  const cap = Number(env.DAILY_CAP) || 30000;
-  if (!cache) return true;
-  const key = new Request(`https://cap.invalid/${new Date(now).toISOString().slice(0, 10)}`);
-  const n = Number(await (await cache.match(key))?.text().catch(() => 0)) || 0;
-  if (n >= cap) return false;
-  await cache.put(key, new Response(String(n + 1), { headers: { 'cache-control': 'max-age=86400' } })).catch(() => {});
-  return true;
+  return spend('', Number(env.DAILY_CAP) || 30000, 1, now, cache);
 }
 
 export const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type' };
@@ -189,7 +192,7 @@ export async function handleBeacon(request, env, now = Date.now()) {
   let b;
   try { b = JSON.parse(await request.text()); } catch { return done(); }
   const site = clip(b?.d, 100).toLowerCase().replace(/^www\./, '');
-  if (!site || !(await knownSites(env, now)).has(site)) return done();
+  if (!site || !(await knownSites(env, now, site)).has(site)) return done();
   let originHost = '';
   try { originHost = new URL(request.headers.get('origin') || '').hostname.replace(/^www\./, ''); } catch { /* none */ }
   if (originHost && originHost !== site && !originHost.endsWith(`.${site}`)) return done();
@@ -198,10 +201,12 @@ export async function handleBeacon(request, env, now = Date.now()) {
   // Scroll depth ({ e: 'scroll' }) goes to D1 the same way, under the same cap.
   if (b.e === 'clicks' || b.e === 'scroll') {
     if (request.headers.get('dnt') === '1' || request.headers.get('sec-gpc') === '1') return done();
+    if (!(await ownerMayCount(env, siteOwners.get(site), 'clicks', b.e === 'clicks' ? cleanClicks(b).length : 1, now))) return done();
     await (b.e === 'clicks' ? recordClicks : recordScroll)(env, site, b, now).catch(() => 0);
     return done();
   }
-  if (!(await underCap(env, now))) return done();
+  // The owner's own daily limit first, so what it refuses does not use up the cap that all sites share.
+  if (!(await ownerMayCount(env, siteOwners.get(site), 'events', 1, now)) || !(await underCap(env, now))) return done();
   const click = b.e === 'click';
   const target = click ? cleanLink(b.l) : '';
   if (click && !target) return done();

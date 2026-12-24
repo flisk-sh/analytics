@@ -1,11 +1,12 @@
-import { allowed, auth, siteOf } from './auth.js';
+import { allowed, auth, isOpen, onList, siteOf } from './auth.js';
+import { addReads, checkReads, limit, LimitError } from './limits.js';
 import { isOrg } from './org.js';
-import { CORS, handleBeacon, markOwner } from './ingest.js';
+import { CORS, handleBeacon, markOwner, resetSitesCache } from './ingest.js';
 import { DEFAULT_PANELS, siteLogs, siteStats, sitesOverview, validDomain, stuckVisitors } from './stats.js';
-import { snippets, dashboardPage, installPage, loginPage, messagePage, ignorePage, ignoredPage, newSitePage, sitesPage, tokensPage } from './ui.js';
+import { snippets, dashboardPage, dataPage, deletedPage, installPage, loginPage, messagePage, ignorePage, ignoredPage, newSitePage, removePage, sitesPage, tokensPage } from './ui.js';
 import { hidePast, ignoreCookie, isIgnored } from './ignore.js';
 import { fillSoon, ownsName, saveSignIn } from './people.js';
-import { addSite, cleanDomain, hostOfSite, listDomains, ownerOf, projectIds, setProjectId } from './sites.js';
+import { addSite, cleanDomain, deletePerson, hostOfSite, listDomains, ownerOf, projectIds, removeSite, setProjectId } from './sites.js';
 import { isProjectId, platformClient } from './platform.js';
 import { bearerLogin, createToken, isProbeKey, listTokens, revokeToken } from './tokens.js';
 import { clickMap } from './clicks.js';
@@ -41,17 +42,18 @@ const OTHER_ACCOUNT = 'The data under this GitHub name belongs to another GitHub
 const fliskOf = (env, session) => platformClient(env, { login: session?.login, id: session?.id });
 const withHost = (list) => (list ?? []).map((p) => ({ id: p.id, name: p.name, host: hostOfSite(p.site) })).filter((p) => p.host);
 
-const landing = loginPage();
-let landingTag;
-async function landingPage(request) {
+// The landing page says whether new people can sign in, so there is one page and one tag for each answer.
+const landings = { true: { landing: loginPage() }, false: { landing: loginPage('', 'en', false, '', false) } };
+async function landingPage(request, open) {
+  const page = landings[open], { landing } = page;
   const head = request.method === 'HEAD';
   const response = html(head ? null : landing);
   response.headers.append('vary', 'Cookie');
   if (request.headers.has('cookie')) return response;
 
-  landingTag ??= crypto.subtle.digest('SHA-256', new TextEncoder().encode(landing))
+  page.tag ??= crypto.subtle.digest('SHA-256', new TextEncoder().encode(landing))
     .then((digest) => `W/"${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')}"`);
-  const etag = await landingTag;
+  const etag = await page.tag;
   response.headers.set('etag', etag);
   response.headers.set('cache-control', 'public, max-age=300');
   const matches = request.headers.get('if-none-match')?.split(',').some((value) => {
@@ -62,16 +64,31 @@ async function landingPage(request) {
 }
 
 const FRESH = 'fa_fresh';
-const PAGES = /^\/(new|ignore|tokens|sites|site\/[^/]+(\/install)?)?$/;
+const PAGES = /^\/(new|ignore|tokens|data|sites|site\/[^/]+(\/(install|remove))?)?$/;
+// Where to go after a sign-in: a cabinet page, without its query. Only the domain that /new?domain= fills in comes along, cleaned.
+export function pageAfter(want) {
+  const [path, query] = String(want || '').split('?');
+  if (!PAGES.test(path)) return '/';
+  const domain = path === '/new' ? cleanDomain(new URLSearchParams(query).get('domain')) : '';
+  return domain ? `/new?domain=${domain}` : path;
+}
 // Pages that only ever read. `/sites` and `/tokens` also take a POST.
 const READ_ONLY_PAGES = /^\/(new|site\/[^/]+(\/install)?)?$/;
 const cookieOf = (request, name) => new RegExp(`(?:^|;\\s*)${name}=([^;]+)`).exec(request.headers.get('cookie') || '')?.[1] || '';
 
+// reads: whose numbers were read, and how many queries it took. Counted when the answer is ready (src/limits.js).
 export async function handle(request, env, opts = {}) {
-  return withSecurityHeaders(await route(request, env, opts));
+  const reads = { login: '', n: 0 };
+  const res = withSecurityHeaders(await route(request, { ...env, onRead: (n = 1) => { reads.n += n; } }, { ...opts, reads }));
+  await addReads(env, reads.login, reads.n);
+  return res;
 }
 
-async function route(request, env, { waitUntil = null } = {}) {
+const limited = (e) => json(429, { code: 'daily_limit', error: e.message, hint: 'Wait until 00:00 UTC, then try again.' });
+// Answers that read numbers. /api/sites is not here: past the limit it still lists the sites, without numbers.
+const READS = new Set(['/api/stats', '/api/clicks', '/api/heatmap', '/api/endowment', '/api/stuck', '/api/logs']);
+
+async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
@@ -117,7 +134,7 @@ async function route(request, env, { waitUntil = null } = {}) {
     if (method !== 'GET' && method !== 'HEAD') return new Response(null, { status: 405, headers: { allow: 'GET, HEAD', ...SECURITY } });
     // Someone signed in who picks हिन्दी in the header gets a way back to their sites, not a second sign-in button.
     const s = await auth.read(request, siteOf(env, request)).catch(() => null);
-    const res = html(loginPage('', 'hi', !!(s && allowed(env, s.login))));
+    const res = html(loginPage('', 'hi', !!(s && allowed(env, s.login)), '', isOpen(env)));
     res.headers.append('vary', 'Cookie');
     return res;
   }
@@ -127,23 +144,22 @@ async function route(request, env, { waitUntil = null } = {}) {
   if (path === '/auth/login') {
     // The "Get a free API key" button goes to /tokens after sign-in, where the key is made. Anything else lands on the sites list.
     // A signed-out visitor to a cabinet page signs in with ?next=<that page> and comes back to it.
-    const want = url.searchParams.get('next') || '';
-    const next = url.searchParams.get('utm_campaign') === 'free-key' ? '/tokens' : PAGES.test(want) ? want : '/';
+    const next = url.searchParams.get('utm_campaign') === 'free-key' ? '/tokens' : pageAfter(url.searchParams.get('next'));
     return auth.start(request, siteOf(env, request), { next });
   }
   if (path === '/auth/done') {
     const { user, next } = await auth.done(request, siteOf(env, request));
     const refuse = (status, text) => {
-      const res = html(loginPage(text), status);
+      const res = html(loginPage(text, 'en', false, '', isOpen(env)), status);
       res.headers.append('set-cookie', auth.clearState(siteOf(env, request)));
       return res;
     };
     if (!user) return refuse(400, 'Sign-in expired. Try again.');
-    if (!allowed(env, user.login)) return refuse(403, `${user.login} is not on the list yet. Flisk Analytics is invite only for now: ask at hello@flisk.sh.`);
+    if (!allowed(env, user.login)) return refuse(403, `Flisk Analytics is not open to new people right now, and ${user.login} is not on the list. Ask at hello@flisk.sh.`);
     // Without the secret the cookie cannot be signed.
     if (!env.SESSION_SECRET) return refuse(503, 'This site is not set up for sign-in yet: the session secret is missing. An administrator has to set SESSION_SECRET.');
     if (!(await saveSignIn(env, { ...user, created: Date.parse(user.createdAt) }))) return refuse(403, OTHER_ACCOUNT);
-    return auth.finish(siteOf(env, request), user, PAGES.test(next) ? next : '/');
+    return auth.finish(siteOf(env, request), user, pageAfter(next));
   }
   if (path === '/logout' && method === 'POST') {
     if (!auth.fromOurPages(request, siteOf(env, request))) return html(messagePage('Not allowed', 'Sign out from the cabinet.'), 403);
@@ -153,7 +169,7 @@ async function route(request, env, { waitUntil = null } = {}) {
   // Another Flisk service sends a signed token for one person and one action (src/service-callers.js, ADR 0134 and 0143).
   const service = await tokenLogin(env, request, { path, origin: env.PUBLIC_ORIGIN || url.origin });
   if (service?.refused) return apiError(401, { code: 'service_token_refused', error: 'service token refused', hint: 'The calling service signs each call for one person and one action.' });
-  if (service && !allowed(env, service.login)) return apiError(403, { code: 'not_on_the_list', error: 'this login is not on the list', hint: 'Analytics is invite only for now.' });
+  if (service && !allowed(env, service.login)) return apiError(403, { code: 'not_on_the_list', error: 'this login is not on the list', hint: 'Analytics is not open to new people right now. Ask at hello@flisk.sh.' });
   // A token that names a GitHub id is held to the id stored for that name (src/people.js).
   if (service && !(await ownsName(env, service))) return apiError(403, { code: 'other_account', error: 'this GitHub name belongs to another account here', hint: 'Write to hello@flisk.sh.' });
   // Agents send `Authorization: Bearer fa_...` to /mcp and /api/*; people use the GitHub session cookie.
@@ -162,6 +178,7 @@ async function route(request, env, { waitUntil = null } = {}) {
     const who = await bearerLogin(env, request);
     // GEL's own checks (user agent "gel-...") are not someone using a tool.
     const counts = env.COUNTER && waitUntil && !request.headers.get('user-agent')?.startsWith('gel-');
+    if (who) reads.login = who;
     if (who) return mcpResponse(request, env, who, { onCall: counts ? (tool) => waitUntil(addCall(env.COUNTER, tool)) : undefined });
     if (await isProbeKey(env, request)) return mcpResponse(request, env, '', { probeOnly: true });
     return apiError(401, { code: 'bad_key', error: 'send Authorization: Bearer <key>. Make a key at /tokens.', hint: 'Make a key at https://analytics.flisk.si/tokens and send it as Authorization: Bearer <key>.' });
@@ -172,9 +189,9 @@ async function route(request, env, { waitUntil = null } = {}) {
     // A key that was sent and refused says so; with no key at all, say how to authenticate.
     if (isApi && request.headers.has('authorization')) return apiError(401, { code: 'bad_key', error: 'API key not accepted.', hint: 'Make a new key at https://analytics.flisk.si/tokens and send it as Authorization: Bearer <key>.' });
     if (isApi) return apiError(401, { code: 'sign_in', error: 'sign in', hint: 'Send Authorization: Bearer <key> (make one at /tokens), or sign in with GitHub in a browser.' });
-    if (path === '/') return landingPage(request);
+    if (path === '/') return landingPage(request, isOpen(env));
     // Only real pages show the sign-in; any other address is a plain 404.
-    return PAGES.test(path) ? html(loginPage('', 'en', false, path)) : html(notFoundPage(), 404);
+    return PAGES.test(path) ? html(loginPage('', 'en', false, pageAfter(path + url.search), isOpen(env))) : html(notFoundPage(), 404);
   }
   // The name in this session may now mean another account's data. API keys are not affected.
   if (!bearer && !(await ownsName(env, session))) {
@@ -183,6 +200,11 @@ async function route(request, env, { waitUntil = null } = {}) {
     return res;
   }
   const login = bearer || session.login;
+  const free = onList(env, login); // Flisk's own people have no personal limits
+  reads.login = login;
+  if (READS.has(path) && method === 'GET') {
+    try { await checkReads(env, login); } catch (e) { if (e instanceof LimitError) return limited(e); throw e; }
+  }
   // The owner's own visits to their sites are not counted: mark this IP and browser as theirs for the day (see isOwnVisit).
   if (session && !isApi && method === 'GET') {
     await markOwner(env, request, session.login);
@@ -197,7 +219,7 @@ async function route(request, env, { waitUntil = null } = {}) {
   // The form asks the platform once as it opens (2 seconds, kept 60). Any failure is the ordinary field.
   if (path === '/new' && method === 'GET') {
     const list = session && !bearer ? await fliskOf(env, session).list() : null;
-    return html(newSitePage(login, '', '', { available: list !== null, projects: withHost(list) }, url.searchParams.get('saved') ? `${cleanDomain(url.searchParams.get('saved'))} is saved to your Flisk projects.` : ''));
+    return html(newSitePage(login, '', cleanDomain(url.searchParams.get('domain')), { available: list !== null, projects: withHost(list) }, url.searchParams.get('saved') ? `${cleanDomain(url.searchParams.get('saved'))} is saved to your Flisk projects.` : '', free ? null : limit(env, 'PERSON_SITES')));
   }
   // "Save to my projects": the only way analytics adds anything there, and only from this button.
   if (path === '/flisk-projects' && method === 'POST') {
@@ -226,7 +248,7 @@ async function route(request, env, { waitUntil = null } = {}) {
     const form = await request.formData().catch(() => null);
     const typed = form?.get('domain');
     const r = await addSite(env, login, typed);
-    if (r.error) return html(newSitePage(login, r.error, String(typed ?? '').slice(0, 253)), r.status);
+    if (r.error) return html(newSitePage(login, r.error, String(typed ?? '').slice(0, 253), undefined, '', free ? null : limit(env, 'PERSON_SITES')), r.status);
     const domain = r.domain;
     // A project picked from the person's Flisk projects points to it, if the list the form asked for when it opened has it and its site is
     // this domain. A save never asks the platform and never waits for it: no list, no pointer.
@@ -249,7 +271,37 @@ async function route(request, env, { waitUntil = null } = {}) {
     const form = await request.formData().catch(() => null);
     if (form?.get('revoke')) { await revokeToken(env, login, String(form.get('revoke'))); return redirect('/tokens'); }
     const made = await createToken(env, login, form?.get('label'));
+    if (made.error) return html(tokensPage(login, await listTokens(env, login), null, made.error), 403);
     return redirect('/tokens', `${FRESH}=${made.token}; Path=/tokens; HttpOnly; Secure; SameSite=Strict; Max-Age=120`);
+  }
+
+  // Remove a website: a page that says what stays, with the button on it.
+  const gone = /^\/site\/([^/]+)\/remove$/.exec(path);
+  if (gone && (method === 'GET' || method === 'POST')) {
+    const domain = decodeURIComponent(gone[1]);
+    if (!validDomain(domain) || isOrg(domain) || (await ownerOf(env, domain)) !== login) return html(messagePage('Site not found', 'It is not in your list.', login), 404);
+    if (method === 'GET') return html(removePage(login, domain));
+    if (!auth.fromOurPages(request, siteOf(env, request))) return html(messagePage('Not allowed', 'Use the button in the cabinet.', login), 403);
+    await removeSite(env, login, domain);
+    resetSitesCache();
+    return redirect('/');
+  }
+
+  // "Your data": what is kept, the limits, and "Delete my data" (flisk-sh/connectors ADR 0136 asks for a sign-in within the hour and
+  // the typed name). Only a person in a browser: no key and no service gets here.
+  if (path === '/data' && (method === 'GET' || method === 'POST')) {
+    const page = async (error = '', status = 200) => html(dataPage(login, { free, fresh: auth.isFresh(session), sites: await listDomains(env, login), keys: (await listTokens(env, login)).length, max: (name) => limit(env, name) }, error), status);
+    if (method === 'GET') return page();
+    if (!auth.fromOurPages(request, siteOf(env, request))) return html(messagePage('Not allowed', 'Use the button in the cabinet.', login), 403);
+    if (free) return page("This account looks after Flisk's own websites, so it cannot be deleted here.", 403);
+    if (!auth.isFresh(session)) return page('Sign in again first: your sign-in is more than an hour old.', 403);
+    const typed = String((await request.formData().catch(() => null))?.get('name') ?? '').trim();
+    if (typed.toLowerCase() !== login.toLowerCase()) return page(`Type ${login} to delete everything.`, 400);
+    const left = await deletePerson(env, login);
+    resetSitesCache();
+    const res = html(deletedPage(left));
+    res.headers.append('set-cookie', auth.signOut(siteOf(env, request)));
+    return res;
   }
 
   const m = /^\/site\/([^/]+)(\/install)?$/.exec(path);
@@ -283,17 +335,22 @@ async function route(request, env, { waitUntil = null } = {}) {
     const ids = service?.only ? new Map() : await projectIds(env, login);
     const pointed = (list) => (service?.only ? list : list.map((s) => ({ ...s, projectId: ids.get(s.domain) ?? null })));
     try {
+      await checkReads(env, login);
       const sites = await sitesOverview(env, domains);
       return json(200, { sites: service?.only ? limitedSites(sites) : pointed(sites) });
-    } catch {
+    } catch (e) {
+      // Past the daily limit the sites are still listed, so a person can open, add and remove them.
+      if (e instanceof LimitError) return json(200, { sites: pointed(domains.map((domain) => ({ domain, total: 0, previous: 0, change: null, days: Array(30).fill(0) }))), note: e.message, limit: true });
       return json(200, { sites: pointed(domains.map((domain) => ({ domain, total: 0, previous: 0, change: null, days: Array(30).fill(0) }))), note: 'stats unavailable' });
     }
   }
   // Added for the gateway, which calls HTTP routes: the same as the MCP tools add_site and install_snippet.
   if (path === '/api/sites' && method === 'POST') {
+    // With a cookie instead of a key it has to come from our own pages: apps on *.app.flisk.si are the same site for a browser.
+    if (!bearer && !auth.fromOurPages(request, siteOf(env, request))) return apiError(403, { code: 'not_from_the_cabinet', error: 'use the form in the cabinet, or an API key', hint: 'Make a key at /tokens and send it as Authorization: Bearer <key>.' });
     const body = await request.json().catch(() => null);
     const r = await addSite(env, login, body?.domain);
-    return r.error ? json(r.status, { error: r.error, code: 'site_refused', hint: 'Send {"domain": "example.com"}.' }) : json(200, { domain: r.domain, created: r.created, install: snippets(r.domain) });
+    return r.error ? json(r.status, { error: r.error, code: r.code ?? 'site_refused', hint: r.hint ?? 'Send {"domain": "example.com"}.' }) : json(200, { domain: r.domain, created: r.created, install: snippets(r.domain) });
   }
   if (path === '/api/install' && method === 'GET') {
     const site = url.searchParams.get('site') || '';

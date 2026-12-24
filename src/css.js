@@ -260,6 +260,11 @@ button.cp{border:1px solid var(--line);border-radius:999px;padding:3px 10px;back
 :lang(hi) :is(.m,.kl,.th,.tabs,.seg,.ctl,.btn,.ctabs a,.gbtn,.lang>summary){font-family:var(--sans);letter-spacing:0;text-transform:none}
 /* Flisk Sans: text is weight 400 with normal letter-spacing, headlines weight 450 with -0.016em. Buttons and labels keep their weight. */
 .logo,.sw,.kv,.ph h1,.scn b,.cbody h3,.wait b,.lc h1,.lside .big,.err h1,.hh,.gv,.mv,.mh h2,.ht{font-weight:450;letter-spacing:-.016em}
+/* The remove and Your data pages, and the note about your own visits. */
+.acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}.acts .btn{cursor:pointer;color:var(--ink)}.acts .btn.p{color:var(--favfg)}.err h1{overflow-wrap:anywhere}
+.dcard{margin-bottom:16px}.dcard ul{margin:0 0 12px;padding-left:18px;color:var(--dim)}.dcard li{margin:6px 0;overflow-wrap:anywhere}.dcard a:not(.btn){color:var(--ink);text-decoration:underline}
+.lim{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid var(--line)}.lim:first-of-type{border-top:0}.lim span{color:var(--dim)}.lim b{white-space:nowrap}.cbody .note{margin:12px 0 0}
+.own{margin:18px 4px;color:var(--dim);max-width:640px}.own b{color:var(--ink)}
 select:focus-visible,textarea:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 `;

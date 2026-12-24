@@ -2,6 +2,7 @@
 import { DEFAULT_PANELS, PANELS, RANGES, siteStats, sitesOverview, stuckVisitors, validDomain } from './stats.js';
 import { addSite, listDomains, ownerOf } from './sites.js';
 import { snippets } from './ui.js';
+import { checkReads, LimitError } from './limits.js';
 import { heatmap } from './heatmap.js';
 
 const PANEL_NAMES = [...Object.keys(PANELS), 'insights'];
@@ -28,10 +29,18 @@ async function mine(env, login, site) {
   if (!validDomain(site) || (await ownerOf(env, site)) !== login) throw new Error(`${site} is not in your list. Call add_site first.`);
 }
 
+const READS = new Set(['site_stats', 'stuck_visitors', 'click_heatmap']);
+
 async function call(env, login, name, args = {}) {
+  if (READS.has(name)) await checkReads(env, login);
   if (name === 'list_sites') {
     const domains = await listDomains(env, login);
-    try { return text({ sites: await sitesOverview(env, domains) }); } catch { return text({ sites: domains.map((domain) => ({ domain })), note: 'stats unavailable' }); }
+    try {
+      await checkReads(env, login);
+      return text({ sites: await sitesOverview(env, domains) });
+    } catch (e) {
+      return text({ sites: domains.map((domain) => ({ domain })), note: e instanceof LimitError ? e.message : 'stats unavailable' });
+    }
   }
   if (name === 'add_site') {
     const r = await addSite(env, login, args.domain);

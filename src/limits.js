@@ -1,0 +1,67 @@
+// What one person may use, and what all people off the list may use together (docs/adr/0006-sign-in-is-open-with-limits.md).
+// Flisk's own people (ALLOWED_LOGINS) have no personal limits. Every number can be changed in wrangler.toml; "0" is a real limit.
+// The daily counts are approximate: they live in the free Cache API, one count per data centre, and two requests at the same
+// moment can count as one.
+import { onList } from './auth.js';
+
+const DEFAULTS = {
+  PERSON_SITES: 3,
+  PERSON_DOMAINS: 10,
+  PERSON_KEYS: 5,
+  PERSON_EVENTS_PER_DAY: 1000,
+  PERSON_CLICKS_PER_DAY: 500,
+  PERSON_READS_PER_DAY: 500,
+  OPEN_READS_PER_DAY: 7000,
+};
+export function limit(env, name) {
+  const n = env[name] === undefined || env[name] === '' ? NaN : Number(env[name]);
+  return Number.isFinite(n) && n >= 0 ? n : DEFAULTS[name];
+}
+
+export const fmt = (n) => n.toLocaleString('en-US');
+export const RESETS = 'The count starts again at 00:00 UTC.';
+
+const keyOf = (name, now) => new Request(`https://cap.invalid/${new Date(now).toISOString().slice(0, 10)}${name ? `/${name}` : ''}`);
+const cacheOf = () => globalThis.caches?.default;
+
+async function used(name, now, cache) {
+  return Number(await (await cache?.match(keyOf(name, now)))?.text().catch(() => 0)) || 0;
+}
+
+// Adds n to today's count of `name` when it still fits under the cap, and says whether it did.
+export async function spend(name, cap, n = 1, now = Date.now(), cache = cacheOf()) {
+  if (!cache) return true;
+  const total = (await used(name, now, cache)) + n;
+  if (total > cap) return false;
+  await cache.put(keyOf(name, now), new Response(String(total), { headers: { 'cache-control': 'max-age=86400' } })).catch(() => {});
+  return true;
+}
+
+const who = (login) => encodeURIComponent(String(login).toLowerCase());
+
+// One counted beacon (kind "events") or n clicks and scrolls (kind "clicks") on a site of this owner.
+const PER_DAY = { events: 'PERSON_EVENTS_PER_DAY', clicks: 'PERSON_CLICKS_PER_DAY' };
+export async function ownerMayCount(env, owner, kind, n = 1, now = Date.now()) {
+  return onList(env, owner) || spend(`${kind}/${who(owner)}`, limit(env, PER_DAY[kind]), n, now);
+}
+
+// Reads of the numbers. One read is one query that no cache answered: src/stats.js, src/clicks.js and src/heatmap.js report each
+// one to env.onRead, and `handle` adds them up when the request is done.
+export class LimitError extends Error {}
+
+export async function checkReads(env, login, now = Date.now()) {
+  if (onList(env, login)) return;
+  const cap = limit(env, 'PERSON_READS_PER_DAY');
+  if ((await used(`reads/${who(login)}`, now, cacheOf())) >= cap) {
+    throw new LimitError(`You reached the daily limit of ${fmt(cap)} reads of your numbers. ${RESETS} Your visitors are still counted.`);
+  }
+  if ((await used('reads', now, cacheOf())) >= limit(env, 'OPEN_READS_PER_DAY')) {
+    throw new LimitError(`Flisk Analytics reached its daily limit for showing numbers. ${RESETS} Your visitors are still counted.`);
+  }
+}
+
+export async function addReads(env, login, n, now = Date.now()) {
+  if (!n || !login || onList(env, login)) return;
+  await spend(`reads/${who(login)}`, Infinity, n, now);
+  await spend('reads', Infinity, n, now);
+}

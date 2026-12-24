@@ -59,11 +59,17 @@ const today = (now) => new Date(now).toISOString().slice(0, 10);
 // Rows are written in day order, so the old ones are the first by rowid: only CLICKS_PER_DAY rows are read, never the whole
 // table. That is the most that one day can add, so a sweep a day keeps up. Later sweeps finish what one leaves.
 export const KEEP_DAYS = 90;
+const REMOVED_A_DAY = 5000;
 const sweepRows = (env) => Number(env.CLICKS_PER_DAY) || 20000;
 export async function dropOldClicks(env, now = Date.now(), rows = sweepRows(env)) {
   const before = today(now - KEEP_DAYS * DAY_MS);
   const old = (table) => env.DB.prepare(`DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM (SELECT rowid, day FROM ${table} ORDER BY rowid LIMIT ?) WHERE day < ?)`).bind(rows, before);
-  await env.DB.batch([old('clicks'), old('scrolls'), env.DB.prepare('DELETE FROM click_days WHERE day < ?').bind(before)]);
+  // What is left of removed sites (src/sites.js), a part each day, and the domains whose time is over.
+  const removed = (table) => env.DB.prepare(`DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE site IN (SELECT domain FROM removed_sites WHERE domain NOT IN (SELECT domain FROM sites)) LIMIT ?)`).bind(REMOVED_A_DAY);
+  await env.DB.batch([
+    old('clicks'), old('scrolls'), env.DB.prepare('DELETE FROM click_days WHERE day < ?').bind(before),
+    removed('clicks'), removed('scrolls'), env.DB.prepare('DELETE FROM removed_sites WHERE removed < ?').bind(now - 100 * DAY_MS),
+  ]);
 }
 
 async function underClickCap(env, day, n, now) {
@@ -124,6 +130,7 @@ export async function deadByDevice(env, site, page, since, until) {
 // GET /api/clicks?site&page&dev&days, in Grow's shape: { page, dev, since, clicks, dead, targets, cells }.
 // Cells are 5% of the page width by 50 px of height.
 export async function clickMap(env, site, params, now = Date.now()) {
+  env.onRead?.(3); // three queries, and nothing here is cached (src/limits.js)
   const page = cleanPage(params.get('page') || '/');
   const dev = DEVS.has(params.get('dev')) ? params.get('dev') : 'mobile';
   const days = Math.min(30, Math.max(1, Math.floor(Number(params.get('days'))) || 7));

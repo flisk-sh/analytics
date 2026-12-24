@@ -7,9 +7,10 @@ const has = (text, part, what) => (text.includes(part) ? '' : `${what}: missing 
 
 export const CHECKS = [
   ['health answers 200', async (get) => ((await get('/health')).status === 200 ? '' : '/health is not 200')],
-  ['landing page says sign-in is invite only, and may be indexed', async (get) => {
+  ['landing page says whether new people can sign in, and may be indexed', async (get) => {
     const html = await (await get('/')).text();
-    return has(html, 'Invite only for now', '/') || (html.includes('content="noindex"') ? '/ is noindex' : '');
+    // Either answer is right: OPEN_SIGN_IN in wrangler.toml decides, and turning it off must not fail the deploy.
+    return (html.includes('Free, with daily limits.') ? '' : has(html, 'Not open to new people right now', '/')) || (html.includes('content="noindex"') ? '/ is noindex' : '');
   }],
   ['Hindi landing page keeps Devanagari out of the letter-spaced style', async (get) =>
     has(await (await get('/hi/')).text(), ':lang(hi) :is(', '/hi/')],

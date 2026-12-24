@@ -25,6 +25,7 @@ export function heatmapParams(get, now = Date.now()) {
 }
 
 export async function heatmap(env, site, params, now = Date.now()) {
+  env.onRead?.(7); // seven queries, and nothing here is cached (src/limits.js)
   const p = params instanceof URLSearchParams ? heatmapParams((k) => params.get(k), now) : heatmapParams((k) => (params?.[k] ?? null), now);
   const devSql = p.dev === 'all' ? '' : ' AND dev = ?';
   const args = [site, p.page, p.since, ...(p.dev === 'all' ? [] : [p.dev])];

@@ -12,7 +12,7 @@ test('/hi/ is lang hi with a Hindi title and description, canonical to itself, o
   const html = loginPage('', 'hi');
   expect(html).toContain('<html lang="hi">');
   expect(html).toContain(`<title>${HI['Sign in · Flisk Analytics']}</title>`);
-  expect(html).toContain(`<meta name="description" content="${HI['Cookieless analytics for the Flisk sites: a small script counts pageviews without cookies or a consent banner, with private numbers.']}">`);
+  expect(html).toContain(`<meta name="description" content="${HI['Cookieless analytics for your websites: a small script counts pageviews without cookies or a consent banner, with private numbers.']}">`);
   expect(html).toContain('<link rel="canonical" href="https://analytics.flisk.si/hi/">');
   expect(html).toContain('<meta property="og:locale" content="hi_IN">');
   expect(html).toContain('<meta property="og:url" content="https://analytics.flisk.si/hi/">');

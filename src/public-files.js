@@ -32,7 +32,7 @@ export function publicFile(path, method, origin) {
 `,
     '/llms.txt': `# Flisk Analytics
 
-Cookieless web analytics for the Flisk sites, using a Cloudflare Worker and Analytics Engine.
+Cookieless web analytics for your websites, using a Cloudflare Worker and Analytics Engine.
 
 ## When to use
 
@@ -42,7 +42,7 @@ Cookieless web analytics for the Flisk sites, using a Cloudflare Worker and Anal
 
 ## Links
 
-- [Sign in](${home}): GitHub sign-in is limited to allowed logins; dashboards and site data are private.
+- [Sign in](${home}): anyone with a GitHub account, free, with daily limits. Dashboards and site data are private.
 - [Source and setup](https://github.com/flisk-sh/analytics): tracker installation and local development.
 - OpenAPI: ${home}openapi.json, every HTTP call with its parameters and errors (each error has a code and a hint).
 - MCP: ${home}mcp. Requires Authorization: Bearer <key>, made in the signed-in cabinet at /tokens.
