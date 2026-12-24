@@ -29,7 +29,8 @@ test('someone else signed in to analytics still counts on a site they do not own
 
 test('a forged or expired cookie does not hide a visit', async () => {
   const env = fakeEnv();
-  const forged = (await cookieFor(env, 'odykyi')).replace(/.$/, (c) => (c === 'A' ? 'B' : 'A'));
+  // Not the last character: it holds spare bits, so another letter there can decode to the same signature.
+  const forged = (await cookieFor(env, 'odykyi')).replace(/.(?=.{9}$)/, (c) => (c === 'A' ? 'B' : 'A'));
   const expired = (await makeSession(env, 'odykyi', Date.now() - 8 * 86400_000)).split(';')[0];
   for (const cookie of [forged, expired]) await handleBeacon(beacon({ d: 'chat.flisk.si', p: '/' }, { origin: 'https://chat.flisk.si', cookie }), env);
   expect(env.points).toHaveLength(2);
