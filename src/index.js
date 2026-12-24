@@ -5,7 +5,8 @@ import { DEFAULT_PANELS, siteLogs, siteStats, sitesOverview, validDomain, stuckV
 import { snippets, dashboardPage, installPage, loginPage, messagePage, ignorePage, ignoredPage, newSitePage, sitesPage, tokensPage } from './ui.js';
 import { hidePast, ignoreCookie, isIgnored } from './ignore.js';
 import { fillSoon, ownsName, saveSignIn } from './people.js';
-import { addSite, cleanDomain, listDomains, ownerOf } from './sites.js';
+import { addSite, cleanDomain, hostOfSite, listDomains, ownerOf, projectIds, setProjectId } from './sites.js';
+import { isProjectId, platformClient } from './platform.js';
 import { bearerLogin, createToken, isProbeKey, listTokens, revokeToken } from './tokens.js';
 import { clickMap } from './clicks.js';
 import { heatmap } from './heatmap.js';
@@ -35,6 +36,11 @@ const html = (body, status = 200) => new Response(body, { status, headers: { 'co
 const redirect = (location, cookie) => { const h = new Headers({ location }); if (cookie) for (const c of [].concat(cookie)) h.append('set-cookie', c); return new Response(null, { status: 303, headers: h }); };
 
 const OTHER_ACCOUNT = 'The data under this GitHub name belongs to another GitHub account. Write to hello@flisk.sh.';
+// The signed-in person's Flisk projects that have a website, as [{ id, name, host }], or null when the platform did not answer. Only a
+// person signed in with GitHub (an id) is asked: an API key has no GitHub id, so a key never reaches the platform.
+const fliskOf = (env, session) => platformClient(env, { login: session?.login, id: session?.id });
+const withHost = (list) => (list ?? []).map((p) => ({ id: p.id, name: p.name, host: hostOfSite(p.site) })).filter((p) => p.host);
+
 const landing = loginPage();
 let landingTag;
 async function landingPage(request) {
@@ -188,7 +194,23 @@ async function route(request, env, { waitUntil = null } = {}) {
     response.headers.append('vary', 'Cookie');
     return response;
   }
-  if (path === '/new' && method === 'GET') return html(newSitePage(login));
+  // The form asks the platform once as it opens (2 seconds, kept 60). Any failure is the ordinary field.
+  if (path === '/new' && method === 'GET') {
+    const list = session && !bearer ? await fliskOf(env, session).list() : null;
+    return html(newSitePage(login, '', '', { available: list !== null, projects: withHost(list) }, url.searchParams.get('saved') ? `${cleanDomain(url.searchParams.get('saved'))} is saved to your Flisk projects.` : ''));
+  }
+  // "Save to my projects": the only way analytics adds anything there, and only from this button.
+  if (path === '/flisk-projects' && method === 'POST') {
+    if (!auth.fromOurPages(request, siteOf(env, request))) return html(messagePage('Not allowed', 'Use the button in the cabinet.', login), 403);
+    const typed = (await request.formData().catch(() => null))?.get('domain');
+    const domain = cleanDomain(typed);
+    const flisk = fliskOf(env, session);
+    const list = session && !bearer ? await flisk.list() : null;
+    const flash = (error) => html(newSitePage(login, error, String(typed ?? '').slice(0, 253), { available: list !== null, projects: withHost(list) }), 400);
+    if (!domain) return flash('That is not a domain. Use something like flisk.sh.');
+    const saved = session && !bearer ? await flisk.add(domain) : { error: 'Sign in with GitHub in the cabinet to save it.' };
+    return saved.error ? flash(saved.error) : redirect(`/new?saved=${encodeURIComponent(domain)}`);
+  }
   if (path === '/ignore' && method === 'GET') return html(ignorePage(login, isIgnored(request)));
   if (path === '/ignore' && method === 'POST') {
     if (!auth.fromOurPages(request, siteOf(env, request))) return html(messagePage('Not allowed', 'Use the button in the cabinet.', login), 403);
@@ -201,10 +223,16 @@ async function route(request, env, { waitUntil = null } = {}) {
   }
   if (path === '/sites' && method === 'POST') {
     if (!auth.fromOurPages(request, siteOf(env, request))) return html(messagePage('Not allowed', 'Add sites from the cabinet.', login), 403);
-    const typed = (await request.formData().catch(() => null))?.get('domain');
+    const form = await request.formData().catch(() => null);
+    const typed = form?.get('domain');
     const r = await addSite(env, login, typed);
     if (r.error) return html(newSitePage(login, r.error, String(typed ?? '').slice(0, 253)), r.status);
     const domain = r.domain;
+    // A project picked from the person's Flisk projects points to it, if the list the form asked for when it opened has it and its site is
+    // this domain. A save never asks the platform and never waits for it: no list, no pointer.
+    const picked = String(form?.get('project_id') ?? '');
+    const known = session && !bearer && isProjectId(picked) ? fliskOf(env, session).known() : null;
+    if (r.created && known?.some((p) => p.id === picked && hostOfSite(p.site) === domain)) await setProjectId(env, login, domain, picked);
     return redirect(`/site/${domain}/install`);
   }
 
@@ -232,13 +260,33 @@ async function route(request, env, { waitUntil = null } = {}) {
     return html(m[2] ? installPage(login, domain) : dashboardPage(login, domain));
   }
 
+  // The person's Flisk projects with a website, for the "Link" line on the sites page. `available` is false whenever the platform could not be asked.
+  if (path === '/api/flisk-projects' && method === 'GET') {
+    const list = session && !bearer && !service ? await fliskOf(env, session).list() : null;
+    return json(200, { available: list !== null, projects: withHost(list) });
+  }
+  // Link a site to the Flisk project it is, or unlink it: {"id": "<Flisk project id>"} or {"id": null}. A pointer and never a right:
+  // who owns the site is still decided here.
+  const pointer = /^\/api\/sites\/([^/]+)\/flisk-project$/.exec(path);
+  if (pointer && method === 'PUT') {
+    if (!session || bearer || service || !auth.fromOurPages(request, siteOf(env, request))) return apiError(403, { code: 'not_from_the_cabinet', error: 'use the button in the cabinet', hint: 'A link is written only from a press on the sites page.' });
+    const domain = decodeURIComponent(pointer[1]);
+    const id = (await request.json().catch(() => ({})))?.id ?? null;
+    if (id !== null && !isProjectId(id)) return apiError(400, { code: 'bad_project', error: 'not a Flisk project', hint: 'Send {"id": "<project id>"} or {"id": null}.' });
+    if (id !== null && !(await fliskOf(env, session).list())?.some((p) => p.id === id)) return apiError(409, { code: 'project_not_shown', error: 'Flisk Platform does not show that project now. Try again later.', hint: 'Try again later.' });
+    if (!validDomain(domain) || !(await setProjectId(env, login, domain, id))) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites.' });
+    return json(200, { id });
+  }
   if (path === '/api/sites' && method === 'GET') {
     const domains = await listDomains(env, login);
+    // Which Flisk project each site points to, for people. A caller with limits (`only`) gets counts and nothing else.
+    const ids = service?.only ? new Map() : await projectIds(env, login);
+    const pointed = (list) => (service?.only ? list : list.map((s) => ({ ...s, projectId: ids.get(s.domain) ?? null })));
     try {
       const sites = await sitesOverview(env, domains);
-      return json(200, { sites: service?.only ? limitedSites(sites) : sites });
+      return json(200, { sites: service?.only ? limitedSites(sites) : pointed(sites) });
     } catch {
-      return json(200, { sites: domains.map((domain) => ({ domain, total: 0, previous: 0, change: null, days: Array(30).fill(0) })), note: 'stats unavailable' });
+      return json(200, { sites: pointed(domains.map((domain) => ({ domain, total: 0, previous: 0, change: null, days: Array(30).fill(0) }))), note: 'stats unavailable' });
     }
   }
   // Added for the gateway, which calls HTTP routes: the same as the MCP tools add_site and install_snippet.

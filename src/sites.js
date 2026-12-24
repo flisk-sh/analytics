@@ -34,3 +34,18 @@ export async function addSite(env, login, input) {
   if (owner && owner !== login) return { error: 'That site belongs to someone else.', status: 409 };
   return { domain, created: false };
 }
+
+// The Flisk project a person's site points to, or null (flisk-sh/connectors ADR 0151). Only a pointer: the owner decides, never the id.
+export async function projectIds(env, login) {
+  const { results } = await env.DB.prepare('SELECT domain, project_id FROM sites WHERE owner = ?').bind(login).all();
+  return new Map((results || []).map((r) => [r.domain, r.project_id || null]));
+}
+
+// Written only from a press. Returns whether the person owns that site.
+export async function setProjectId(env, login, domain, id) {
+  const res = await env.DB.prepare('UPDATE sites SET project_id = ? WHERE domain = ? AND owner = ?').bind(id, domain, login).run();
+  return (res?.meta?.changes ?? 0) > 0;
+}
+
+// The host of what the platform calls a project's site: no scheme, no www, no path, lower case. '' when it is not a domain.
+export const hostOfSite = cleanDomain;

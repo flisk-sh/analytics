@@ -1,7 +1,9 @@
 CREATE TABLE IF NOT EXISTS sites (
   domain  TEXT PRIMARY KEY,
   owner   TEXT NOT NULL,
-  created INTEGER NOT NULL
+  created INTEGER NOT NULL,
+  -- The id of the Flisk project in flisk-sh/platform this site is, or NULL. A pointer only (migrations/0006).
+  project_id TEXT
 );
 CREATE INDEX IF NOT EXISTS sites_owner ON sites (owner);
 
