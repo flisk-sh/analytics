@@ -319,6 +319,47 @@ describe('daily limit of reads', () => {
     await as(env, 'ada', '/api/heatmap?site=a.example');
     expect(used()).toBe(9 + 7 + 12); // six of its seven queries go over them
   });
+  test('rows that a query goes over count too when they do not match: old days, other pages', async () => {
+    const env = mine(), D1 = env.DB;
+    const used = () => Number(cache.m.get(`https://cap.invalid/${new Date().toISOString().slice(0, 10)}/reads/ada`) ?? 0);
+    // As D1 answers: how many rows each query on the clicks went over.
+    const says = (sql) => ({ bind: (...a) => ({ first: () => D1.prepare(sql).bind(...a).first(), run: () => D1.prepare(sql).bind(...a).run(), all: async () => ({ ...(await D1.prepare(sql).bind(...a).all()), meta: { rows_read: /FROM clicks/.test(sql) ? 45_000 : 0 } }) }) });
+    env.DB = { prepare: (sql) => Object.assign(D1.prepare(sql), says(sql)) };
+    await as(env, 'ada', '/api/clicks?site=a.example');
+    expect(used()).toBe(3 + 270); // three queries
+    cache.m.clear();
+    await as(env, 'ada', '/api/heatmap?site=a.example');
+    expect(used()).toBeGreaterThanOrEqual(7 + 540); // six queries
+  });
+  test('the sentence about dead clicks on the page of a site costs its rows as well', async () => {
+    const env = mine();
+    const used = () => Number(cache.m.get(`https://cap.invalid/${new Date().toISOString().slice(0, 10)}/reads/ada`) ?? 0);
+    globalThis.fetch = async (url, init) => Response.json({ data: /blob1 AS k/.test(init.body) ? [{ k: '/', v: 1 }] : [] });
+    env.DB.db.query("INSERT INTO clicks (site, day, page, dev, x, y, kind) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000) SELECT 'a.example', ?, '/', 'mobile', 1, 1, 'ctl' FROM n").run(new Date().toISOString().slice(0, 10));
+    await as(env, 'ada', '/api/stats?site=a.example&parts=insights');
+    expect(used()).toBe(8 + 10); // eight SQL reads, and 5,000 rows
+  });
+  test('the heatmap of both devices reads only the days it was asked for', async () => {
+    const env = mine();
+    const asked = [];
+    const D1 = env.DB;
+    env.DB = { ...D1, prepare: (sql) => { asked.push(sql); return D1.prepare(sql); } };
+    await as(env, 'ada', '/api/heatmap?site=a.example');
+    const ofPage = asked.filter((sql) => /FROM clicks WHERE site = \? AND page = \?/.test(sql));
+    expect(ofPage).toHaveLength(5);
+    for (const sql of ofPage) expect(D1.db.query(`EXPLAIN QUERY PLAN ${sql}`).all().map((r) => r.detail).join(), sql).toContain('day>?');
+  });
+  test('when the cache refuses a call, the answer still comes and its reads still count', async () => {
+    const env = mine({ PERSON_READS_PER_DAY: '9' });
+    let calls = 0;
+    // A request may make only so many calls: here the last ones, which write the count, are refused.
+    const few = (f) => async (...a) => { calls += 1; if (calls > 14) throw new Error('Too many subrequests.'); return f(...a); };
+    globalThis.caches = { default: { match: few(cache.match), put: few(cache.put) } };
+    expect((await as(env, 'ada', stats)).status).toBe(200);
+    expect(calls).toBeGreaterThan(14);
+    calls = 0;
+    expect((await as(env, 'ada', stats)).status).toBe(429);
+  });
   test('an answer from the cache costs nothing; MCP and the heatmap count too', async () => {
     const env = mine();
     const used = () => Number(cache.m.get(`https://cap.invalid/${new Date().toISOString().slice(0, 10)}/reads/ada`) ?? 0);

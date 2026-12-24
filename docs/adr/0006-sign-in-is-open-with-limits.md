@@ -39,7 +39,7 @@ The daily counts are in the Cache API, like `DAILY_CAP`: free, and approximate. 
 
 A busy day (5 page openings, 3 hours open, 3 installs, 10 questions by an agent) is about 80 + 165 + 60 + 110 = 415. So 500 for a person. Twenty such people would use up all 10,000, so everybody off the list together gets 7,000 (`OPEN_READS_PER_DAY`), and Flisk's own numbers keep the rest. A learner's normal day is about 100.
 
-D1 counts every row that a query goes over, 5 million a day for all Flisk services together. One heatmap goes over the clicks of its page five times. With 500 clicks a day for 30 days that is 15,000 rows each time, so 500 reads could be more than 5 million rows, from one person. So each 500 rows of clicks count as one more read: about 250,000 rows for a person at most, and 3.5 million for everybody off the list. A page with few clicks costs nothing extra.
+D1 counts every row that a query goes over, 5 million a day for all Flisk services together. One heatmap goes over the clicks of its page five times. With 500 clicks a day for 30 days that is 15,000 rows each time, so 500 reads could be more than 5 million rows, from one person. So each 500 rows that D1 says it went over count as one more read, also older days and other pages that do not match, and also for the sentence about dead clicks on a site's page: about 250,000 rows for a person at most, and 3.5 million for everybody off the list, plus the requests that were already running. A page with few clicks costs nothing extra.
 
 **Whose domain.** Whoever adds a domain first reads its numbers. That was fine between friends. Now:
 

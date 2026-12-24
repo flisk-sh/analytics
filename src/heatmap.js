@@ -28,23 +28,26 @@ export function heatmapParams(get, now = Date.now()) {
 export async function heatmap(env, site, params, now = Date.now()) {
   env.onRead?.(7); // seven queries, and nothing here is cached (src/limits.js)
   const p = params instanceof URLSearchParams ? heatmapParams((k) => params.get(k), now) : heatmapParams((k) => (params?.[k] ?? null), now);
-  const devSql = p.dev === 'all' ? '' : ' AND dev = ?';
+  // Both names, not no condition: only then does the index (site, page, dev, day) leave out the days before `since`.
+  const devSql = p.dev === 'all' ? " AND dev IN ('mobile', 'desktop')" : ' AND dev = ?';
   const args = [site, p.page, p.since, ...(p.dev === 'all' ? [] : [p.dev])];
   const where = `FROM clicks WHERE site = ? AND page = ? AND day >= ?${devSql}`;
-  const q = (sql, extra = []) => env.DB.prepare(sql).bind(...args, ...extra).all().then((r) => r.results || []);
+  const answers = [];
+  const ask = (sql, ...bound) => env.DB.prepare(sql).bind(...bound).all().then((r) => { answers.push(r); return r.results || []; });
+  const q = (sql, extra = []) => ask(sql, ...args, ...extra);
   const [byDev, sections, elements, views, raw, scroll, pages] = await Promise.all([
     q(`SELECT dev, COUNT(*) AS n, SUM(kind = 'dead') AS dead, ROUND(AVG(NULLIF(ph, 0))) AS ph ${where} GROUP BY dev`),
     q(`SELECT sec, COUNT(*) AS n, SUM(kind = 'dead') AS dead, MIN(y) AS y0, MAX(y) AS y1 ${where} GROUP BY sec ORDER BY n DESC LIMIT 60`),
     q(`SELECT sec, kind, target, tag, href, cta, txt, COUNT(*) AS n, ROUND(AVG(x)) AS x, ROUND(AVG(y)) AS y ${where} GROUP BY sec, kind, target, tag, href, cta, txt ORDER BY n DESC LIMIT 100`),
     q(`SELECT dev, vw, COUNT(*) AS n ${where} AND vw > 0 GROUP BY dev, vw ORDER BY n DESC LIMIT 10`),
     p.limit ? q(`SELECT day, dev, x, y, kind, target, ph, vw, tag, sec, href, cta, txt ${where} ORDER BY day DESC, rowid DESC LIMIT ?`, [p.limit]) : [],
-    env.DB.prepare(`SELECT dev, depth, SUM(n) AS n FROM scrolls WHERE site = ? AND page = ? AND day >= ?${devSql} GROUP BY dev, depth`).bind(...args).all().then((r) => r.results || []),
-    env.DB.prepare('SELECT page, COUNT(*) AS n FROM clicks WHERE site = ? AND day >= ? GROUP BY page ORDER BY n DESC LIMIT 20').bind(site, p.since).all().then((r) => r.results || []),
+    q(`SELECT dev, depth, SUM(n) AS n FROM scrolls WHERE site = ? AND page = ? AND day >= ?${devSql} GROUP BY dev, depth`),
+    ask('SELECT page, COUNT(*) AS n FROM clicks WHERE site = ? AND day >= ? GROUP BY page ORDER BY n DESC LIMIT 20', site, p.since),
   ]);
 
   const clicks = byDev.reduce((n, r) => n + num(r.n), 0);
   // Five queries go over the clicks of this page, one over those of the whole site.
-  env.onRead?.(rowReads(5 * clicks + pages.reduce((n, r) => n + num(r.n), 0)));
+  env.onRead?.(rowReads(answers, 5 * clicks + pages.reduce((n, r) => n + num(r.n), 0)));
   const dead = byDev.reduce((n, r) => n + num(r.dead), 0);
   const out = {
     schema: SCHEMA, site, page: p.page, dev: p.dev, days: p.days, since: p.since, until: p.until,

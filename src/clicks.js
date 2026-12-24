@@ -125,6 +125,7 @@ export async function recordScroll(env, site, b, now = Date.now()) {
 // Rows labelled flisk-bar or flisk-footer are clicks inside a shadow root that an older a.js could not see into: not counted.
 export async function deadByDevice(env, site, page, since, until) {
   const r = await env.DB.prepare(`SELECT dev, COUNT(*) AS n, SUM(kind = 'dead') AS dead FROM clicks WHERE site = ? AND page = ? AND dev IN ('mobile', 'desktop') AND day >= ? AND day <= ? AND target NOT IN ('flisk-bar', 'flisk-footer') GROUP BY dev`).bind(site, cleanPage(page), since, until).all();
+  env.onRead?.(rowReads([r], (r.results || []).reduce((n, x) => n + (Number(x.n) || 0), 0)));
   return (r.results || []).map((x) => ({ dev: x.dev, n: Number(x.n) || 0, dead: Number(x.dead) || 0 }));
 }
 
@@ -136,14 +137,15 @@ export async function clickMap(env, site, params, now = Date.now()) {
   const dev = DEVS.has(params.get('dev')) ? params.get('dev') : 'mobile';
   const days = Math.min(30, Math.max(1, Math.floor(Number(params.get('days'))) || 7));
   const since = new Date(now - (days - 1) * DAY_MS).toISOString().slice(0, 10);
-  const q = (sql) => env.DB.prepare(sql).bind(site, page, dev, since).all().then((r) => r.results || []);
+  const answers = [];
+  const q = (sql) => env.DB.prepare(sql).bind(site, page, dev, since).all().then((r) => { answers.push(r); return r.results || []; });
   const where = 'FROM clicks WHERE site = ? AND page = ? AND dev = ? AND day >= ?';
   const [targets, cells, total] = await Promise.all([
     q(`SELECT target, kind, COUNT(*) AS n ${where} GROUP BY target, kind ORDER BY n DESC LIMIT 40`),
     q(`SELECT x / 5 AS cx, y / 50 AS cy, COUNT(*) AS n ${where} GROUP BY cx, cy`),
     q(`SELECT COUNT(*) AS n, SUM(kind = 'dead') AS dead ${where}`),
   ]);
-  env.onRead?.(rowReads(3 * (total[0]?.n || 0)));
+  env.onRead?.(rowReads(answers, 3 * (total[0]?.n || 0)));
   return {
     page, dev, since,
     clicks: total[0]?.n || 0,

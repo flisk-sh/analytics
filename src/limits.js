@@ -35,7 +35,8 @@ function totalsOf(cache, now) {
 // Nothing may be awaited between reading the isolate's total and writing it, or two requests get the same one.
 async function used(name, now, cache) {
   if (!cache) return 0;
-  const stored = Number(await (await cache.match(keyOf(name, now)))?.text().catch(() => 0)) || 0;
+  // Cloudflare allows a request only so many calls. Without the cache, the total of the isolate still counts.
+  const stored = Number(await cache.match(keyOf(name, now)).then((r) => r?.text()).catch(() => 0)) || 0;
   return Math.max(stored, totalsOf(cache, now).get(name) ?? 0);
 }
 
@@ -61,7 +62,8 @@ export async function ownerMayCount(env, owner, kind, n = 1, now = Date.now()) {
 // Reads of the numbers. One read is one query that no cache answered: src/stats.js, src/clicks.js and src/heatmap.js report each
 // one to env.onRead, and `handle` adds them up when the request is done.
 // D1 also counts every row that a query goes over, 5 million a day for all Flisk services: each 500 of them are one more read.
-export const rowReads = (rows) => Math.floor(rows / 500);
+// D1 says how many in `meta`. That is more than the rows that match: older ones and other pages too. `least` is for a D1 without it.
+export const rowReads = (answers, least = 0) => Math.floor(Math.max(least, answers.reduce((n, a) => n + (Number(a?.meta?.rows_read) || 0), 0)) / 500);
 
 export class LimitError extends Error {}
 
