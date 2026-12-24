@@ -125,6 +125,10 @@ describe('which domains a person may add', () => {
     ['ada', 'x.job-tracker-ada.app.flisk.si', false],
     ['ada', 'job-tracker-ada.flisk.si', false],
   ])('%s and %s: %p', (login, domain, yes) => expect(isTheirShipApp(login, domain)).toBe(yes));
+  test('a GitHub name that is the end of flisk-sh does not open the apps of Flisk itself', () => {
+    for (const d of ['founder-flisk-sh', 'founder-flisk-sh-e480eb']) expect(refusal('sh', `${d}.app.flisk.si`), d).toContain('a Ship app of another GitHub account');
+    expect(refusal('sh', 'job-tracker-sh.app.flisk.si')).toBe('');
+  });
   test('an address that Ship cut at 40 characters needs 12 of the name', () => {
     const slug = (repo, owner, max = 40) => `${repo}-${owner}`.slice(0, max).replace(/-+$/, '');
     const long = 'a-very-long-github-name-with-39-letters';
@@ -299,6 +303,22 @@ describe('daily limit of reads', () => {
     // Flisk's own people go on.
     expect((await as(env, 'odykyi', '/api/stats?site=flisk.sh')).status).toBe(200);
   });
+  test('requests at the same moment are all counted', async () => {
+    const env = mine();
+    const slow = { match: async (k) => { await Bun.sleep(2); return cache.match(k); }, put: async (k, r) => { await Bun.sleep(2); return cache.put(k, r); } };
+    globalThis.caches = { default: slow };
+    await Promise.all(Array.from({ length: 50 }, () => addReads(env, 'ada', 10)));
+    await expect(checkReads(env, 'ada')).rejects.toThrow('daily limit of 500 reads');
+  });
+  test('a heatmap costs more when it reads many clicks: D1 counts each row', async () => {
+    const env = mine();
+    const used = () => Number(cache.m.get(`https://cap.invalid/${new Date().toISOString().slice(0, 10)}/reads/ada`) ?? 0);
+    env.DB.db.query("INSERT INTO clicks (site, day, page, dev, x, y, kind) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000) SELECT 'a.example', ?, '/', 'mobile', 1, 1, 'ctl' FROM n").run(new Date().toISOString().slice(0, 10));
+    await as(env, 'ada', '/api/clicks?site=a.example');
+    expect(used()).toBe(3 + 6); // three queries over 1,000 rows
+    await as(env, 'ada', '/api/heatmap?site=a.example');
+    expect(used()).toBe(9 + 7 + 12); // six of its seven queries go over them
+  });
   test('an answer from the cache costs nothing; MCP and the heatmap count too', async () => {
     const env = mine();
     const used = () => Number(cache.m.get(`https://cap.invalid/${new Date().toISOString().slice(0, 10)}/reads/ada`) ?? 0);
@@ -393,6 +413,21 @@ describe('Delete my data', () => {
     expect((await addSite(env, 'bob', 'a.example')).code).toBe('site_held');
     await signIn(env, { login: 'ada', id: 7, created_at: '2015-01-01T00:00:00Z' });
     expect((await addSite(env, 'ada', 'a.example')).created).toBe(true);
+  });
+  test('a browser that is still signed in after the deletion is no way around the limits either', async () => {
+    const env = full();
+    env.PERSON_DOMAINS = '2';
+    await as(env, 'ada', '/data', post({ name: 'ada' }));
+    // No new sign-in: the cookie of another browser is good for 7 days.
+    await as(env, 'ada', '/'); // leaves a mark with the name
+    expect((await as(env, 'ada', '/sites', post({ domain: 'a.example' }))).status).toBe(303);
+    expect((await as(env, 'ada', '/sites', post({ domain: 'c.example' }))).status).toBe(303);
+    await as(env, 'ada', '/data', post({ name: 'ada' }));
+    const { install, error } = await (await as(env, 'ada', '/api/sites', { method: 'POST', body: '{"domain":"d.example"}' })).json();
+    expect(install).toBeUndefined();
+    expect(error).toContain('2 different websites');
+    await as(env, 'ada', '/tokens', post({ label: 'k' }));
+    expect(rows(env, "SELECT github_id FROM people WHERE login = 'ada'")).toEqual([{ github_id: 7 }]);
   });
   test('needs the typed name, a sign-in within the hour, our own page, and a person', async () => {
     const env = full();

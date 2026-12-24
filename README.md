@@ -33,7 +33,7 @@ Everyone with a GitHub account, while `OPEN_SIGN_IN` is `"1"` in `wrangler.toml`
 | Clicks and scrolls for the heatmap a day | 500 | `PERSON_CLICKS_PER_DAY` |
 | Reads of the numbers a day (pages, API and MCP) | 500 | `PERSON_READS_PER_DAY` |
 
-The daily counts start again at 00:00 UTC and are approximate, one count per data centre. A visit over the limit is not counted, and the site it came from never notices. Nobody but Flisk's own people can add a domain of Flisk, except their own app on Ship (`<repo>-<their GitHub name>.app.flisk.si`, `src/claim.js`). A removed website is held for its owner for three months, because its visit records stay that long.
+The daily counts start again at 00:00 UTC and are approximate, one count per data centre. A heatmap of a page with many clicks costs a few more reads. A visit over the limit is not counted, and the site it came from never notices. Nobody but Flisk's own people can add a domain of Flisk, except their own app on Ship (`<repo>-<their GitHub name>.app.flisk.si`, `src/claim.js`). A removed website is held for its owner for three months, because its visit records stay that long.
 
 ## Free-plan budget
 

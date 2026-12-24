@@ -5,7 +5,7 @@ import { CORS, handleBeacon, markOwner, resetSitesCache } from './ingest.js';
 import { DEFAULT_PANELS, siteLogs, siteStats, sitesOverview, validDomain, stuckVisitors } from './stats.js';
 import { snippets, dashboardPage, dataPage, deletedPage, installPage, loginPage, messagePage, ignorePage, ignoredPage, newSitePage, removePage, sitesPage, tokensPage } from './ui.js';
 import { hidePast, ignoreCookie, isIgnored } from './ignore.js';
-import { fillSoon, ownsName, saveSignIn } from './people.js';
+import { fillSoon, keepId, ownsName, saveSignIn } from './people.js';
 import { addSite, cleanDomain, deletePerson, hostOfSite, listDomains, ownerOf, projectIds, removeSite, setProjectId } from './sites.js';
 import { isProjectId, platformClient } from './platform.js';
 import { bearerLogin, createToken, isProbeKey, listTokens, revokeToken } from './tokens.js';
@@ -247,6 +247,7 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
     if (!auth.fromOurPages(request, siteOf(env, request))) return html(messagePage('Not allowed', 'Add sites from the cabinet.', login), 403);
     const form = await request.formData().catch(() => null);
     const typed = form?.get('domain');
+    await keepId(env, session);
     const r = await addSite(env, login, typed);
     if (r.error) return html(newSitePage(login, r.error, String(typed ?? '').slice(0, 253), undefined, '', free ? null : limit(env, 'PERSON_SITES')), r.status);
     const domain = r.domain;
@@ -270,6 +271,7 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
     if (!auth.fromOurPages(request, siteOf(env, request))) return html(messagePage('Not allowed', 'Make keys from the cabinet.', login), 403);
     const form = await request.formData().catch(() => null);
     if (form?.get('revoke')) { await revokeToken(env, login, String(form.get('revoke'))); return redirect('/tokens'); }
+    await keepId(env, session);
     const made = await createToken(env, login, form?.get('label'));
     if (made.error) return html(tokensPage(login, await listTokens(env, login), null, made.error), 403);
     return redirect('/tokens', `${FRESH}=${made.token}; Path=/tokens; HttpOnly; Secure; SameSite=Strict; Max-Age=120`);
@@ -349,6 +351,7 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
     // With a cookie instead of a key it has to come from our own pages: apps on *.app.flisk.si are the same site for a browser.
     if (!bearer && !auth.fromOurPages(request, siteOf(env, request))) return apiError(403, { code: 'not_from_the_cabinet', error: 'use the form in the cabinet, or an API key', hint: 'Make a key at /tokens and send it as Authorization: Bearer <key>.' });
     const body = await request.json().catch(() => null);
+    await keepId(env, service ?? session ?? undefined);
     const r = await addSite(env, login, body?.domain);
     return r.error ? json(r.status, { error: r.error, code: r.code ?? 'site_refused', hint: r.hint ?? 'Send {"domain": "example.com"}.' }) : json(200, { domain: r.domain, created: r.created, install: snippets(r.domain) });
   }

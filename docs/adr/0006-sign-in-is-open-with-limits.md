@@ -39,10 +39,12 @@ The daily counts are in the Cache API, like `DAILY_CAP`: free, and approximate. 
 
 A busy day (5 page openings, 3 hours open, 3 installs, 10 questions by an agent) is about 80 + 165 + 60 + 110 = 415. So 500 for a person. Twenty such people would use up all 10,000, so everybody off the list together gets 7,000 (`OPEN_READS_PER_DAY`), and Flisk's own numbers keep the rest. A learner's normal day is about 100.
 
+D1 counts every row that a query goes over, 5 million a day for all Flisk services together. One heatmap goes over the clicks of its page five times. With 500 clicks a day for 30 days that is 15,000 rows each time, so 500 reads could be more than 5 million rows, from one person. So each 500 rows of clicks count as one more read: about 250,000 rows for a person at most, and 3.5 million for everybody off the list. A page with few clicks costs nothing extra.
+
 **Whose domain.** Whoever adds a domain first reads its numbers. That was fine between friends. Now:
 
 - `flisk.si`, `flisk.sh` and everything under them are refused, and so are Flisk's GitHub pages.
-- Except a Ship app that can be theirs. Ship names an app `<repo>-<owner>.app.flisk.si`, cut at 40 characters, with 6 more characters when the name is taken. The address must end in the person's GitHub name. When Ship cut the name, 12 characters of it are enough.
+- Except a Ship app that can be theirs. Ship names an app `<repo>-<owner>.app.flisk.si`, cut at 40 characters, with 6 more characters when the name is taken. The address must end in the person's GitHub name. When Ship cut the name, 12 characters of it are enough. An address that ends in `-flisk-sh` is Flisk's own, also for the GitHub account `sh`.
 - Addresses that many sites share, like `github.io` or `co.uk`, are refused. This is a short list of the common ones, not the full Public Suffix List.
 - Any other domain is first come, first served, as before. Adding somebody else's domain shows nothing: a record is only made when the script on that site names that domain, and its owner gets the script here after adding it.
 
@@ -70,7 +72,7 @@ A busy day (5 page openings, 3 hours open, 3 installs, 10 questions by an agent)
 ## What is still a risk
 
 - **A refused visit still costs one of the 100,000 requests**, and each page view with clicks costs two or three. One popular site of a stranger, or a person who does it on purpose, can use them up, and then every Flisk service stops until 00:00 UTC. No limit here prevents that. To stop one site, block requests to `/e` from its `Origin` with a Cloudflare security rule: those never reach the Worker.
-- **The daily counts are per data centre.** A site with visitors all over the world, or many requests at the same moment, gets more than its limit. `DAILY_CAP` has the same weakness.
+- **The daily counts are per data centre.** A site with visitors all over the world, or many requests at the same moment, gets more than its limit. Each isolate of the Worker remembers its own totals, so requests at the same moment are all counted there, but the ones that started before the count was full still finish. `DAILY_CAP` has the same weakness.
 - **30 busy people fill `DAILY_CAP`** in one data centre, and then Flisk's own sites are not counted there either.
 - **The hyphen can be read two ways.** `a-b-c.app.flisk.si` is repo `a-b` of `c` and repo `a` of `b-c`. A person whose whole GitHub name is the end of another's can add that address first. They see no numbers unless the real owner uses the script with it, but the real owner then hears "belongs to someone else" and has to write to us. The same goes for Founder's sites, which also live under `app.flisk.si`.
 - **An app from a repository of an organization** cannot be added by a person, because the address ends in the organization's name.

@@ -76,7 +76,7 @@ What stays:
 - the domains in `removed_sites`, with the code and without your name, for up to 100 days
 - backups of the database, which go away by themselves within 30 days
 
-A site that is removed can still be counted for up to ten minutes. The people who work on Flisk itself cannot delete their account with this button. This deletes only what Flisk Analytics keeps, not what other Flisk services keep.
+Another browser where you are signed in stays signed in for up to 7 days. If you open the cabinet there, new rows with your GitHub login are made. A site that is removed can still be counted for up to ten minutes. The people who work on Flisk itself cannot delete their account with this button. This deletes only what Flisk Analytics keeps, not what other Flisk services keep.
 
 ### Calls to the MCP server
 

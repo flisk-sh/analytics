@@ -3,6 +3,7 @@
 // by element, how far down people scroll, and a few plain sentences. Aggregate only: no visitor id, no IP, no time of day.
 // Docs: docs/heatmap-api.md.
 import { DEVS, cleanPage } from './clicks.js';
+import { rowReads } from './limits.js';
 
 const DAY_MS = 864e5;
 export const SCHEMA = 'flisk.heatmap/1';
@@ -42,6 +43,8 @@ export async function heatmap(env, site, params, now = Date.now()) {
   ]);
 
   const clicks = byDev.reduce((n, r) => n + num(r.n), 0);
+  // Five queries go over the clicks of this page, one over those of the whole site.
+  env.onRead?.(rowReads(5 * clicks + pages.reduce((n, r) => n + num(r.n), 0)));
   const dead = byDev.reduce((n, r) => n + num(r.dead), 0);
   const out = {
     schema: SCHEMA, site, page: p.page, dev: p.dev, days: p.days, since: p.since, until: p.until,

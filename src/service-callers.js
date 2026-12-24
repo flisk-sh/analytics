@@ -1,6 +1,6 @@
 // Which Flisk services may call analytics with a signed token, and for what (flisk-sh/connectors ADR 0127, 0129 and 0134).
 // The token is a standard JWT (service-jwt.js) sent as Authorization: Bearer <jwt>. The person is its `sub`; they still have to
-// be in ALLOWED_LOGINS, and every route still checks that the site is theirs.
+// be someone who may sign in (allowed() in auth.js), and every route still checks that the site is theirs.
 // The public keys are Worker secrets that flisk-sh/secrets sets (FS1_PUB_<CALLER>_<time>). A caller without one is refused.
 import { callersWithKeys, ServiceJwtError, serviceJwtOf, verifyServiceJwt } from './service-jwt.js';
 

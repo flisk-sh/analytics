@@ -6,6 +6,7 @@
 // and one index entry, so CLICKS_PER_DAY (default 20,000) keeps clicks well under half of that.
 
 import { cleanEvent } from './events.js';
+import { rowReads } from './limits.js';
 
 const DAY_MS = 864e5;
 const PRIVATE_LABELS = new Set(['chat.flisk.si']);
@@ -142,6 +143,7 @@ export async function clickMap(env, site, params, now = Date.now()) {
     q(`SELECT x / 5 AS cx, y / 50 AS cy, COUNT(*) AS n ${where} GROUP BY cx, cy`),
     q(`SELECT COUNT(*) AS n, SUM(kind = 'dead') AS dead ${where}`),
   ]);
+  env.onRead?.(rowReads(3 * (total[0]?.n || 0)));
   return {
     page, dev, since,
     clicks: total[0]?.n || 0,

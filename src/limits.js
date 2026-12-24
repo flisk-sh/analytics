@@ -1,7 +1,7 @@
 // What one person may use, and what all people off the list may use together (docs/adr/0006-sign-in-is-open-with-limits.md).
 // Flisk's own people (ALLOWED_LOGINS) have no personal limits. Every number can be changed in wrangler.toml; "0" is a real limit.
-// The daily counts are approximate: they live in the free Cache API, one count per data centre, and two requests at the same
-// moment can count as one.
+// The daily counts are approximate: they live in the free Cache API, one count per data centre. Two requests at the same moment
+// can count as one there, so each isolate also remembers the totals that it wrote.
 import { onList } from './auth.js';
 
 const DEFAULTS = {
@@ -24,15 +24,28 @@ export const RESETS = 'The count starts again at 00:00 UTC.';
 const keyOf = (name, now) => new Request(`https://cap.invalid/${new Date(now).toISOString().slice(0, 10)}${name ? `/${name}` : ''}`);
 const cacheOf = () => globalThis.caches?.default;
 
+// The totals of this isolate for one day, per cache.
+const totals = new WeakMap();
+function totalsOf(cache, now) {
+  const day = new Date(now).toISOString().slice(0, 10);
+  if (totals.get(cache)?.day !== day) totals.set(cache, { day, m: new Map() });
+  return totals.get(cache).m;
+}
+
+// Nothing may be awaited between reading the isolate's total and writing it, or two requests get the same one.
 async function used(name, now, cache) {
-  return Number(await (await cache?.match(keyOf(name, now)))?.text().catch(() => 0)) || 0;
+  if (!cache) return 0;
+  const stored = Number(await (await cache.match(keyOf(name, now)))?.text().catch(() => 0)) || 0;
+  return Math.max(stored, totalsOf(cache, now).get(name) ?? 0);
 }
 
 // Adds n to today's count of `name` when it still fits under the cap, and says whether it did.
 export async function spend(name, cap, n = 1, now = Date.now(), cache = cacheOf()) {
   if (!cache) return true;
-  const total = (await used(name, now, cache)) + n;
+  const stored = await used(name, now, cache), mine = totalsOf(cache, now);
+  const total = Math.max(stored, mine.get(name) ?? 0) + n;
   if (total > cap) return false;
+  mine.set(name, total);
   await cache.put(keyOf(name, now), new Response(String(total), { headers: { 'cache-control': 'max-age=86400' } })).catch(() => {});
   return true;
 }
@@ -47,6 +60,9 @@ export async function ownerMayCount(env, owner, kind, n = 1, now = Date.now()) {
 
 // Reads of the numbers. One read is one query that no cache answered: src/stats.js, src/clicks.js and src/heatmap.js report each
 // one to env.onRead, and `handle` adds them up when the request is done.
+// D1 also counts every row that a query goes over, 5 million a day for all Flisk services: each 500 of them are one more read.
+export const rowReads = (rows) => Math.floor(rows / 500);
+
 export class LimitError extends Error {}
 
 export async function checkReads(env, login, now = Date.now()) {

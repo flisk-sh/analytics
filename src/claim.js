@@ -3,6 +3,8 @@
 import { isOrg } from './org.js';
 
 const FLISK = /(^|\.)(flisk\.si|flisk\.sh)$|^flisk-sh\.github\.io$/;
+// Flisk's own apps on Ship. Read the other way they would be apps of the GitHub account "sh".
+const FLISK_APP = /-flisk-sh(-[0-9a-f]{6})?$/;
 const APP = /^([a-z0-9][a-z0-9-]{1,38}[a-z0-9])\.app\.flisk\.si$/;
 
 // Addresses that many different sites live under. Not the whole Public Suffix List (thousands of names): only the ones people type.
@@ -32,7 +34,7 @@ function endsInOwner(slug, owner, max) {
 // says "it can be theirs", not "it is theirs".
 export function isTheirShipApp(login, domain) {
   const slug = APP.exec(domain)?.[1], owner = plain(login);
-  if (!slug || !owner) return false;
+  if (!slug || !owner || (FLISK_APP.test(slug) && owner !== 'flisk-sh')) return false;
   return endsInOwner(slug, owner, MAX) || (/-[0-9a-f]{6}$/.test(slug) && endsInOwner(slug.slice(0, -7), owner, SHORTENED));
 }
 
