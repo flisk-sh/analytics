@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { base64url } from 'jose';
 import { handle } from '../src/index.js';
 import { resetSitesCache } from '../src/ingest.js';
-import { limitedStats } from '../src/service-callers.js';
+import { CALLERS, limitedStats } from '../src/service-callers.js';
 import { signServiceJwt } from '../src/service-jwt.js';
 import { fakeEnv } from './helpers.js';
 
@@ -17,7 +17,7 @@ beforeAll(async () => {
   const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
   privateKey = base64url.encode(new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey)));
   const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
-  env = fakeEnv({ [`FS1_PUB_BUSINESS_${KID}`]: jwk.x });
+  env = fakeEnv({ [`FS1_PUB_BUSINESS_${KID}`]: jwk.x, [`FS1_PUB_PLATFORM_${KID}`]: jwk.x });
   env.sites.set('theirs.example', 'someone');
   // Analytics Engine: every query answers one row that fits all of them.
   globalThis.fetch = async () => Response.json({ data: [{ site: 'flisk.sh', t: '2026-12-21 00:00:00', last: '2026-12-21 10:11:12', k: '/', v: 3, pv: 5, uv: 3, visits: 4, sessions: 4, bounces: 1, dur: 30 }] });
@@ -119,4 +119,15 @@ test('only why person, only with the business key, and never from a browser', as
 
 test('GET /fs1/check answers 204 for a test token signed with the business key', async () => {
   expect((await call('/fs1/check', { action: 'check', why: 'cleanup' })).status).toBe(204);
+});
+
+test('Flisk Platform gets the same two reads, inside the same limits, and nothing more', async () => {
+  expect(CALLERS.platform).toEqual(CALLERS.business);
+  const { sites } = await (await call('/api/sites', { iss: 'platform' })).json();
+  expect(Object.keys(sites[0])).toEqual(['domain', 'total', 'previous', 'change', 'days']);
+  expect(Object.keys((await (await stats(GOOD, { iss: 'platform' })).json()).panels)).toEqual(['pages', 'channels']);
+  expect((await stats('site=flisk.sh&range=30d&parts=cities', { iss: 'platform' })).status).toBe(403);
+  expect((await stats('site=theirs.example&range=7d&parts=pages', { iss: 'platform' })).status).toBe(404);
+  expect((await call('/api/sites', { iss: 'platform', method: 'POST', action: 'add_site', body: '{"domain":"new.example"}' })).status).toBe(401);
+  expect((await call('/fs1/check', { iss: 'platform', action: 'check', why: 'cleanup' })).status).toBe(204);
 });

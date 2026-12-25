@@ -9,6 +9,8 @@ import { callersWithKeys, ServiceJwtError, serviceJwtOf, verifyServiceJwt } from
 // the page, and `only` holds which ranges and parts it may ask for. Widening them is a reviewed change here.
 export const CALLERS = {
   connectors: { actions: ['list_sites', 'site_stats', 'install_snippet', 'click_heatmap', 'stuck_visitors', 'add_site'], why: ['approved'] },
+  // Flisk Platform shows a person the visitors of the app they chose (ADR 0132 and platform ADR 0017), under the same limits as Business.
+  platform: { actions: ['list_sites', 'site_stats'], why: ['person'], only: { ranges: ['7d', '30d'], parts: ['pages', 'channels'] } },
   business: { actions: ['list_sites', 'site_stats'], why: ['person'], only: { ranges: ['7d', '30d'], parts: ['pages', 'channels'] } },
 };
 
