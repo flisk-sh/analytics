@@ -45,7 +45,7 @@ test('hero wording: totals are not shown as growth, and the 24-hour range reads 
   expect(js).not.toContain("<b>+'+fmt(x.v)");
   expect(js).toContain("</b> from '+esc(x.k)");
   expect(js).toContain("PRV={today:'24 hours before'");
-  expect(js).toContain('The same number of daily visitors as the ');
+  expect(js).toContain('The same number of visitors as the ');
 });
 
 test('the page never scrolls sideways', () => {

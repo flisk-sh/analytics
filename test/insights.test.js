@@ -57,7 +57,7 @@ describe('insights', () => {
   test('reads the busiest page from D1 once, and a D1 error keeps the numbers and the other sentences', async () => {
     const sql = async (q) => {
       if (q.includes('GROUP BY k')) return q.includes('blob1 AS k') ? [{ k: '/', v: '80' }, { k: '/docs', v: '2' }] : [];
-      return [{ uv: '90', pv: '100', visits: '95', v: '1' }];
+      return [{ pv: '100', visits: '95', v: '90' }];
     };
     const store = new Map();
     const cache = { match: async (r) => store.get(r.url)?.clone(), put: async (r, res) => { store.set(r.url, res); } };
@@ -78,10 +78,10 @@ describe('insights', () => {
     const sql = async (q) => {
       asked.push(q);
       if (q.includes('GROUP BY k')) return q.includes('blob1 AS k') ? [{ k: '/', v: '80' }, { k: '/docs', v: '2' }] : [];
-      return [{ uv: '90', pv: '100', visits: '95', v: '1' }];
+      return [{ pv: '100', visits: '95', v: '90' }];
     };
     const out = await siteStats({}, 'flisk.sh', '30d', ['pages', 'insights'], { sql, cache: null });
-    expect(out.insights.items[0]).toContain('80 daily visitors opened the home page');
+    expect(out.insights.items[0]).toContain('80 visitors opened the home page');
     expect(out.panels.insights).toBeUndefined();
     expect(asked.filter((q) => q.includes('blob1 AS k'))).toHaveLength(1);
   });

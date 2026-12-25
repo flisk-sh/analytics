@@ -13,31 +13,32 @@ test('empty days are filled with zero so the chart has no holes', () => {
   expect(s.at(-2).v).toBe(0);
 });
 
-test('site stats: the five overview queries, then one per panel, and a second call is served from cache', async () => {
+test('site stats: the seven overview queries, then one per panel, and a second call is served from cache', async () => {
   const seen = [];
   const sql = async (q) => {
     seen.push(q);
     if (q.includes('GROUP BY k')) return [{ k: 'GitHub', v: '5' }];
     if (q.includes('GROUP BY t')) return [];
+    if (q.startsWith('SELECT SUM(n) AS v')) return [{ v: '6' }];
     if (q.includes('FROM (SELECT')) return [{ sessions: '10', bounces: '4', dur: '132' }];
     if (q.includes("INTERVAL '5' MINUTE")) return [{ v: '3' }];
-    return [{ pv: '65', uv: '6', visits: '9' }];
+    return [{ pv: '65', visits: '9' }];
   };
   const cache = fakeCache();
   const out = await siteStats({}, 'flisk.sh', '30d', ['sources'], { sql, cache });
   expect(out.current).toEqual({ visitors: 6, visits: 9, pageviews: 65, viewsPerVisit: 7.22, bounceRate: 40, duration: 132 });
   expect(out.live).toBe(3);
   expect(out.panels.sources).toEqual([{ k: 'GitHub', v: 5 }]);
-  expect(seen).toHaveLength(6);
+  expect(seen).toHaveLength(8);
   await siteStats({}, 'flisk.sh', '30d', ['sources'], { sql, cache });
-  expect(seen).toHaveLength(6); // all cached
+  expect(seen).toHaveLength(8); // all cached
   await siteStats({}, 'flisk.sh', '30d', ['sources', 'pages'], { sql, cache });
-  expect(seen).toHaveLength(7); // only the new panel asked
+  expect(seen).toHaveLength(9); // only the new panel asked
   expect(seen.every((q) => q.includes("index1 = 'flisk.sh'") || q.includes('FROM ('))).toBe(true);
 });
 
 test('a refused subquery shows dashes for bounce and duration instead of failing', async () => {
-  const sql = async (q) => { if (q.includes('FROM (SELECT')) throw new Error('nope'); if (q.includes('GROUP BY t')) return []; return [{ pv: 1, uv: 1, visits: 1, v: 0 }]; };
+  const sql = async (q) => { if (q.includes('AS bounces')) throw new Error('nope'); if (q.includes('GROUP BY t')) return []; return [{ pv: 1, uv: 1, visits: 1, v: 0 }]; };
   const out = await siteStats({}, 'flisk.sh', 'today', [], { sql, cache: fakeCache() });
   expect(out.current.bounceRate).toBeNull();
   expect(out.current.duration).toBeNull();
@@ -60,12 +61,12 @@ test('a domain that could break out of the SQL string is refused before any quer
   expect(asked).toBe(0);
 });
 
-test('the sites page asks for every site at once: one query each for this month, the month before, languages and served paths', async () => {
+test('the sites page asks for every site at once: one query each for the days and the total of this month and the month before, languages and served paths', async () => {
   const now = Date.now();
   let n = 0;
   const sql = async (q) => { n++; return [q.includes("<= NOW() - INTERVAL '30'") ? { site: 'flisk.sh', t: day(45, now), v: '2' } : { site: 'flisk.sh', t: day(0, now), v: '4' }]; };
   const out = await sitesOverview({}, ['flisk.sh', 'chat.flisk.si'], { sql, cache: fakeCache() });
-  expect(n).toBe(4); // not one per site
+  expect(n).toBe(6); // not one per site
   expect(out.find((s) => s.domain === 'flisk.sh')).toMatchObject({ total: 4, previous: 2, change: 100 });
   expect(out.find((s) => s.domain === 'chat.flisk.si')).toMatchObject({ total: 0, change: null });
   expect(out[0].days).toHaveLength(30);

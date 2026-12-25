@@ -41,8 +41,9 @@ test('the visitor languages panel counts visitors per browser language with thei
   const sql = async (q) => {
     seen.push(q);
     if (q.includes('blob16 AS k')) return [{ k: 'nl', v: '6' }, { k: 'de', v: '2' }];
+    if (q.startsWith('SELECT SUM(n) AS v')) return [{ v: '10' }];
     if (q.includes('GROUP BY t') || q.includes('FROM (SELECT')) return [];
-    return [{ pv: '10', uv: '10', visits: '10' }];
+    return [{ pv: '10', visits: '10' }];
   };
   const out = await siteStats({}, 'fleet.flisk.si', '30d', ['visitorlangs'], { sql, cache: cache() });
   expect(out.panels.visitorlangs).toEqual([{ k: 'Dutch', code: 'nl', flag: '🇳🇱', v: 6, n: '60%' }, { k: 'German', code: 'de', flag: '🇩🇪', v: 2, n: '20%' }]);

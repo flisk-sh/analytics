@@ -36,13 +36,13 @@ function homeStop({ pages = [] }) {
   const next = pages.find((p) => p.k !== '/' && !/^\/[a-z]{2}(-[A-Za-z]{2})?\/?$/.test(p.k));
   if (!home || !next || home.v < MIN_VISITORS || next.v >= home.v * 0.15) return null;
   const other = next.v < MIN_NAMED ? `No other page got more than ${fmt(next.v)}.` : `The next most opened page, ${next.k}, got ${fmt(next.v)}.`;
-  return `${fmt(home.v)} daily visitors opened the home page. ${other} Make the next step easier to see.`;
+  return `${fmt(home.v)} visitors opened the home page. ${other} Make the next step easier to see.`;
 }
 
 function topSource({ sources = [], visitors }) {
   const top = sources.find((s) => !/^direct/i.test(s.k));
   if (!top || top.v < 10 || top.v < visitors * 0.2) return null;
-  return `${top.k} sent ${fmt(top.v)} of ${fmt(visitors)} daily visitors, more than any other source. Improve the page that links to you there.`;
+  return `${top.k} sent ${fmt(top.v)} of ${fmt(visitors)} visitors, more than any other source. Improve the page that links to you there.`;
 }
 
 function topExit({ links = [] }) {
@@ -60,7 +60,7 @@ function deadClicks({ clicks }) {
 
 export function insights(overview, lists) {
   const visitors = overview.current?.visitors || 0;
-  if (visitors < MIN_VISITORS) return { items: [], note: `Not enough data yet: insights start at ${MIN_VISITORS} daily visitors.` };
+  if (visitors < MIN_VISITORS) return { items: [], note: `Not enough data yet: insights start at ${MIN_VISITORS} visitors.` };
   const bots = botBuckets(overview.series);
   const spoiled = bots.length > 0 && sum(bots) >= sum(overview.series) * BOT_SHARE;
   const all = { ...lists, visitors, bots, spoiled };
