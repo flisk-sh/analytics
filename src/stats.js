@@ -60,9 +60,17 @@ export const withHidden = (sql, cond) => (cond ? sql.replaceAll(`FROM ${DATASET}
 export const FAKE_SOURCES = ['aocr.org'];
 const NOT_FAKE = `NOT (blob2 IN (${FAKE_SOURCES.map(lit).join(', ')}))`;
 
+// Networks that scrapers rent addresses from, so that a script looks like a person at home (docs/adr/0007). The names are
+// parts of what Cloudflare calls the network, in lower case.
+// RCN is an internet provider with customers at home on its own AS6079; its name on the numbers of other carriers is not.
+// People use some of these too, so a name is not enough: only a desktop Linux browser that came from nowhere is left out.
+// The records stay, so removing a name brings its visits back.
+export const PROXY_NETWORKS = ['%code200%', '%bright data%', '%egihosting%', '%cloudfanatic%', '%core ip solutions%', '%aviationai%', '%aviation re %', '%subnet digital%', '%wookra%', '%ace data centers%', 'as3257 rcn', 'as4637 rcn'];
+export const NOT_PROXY = `NOT (blob6 = 'Linux' AND blob7 = 'Desktop' AND blob2 = 'Direct / None' AND (${PROXY_NETWORKS.map((n) => `lower(blob19) LIKE '${n}'`).join(' OR ')}))`;
+
 export async function runSql(env, sql, fetchImpl = fetch) {
   // The owner's rule goes on last, so it reads first after WHERE.
-  sql = withHidden(withHidden(sql, NOT_FAKE), await hiddenFilter(env, Date.now(), sql));
+  sql = withHidden(withHidden(sql, `${NOT_FAKE} AND ${NOT_PROXY}`), await hiddenFilter(env, Date.now(), sql));
   env.onRead?.(); // one of the day's SQL reads (src/limits.js)
   const post = (q) => fetchImpl(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/analytics_engine/sql`, {
     method: 'POST',
