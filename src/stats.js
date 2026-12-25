@@ -81,9 +81,18 @@ const NOT_FAKE = `NOT (blob2 IN (${FAKE_SOURCES.map(lit).join(', ')}))`;
 export const PROXY_NETWORKS = ['%code200%', '%bright data%', '%egihosting%', '%cloudfanatic%', '%core ip solutions%', '%aviationai%', '%aviation re %', '%subnet digital%', '%wookra%', '%ace data centers%', 'as3257 rcn', 'as4637 rcn'];
 export const NOT_PROXY = `NOT (blob6 = 'Linux' AND blob7 = 'Desktop' AND blob2 = 'Direct / None' AND (${PROXY_NETWORKS.map((n) => `lower(blob19) LIKE '${n}'`).join(' OR ')}))`;
 
+// Bot floods from before network names were stored: a site, and the hours of the flood (UTC). Only desktop visits that came
+// from nowhere are left out, so a person who followed a link or used a phone in those hours still counts.
+// tools.flisk.si: about 2,570 visitors from over 50 countries in nine hours, then about 1,020 from China, nearly all on the home page.
+export const FLOODS = [
+  { site: 'tools.flisk.si', from: '2026-12-02 00:00:00', to: '2026-12-02 09:00:00' },
+  { site: 'tools.flisk.si', from: '2026-12-03 23:00:00', to: '2026-12-04 11:00:00' },
+];
+export const NOT_FLOOD = FLOODS.map((f) => `NOT (index1 = ${lit(f.site)} AND blob2 = 'Direct / None' AND blob7 = 'Desktop' AND timestamp >= toDateTime('${f.from}') AND timestamp < toDateTime('${f.to}'))`).join(' AND ');
+
 export async function runSql(env, sql, fetchImpl = fetch) {
   // The owner's rule goes on last, so it reads first after WHERE.
-  sql = withHidden(withHidden(sql, `${NOT_FAKE} AND ${NOT_PROXY}`), await hiddenFilter(env, Date.now(), sql));
+  sql = withHidden(withHidden(sql, `${NOT_FAKE} AND ${NOT_PROXY} AND ${NOT_FLOOD}`), await hiddenFilter(env, Date.now(), sql));
   env.onRead?.(); // one of the day's SQL reads (src/limits.js)
   const post = (q) => fetchImpl(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/analytics_engine/sql`, {
     method: 'POST',
@@ -258,7 +267,7 @@ async function busiestClicks(env, site, w, page, cache) {
 
 // Each piece (the overview, then every panel) is cached on its own, so opening another tab costs one query, not seven.
 export async function cached(cache, name, ttl, make) {
-  const key = new Request(`https://stats.invalid/v4/${name}`);
+  const key = new Request(`https://stats.invalid/v5/${name}`);
   const hit = await cache?.match(key);
   if (hit) return hit.json();
   const value = await make();

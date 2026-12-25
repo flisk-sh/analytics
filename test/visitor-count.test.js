@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { beforeEach, expect, test } from 'bun:test';
 import { handleBeacon, resetSitesCache } from '../src/ingest.js';
-import { sitesOverview, siteStats, visitorsSql } from '../src/stats.js';
+import { NOT_FLOOD, runSql, sitesOverview, siteStats, visitorsSql } from '../src/stats.js';
 import { beacon, fakeCache, fakeEnv } from './helpers.js';
 import { trackerSrc } from './tracker-src.js';
 
@@ -71,4 +71,16 @@ test('a.js: #flisk-ignore stops counting this browser until #flisk-count, with n
   expect(run('')).toBe(0);
   expect(run('#flisk-count')).toBe(1);
   expect(run('')).toBe(1);
+});
+
+test('the bot flood on tools.flisk.si is left out; a link, a phone, another hour and another site are kept', async () => {
+  let sent = '';
+  await runSql(fakeEnv(), "SELECT 1 FROM flisk_analytics WHERE index1 = 'tools.flisk.si'", async (_, init) => { sent = init.body; return Response.json({ data: [] }); });
+  expect(sent).toContain(NOT_FLOOD);
+  const db = new Database(':memory:');
+  const flood = ['tools.flisk.si', 'Direct / None', 'Desktop', '2026-12-02 02:10:00'];
+  const kept = [['ranker.flisk.si', ...flood.slice(1)], [flood[0], 'GitHub', ...flood.slice(2)], [...flood.slice(0, 2), 'Mobile', flood[3]], [...flood.slice(0, 3), '2026-12-02 09:00:00']];
+  db.exec('CREATE TABLE v (index1, blob2, blob7, timestamp)');
+  for (const r of [flood, [...flood.slice(0, 3), '2026-12-04 05:00:00'], ...kept]) db.query('INSERT INTO v VALUES (?,?,?,?)').run(...r);
+  expect(db.query(`SELECT * FROM v WHERE ${NOT_FLOOD.replace(/toDateTime\(('[^']+')\)/g, '$1')}`).values()).toEqual(kept);
 });
