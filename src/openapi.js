@@ -48,6 +48,8 @@ export function openapi(origin) {
       '/api/search': { get: { operationId: 'searchVisits', summary: 'Find visits', description: 'The newest 50 pageviews, link clicks and custom events of the last 30 days in which every word of q is found: network (AS47898 or a name), country, region, city, page, source, referrer, campaign, link, event, browser or system.',
         parameters: [{ name: 'q', in: 'query', required: true, description: 'One to five words, such as "AS47898" or "poland firefox"', schema: { type: 'string' } }, { name: 'site', in: 'query', description: 'One of your domains; empty for all of them', schema: { type: 'string' } }],
         responses: { 200: ok('{ words, truncated, events: [{ site, t, kind, path, target, source, country, city, browser, os, network }] }'), ...common } } },
+      '/api/visitors': { get: { operationId: 'activeVisitors', summary: 'Active visitors (not open to keys)', description: 'Only for the people who run Flisk, signed in with a browser. An API key gets 403.',
+        parameters: [], responses: { 200: ok('{ days, truncated, visitors }'), 403: error, ...common } } },
       '/api/logs': { get: { operationId: 'eventLog', summary: 'The newest events', description: 'Pageviews, link clicks and custom events of the last 7 days, newest first.', parameters: [site,
         { name: 'limit', in: 'query', description: 'How many events, at most 100', schema: { type: 'integer' } },
         { name: 'kind', in: 'query', description: 'pageview, click or event; empty for all', schema: { type: 'string' } }],
