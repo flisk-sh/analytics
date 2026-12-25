@@ -14,6 +14,13 @@ export const isHome = (path) => /^\/([a-z]{2}(-[A-Za-z]{2,4})?\/?)?$/.test(path)
 const ms = (t) => Date.parse(`${String(t).slice(0, 19).replace(' ', 'T')}Z`);
 const kindOf = (r) => (r.kind === 'click' || r.kind === 'event' ? r.kind : 'pageview');
 
+/** The same 12 signs for the same problem, so that a fix can name it (flisk-sh/gel ADR 0064). Not a secret: two 32-bit FNV-1a sums. */
+export function issueId({ site, code, what, path }) {
+  const sum = (h, text) => { for (const c of new TextEncoder().encode(text)) h = Math.imul(h ^ c, 0x01000193) >>> 0; return h.toString(16).padStart(8, '0'); };
+  const text = [site, code, what, path].join('|');
+  return (sum(0x811c9dc5, text) + sum(0x9747b28c, text)).slice(0, 12);
+}
+
 /** The steps in time order, with a page that was counted twice in a moment taken once. */
 export function cleanSteps(steps) {
   const out = [], seen = new Map();
@@ -88,14 +95,15 @@ export function issuesOf(rows) {
   return list.filter((i) => i.code !== 'pressed_again' || !nowhere.has(`${i.site}|${i.what}|${i.path}`))
     .sort((a, b) => KINDS[b.code].rank * 10 + Math.min(b.people, 9) * 5 - KINDS[a.code].rank * 10 - Math.min(a.people, 9) * 5 || b.times - a.times)
     .slice(0, MAX_ISSUES)
-    .map((i) => ({ ...i, title: KINDS[i.code].title, text: KINDS[i.code].say(i) }));
+    .map((i) => ({ id: issueId(i), ...i, title: KINDS[i.code].title, text: KINDS[i.code].say(i) }));
 }
 
 // The public list for GEL, only of Flisk's own sites. An address can hold a name or a private link, so a part of a path that is not plain
 // lower-case words becomes *. A name of a button is ours and has a fixed shape; anything else is left out.
 export const publicPath = (path) => String(path).split('/').map((p) => (p === '' || /^[a-z]+(-[a-z]+)*$/.test(p) ? p : '*')).join('/').slice(0, 120);
-const FOR_GEL = new Set(['failed', 'button_goes_nowhere', 'pressed_again']);
+const OURS = /^([a-z0-9-]+\.)?flisk\.(si|sh)$/;
+const publicWhat = (i) => (i.code === 'looked_for_help' ? publicPath(i.what) : i.what);
 export function publicIssues(issues) {
-  return issues.filter((i) => FOR_GEL.has(i.code) && (/^flisk\.(si|sh)$/.test(i.site) || /^[a-z0-9-]+\.flisk\.(si|sh)$/.test(i.site)) && /^[a-z0-9_-]{1,40}$/.test(i.what))
-    .map(({ site, code, what, path, people, times, last }) => ({ site, code, what, path: publicPath(path), people, times, last }));
+  return issues.filter((i) => OURS.test(i.site) && (i.code === 'page_again' || i.code === 'looked_for_help' || /^[a-z0-9_-]{1,40}$/.test(i.what)))
+    .map((i) => ({ id: i.id, site: i.site, code: i.code, what: publicWhat(i), path: publicPath(i.path), people: i.people, times: i.times, last: i.last }));
 }

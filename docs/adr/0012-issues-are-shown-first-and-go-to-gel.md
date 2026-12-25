@@ -11,15 +11,18 @@ of the six most active visitors:
   had a problem.
 - Early in December about one page view in ten was counted twice by an old tracker, which made more false signs.
 
-So analytics now shows **Issues**: problems, not people. Each says the page, the button, how many people and when, and has a button that copies a
-request to fix it. It is the first thing on the sites page, on a site's page and on Active visitors. The kinds, strongest first: something
+So analytics now shows **Issues**: problems, not people. Each says the page, the button, how many people and when, and says
+what GEL does about it. It is the first thing on the sites page, on a site's page and on Active visitors. The kinds, strongest first: something
 failed; a button leads nowhere (the same page opens within three seconds); pressed again and again; a page opened again and again; people
 looked for help (from two people on).
 
 A page counted twice within two seconds is taken once. The home page is no sign, and many pages or one look at the FAQ no longer marks a visitor.
 
-**GEL** reads `GET /api/issues` and gives the first three kinds to the task that fixes red repositories (flisk-sh/gel ADR 0064). That address is public,
-so it needs no key. It has only Flisk's own sites, and only site, kind, button, page, people, times and the last time. A part of a path that
+**GEL fixes them by itself.** It reads `GET /api/issues` every hour, and its fixer knows from a guide how to fix each kind
+([flisk-sh/gel ADR 0064](https://github.com/flisk-sh/gel/blob/main/docs/adr/0064-gel-fixes-what-visitors-run-into.md)). The card shows how far it is: on its list, fixing with a link to the pull request, fixed,
+checked, or your choice. Nobody copies anything. A button to copy a request stays only for a site that is not Flisk's, which GEL cannot change. Each issue has an
+id that stays the same, so a fix can name it. That address is public,
+so it needs no key. It has only Flisk's own sites, and only id, site, kind, button, page, people, times and the last time. A part of a path that
 is not plain words becomes `*`, because an address can hold a name or a private link.
 
 ## Considered options
@@ -27,11 +30,12 @@ is not plain words becomes `*`, because an address can hold a name or a private 
 - **Give GEL a key or a signed token.** Rejected: a new right to read visits, for facts that can be public.
 - **A model that writes the insights.** Rejected: it costs money for each view and can invent a cause. The rules name what happened; the agent that
   fixes it looks for the cause.
-- **Give GEL the weak kinds too.** Rejected: "people looked for help" is a question about the text, and an agent would change pages for nothing.
+- **A request to copy for every issue.** That was the first version. Rejected: the owner had to carry it to an agent.
+- **Ask GitHub for the status through our Worker.** Rejected: the page reads GEL's public file itself, which costs no Worker request.
 
 ## Consequences
 
-- An issue stays until it is seven days old, also when it was fixed. The request to fix says to check the live site first.
+- An issue stays until it is seven days old, also when it was fixed. The status then says so.
 - Only buttons with an event are seen (`data-flisk-event`, `data-cta`).
 - Anybody can see which buttons of Flisk's sites have a fault, and can make a false one by pressing. The words in the list are ours, so nobody can
   put text for an agent in it.
