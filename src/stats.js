@@ -88,11 +88,12 @@ export const FLOODS = [
   { site: 'tools.flisk.si', from: '2026-12-02 00:00:00', to: '2026-12-02 09:00:00' },
   { site: 'tools.flisk.si', from: '2026-12-03 23:00:00', to: '2026-12-04 11:00:00' },
 ];
-export const NOT_FLOOD = FLOODS.map((f) => `NOT (index1 = ${lit(f.site)} AND blob2 = 'Direct / None' AND blob7 = 'Desktop' AND timestamp >= toDateTime('${f.from}') AND timestamp < toDateTime('${f.to}'))`).join(' AND ');
+// Only for the sites that this query names, so the others' queries do not get longer.
+export const notFlood = (sql) => FLOODS.filter((f) => sql.includes(`'${f.site}'`)).map((f) => ` AND NOT (index1 = ${lit(f.site)} AND blob2 = 'Direct / None' AND blob7 = 'Desktop' AND timestamp >= toDateTime('${f.from}') AND timestamp < toDateTime('${f.to}'))`).join('');
 
 export async function runSql(env, sql, fetchImpl = fetch) {
   // The owner's rule goes on last, so it reads first after WHERE.
-  sql = withHidden(withHidden(sql, `${NOT_FAKE} AND ${NOT_PROXY} AND ${NOT_FLOOD}`), await hiddenFilter(env, Date.now(), sql));
+  sql = withHidden(withHidden(sql, `${NOT_FAKE} AND ${NOT_PROXY}${notFlood(sql)}`), await hiddenFilter(env, Date.now(), sql));
   env.onRead?.(); // one of the day's SQL reads (src/limits.js)
   const post = (q) => fetchImpl(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/analytics_engine/sql`, {
     method: 'POST',
