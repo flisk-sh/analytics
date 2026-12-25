@@ -282,24 +282,24 @@ describe('daily limit of reads', () => {
   const stats = '/api/stats?site=a.example';
   const mine = (over) => openEnv(over, { 'a.example': 'ada', 'flisk.sh': 'odykyi' });
   test('counts queries, not answers from the cache, and says in words when it is over', async () => {
-    const env = mine({ PERSON_READS_PER_DAY: '9' });
+    const env = mine({ PERSON_READS_PER_DAY: '11' });
     const { token } = await createToken(env, 'ada', 'agent');
     expect((await as(env, 'ada', stats)).status).toBe(200);
-    expect(queries).toBe(9); // totals 4, current visitors 1, lists 4
+    expect(queries).toBe(11); // totals 6, current visitors 1, lists 4
     const over = await as(env, 'ada', stats);
     expect(over.status).toBe(429);
-    expect(await over.json()).toMatchObject({ code: 'daily_limit', error: 'You reached the daily limit of 9 reads of your numbers. The count starts again at 00:00 UTC. Your visitors are still counted.' });
+    expect(await over.json()).toMatchObject({ code: 'daily_limit', error: 'You reached the daily limit of 11 reads of your numbers. The count starts again at 00:00 UTC. Your visitors are still counted.' });
     for (const path of ['/api/clicks', '/api/heatmap', '/api/endowment', '/api/stuck', '/api/logs']) expect((await withKey(env, token, `${path}?site=a.example`)).status, path).toBe(429);
     for (const tool of ['site_stats', 'stuck_visitors', 'click_heatmap']) {
       const r = await mcp(env, token, tool, { site: 'a.example' });
       expect(r.isError, tool).toBe(true);
-      expect(r.content[0].text).toContain('daily limit of 9 reads');
+      expect(r.content[0].text).toContain('daily limit of 11 reads');
     }
     // The sites are still listed, with the reason.
     const list = await (await as(env, 'ada', '/api/sites')).json();
     expect(list).toMatchObject({ limit: true, sites: [{ domain: 'a.example' }] });
     expect(JSON.parse((await mcp(env, token, 'list_sites')).content[0].text).note).toContain('daily limit');
-    expect(queries).toBe(9);
+    expect(queries).toBe(11);
     // Flisk's own people go on.
     expect((await as(env, 'odykyi', '/api/stats?site=flisk.sh')).status).toBe(200);
   });
@@ -337,7 +337,7 @@ describe('daily limit of reads', () => {
     globalThis.fetch = async (url, init) => Response.json({ data: /blob1 AS k/.test(init.body) ? [{ k: '/', v: 1 }] : [] });
     env.DB.db.query("INSERT INTO clicks (site, day, page, dev, x, y, kind) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000) SELECT 'a.example', ?, '/', 'mobile', 1, 1, 'ctl' FROM n").run(new Date().toISOString().slice(0, 10));
     await as(env, 'ada', '/api/stats?site=a.example&parts=insights');
-    expect(used()).toBe(8 + 10); // eight SQL reads, and 5,000 rows
+    expect(used()).toBe(10 + 10); // ten SQL reads, and 5,000 rows
   });
   test('the heatmap of both devices reads only the days it was asked for', async () => {
     const env = mine();
@@ -364,10 +364,10 @@ describe('daily limit of reads', () => {
     const env = mine();
     const used = () => Number(cache.m.get(`https://cap.invalid/${new Date().toISOString().slice(0, 10)}/reads/ada`) ?? 0);
     await as(env, 'ada', stats); await as(env, 'ada', stats);
-    expect(used()).toBe(9);
+    expect(used()).toBe(11);
     const { token } = await createToken(env, 'ada', 'agent');
     await mcp(env, token, 'click_heatmap', { site: 'a.example' });
-    expect(used()).toBe(16);
+    expect(used()).toBe(18);
   });
   test('all people off the list share a part of the reads', async () => {
     const env = mine({ OPEN_READS_PER_DAY: '10' });

@@ -1,23 +1,44 @@
+import { Database } from 'bun:sqlite';
 import { beforeEach, expect, test } from 'bun:test';
 import { handleBeacon, resetSitesCache } from '../src/ingest.js';
-import { sitesOverview, siteStats } from '../src/stats.js';
+import { sitesOverview, siteStats, visitorsSql } from '../src/stats.js';
 import { beacon, fakeCache, fakeEnv } from './helpers.js';
 import { trackerSrc } from './tracker-src.js';
 
 beforeEach(() => resetSitesCache());
 
-test('the sites list and the site view count the same thing: the daily hash over the same pageview window, never the city', async () => {
+test('the sites list and the site view count visitors with the same query, over the same pageview window', async () => {
   const seen = [];
   const sql = async (q) => { seen.push(q); return []; };
   await siteStats({}, 'flisk.sh', '30d', ['sources', 'visitorlangs'], { sql, cache: fakeCache() });
   await sitesOverview({}, ['flisk.sh'], { sql, cache: fakeCache() });
-  for (const q of seen) { expect(q).not.toContain('blob12'); expect(q).not.toContain('${'); }
-  const view = seen.find((q) => q.includes('AS uv'));
-  const list = seen.find((q) => q.includes('AS last'));
-  for (const q of [view, list]) {
-    expect(q).toContain('COUNT(DISTINCT blob8)');
-    expect(q).toContain("blob14 = '' AND timestamp > NOW() - INTERVAL '30' DAY");
-  }
+  for (const q of seen) expect(q).not.toContain('${');
+  const now = "timestamp > NOW() - INTERVAL '30' DAY";
+  expect(seen).toContain(visitorsSql(`FROM flisk_analytics WHERE index1 = 'flisk.sh' AND blob14 = '' AND ${now}`));
+  expect(seen).toContain(visitorsSql(`FROM flisk_analytics WHERE index1 IN ('flisk.sh') AND blob14 = '' AND ${now}`, { site: 'index1' }));
+});
+
+// The query itself, run on SQLite: only the names of two functions differ from Analytics Engine.
+function count(visits, by) {
+  const db = new Database(':memory:');
+  db.exec('CREATE TABLE flisk_analytics (timestamp TEXT, blob4, blob5, blob6, blob7, blob8, blob12, blob16, blob19)');
+  for (const v of visits) db.query('INSERT INTO flisk_analytics VALUES (?,?,?,?,?,?,?,?,?)').run(v.day, 'Poland', v.browser || 'Firefox', 'Windows', 'Desktop', v.hash, 'Warsaw', v.lang || 'pl', v.net ?? 'AS208172 Warsaw');
+  const q = visitorsSql('FROM flisk_analytics WHERE 1 = 1', by).replaceAll("toStartOfInterval(timestamp, INTERVAL '1' DAY)", 'date(timestamp)').replace('CEIL(COUNT(DISTINCT blob8) /', 'CEIL(COUNT(DISTINCT blob8) * 1.0 /');
+  return db.query(q).all();
+}
+test('one person on two days is one visitor, in the total and in the languages', () => {
+  const visits = [{ day: '2026-12-24', hash: 'a' }, { day: '2026-12-25', hash: 'b' }];
+  expect(count(visits)).toEqual([{ v: 1 }]);
+  expect(count(visits, { k: 'blob16' })).toEqual([{ k: 'pl', v: 1 }]);
+});
+test('different people stay different: many on one network, another browser, two languages of one person', () => {
+  const crowd = ['2026-12-24', '2026-12-25'].flatMap((day) => Array.from({ length: 50 }, (_, i) => ({ day, hash: `${day}-${i}` })));
+  expect(count(crowd)).toEqual([{ v: 50 }]);
+  expect(count([{ day: '2026-12-24', hash: 'a' }, { day: '2026-12-25', hash: 'b', browser: 'Chrome' }])).toEqual([{ v: 2 }]);
+  expect(count([{ day: '2026-12-24', hash: 'a' }, { day: '2026-12-24', hash: 'a', lang: 'en' }])).toEqual([{ v: 1 }]);
+});
+test('visits without a network name are not put together', () => {
+  expect(count([{ day: '2026-12-20', hash: 'a', net: '' }, { day: '2026-12-21', hash: 'b', net: '' }])).toEqual([{ v: 2 }]);
 });
 
 test('scripts dressed as browsers and hosting networks are not counted', async () => {

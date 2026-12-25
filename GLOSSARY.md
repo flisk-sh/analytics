@@ -5,7 +5,8 @@ Counts visits to websites without following the people who make them, and shows 
 ## Language
 
 **Visitor**:
-A person who opens a tracked site. A visitor is known for one day only: the same person tomorrow is a new visitor.
+A person who opens a tracked site. A visitor is known for one day only. A total over more days estimates how many
+people came, from their network, place and kind of browser, and counts someone who comes back once.
 _Avoid_: user, unique user
 
 **Owner**:

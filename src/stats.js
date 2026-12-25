@@ -8,9 +8,22 @@ import { countryFlag, flagOf, languagesToAdd, nameOf, suggestLanguages } from '.
 import { isOrg, siteName } from './org.js';
 
 export const DATASET = 'flisk_analytics';
-// A visitor is the daily hash (blob8, see visitorHash in ingest.js). It changes every day, so a distinct count over
-// several days is the daily visitors added up: someone who comes back tomorrow counts again. The cabinet says "daily visitors".
+// The daily hash (blob8, see visitorHash in ingest.js) tells visitors apart within one day. It changes every day, so on its own it
+// counts someone who comes back tomorrow again.
 const VISITOR = 'blob8';
+// Visitors over several days, with a person who comes back counted once (docs/adr/0008). No visit is tied to a person: visits are
+// put in groups of the same network, place and kind of browser, and a group counts as many visitors as it had on an average day
+// that it was seen. One person on three days is 1; fifty customers of one provider every day are 50.
+// A visit stored without a network name (before December 23, 2026) says too little, so it is a group of its own.
+// The browser's language is not in the group: one visitor can send two, and would then count twice.
+const GROUP = ['blob4', 'blob12', 'blob5', 'blob6', 'blob7', `IF(blob19 = '', ${VISITOR}, blob19)`];
+/** One query: visitors as `v`, per `by` ({ name: column }) when given. `from` is the FROM and WHERE part. */
+export function visitorsSql(from, by = {}, tail = '') {
+  const names = Object.keys(by), g = GROUP.map((_, i) => `g${i}`);
+  const cols = [...names.map((n) => `${by[n]} AS ${n}`), ...GROUP.map((c, i) => `${c} AS g${i}`)];
+  // Analytics Engine takes one subquery, not two, so this is the average day and not the busiest.
+  return `SELECT ${[...names, 'SUM(n) AS v'].join(', ')} FROM (SELECT ${cols.join(', ')}, CEIL(COUNT(DISTINCT ${VISITOR}) / COUNT(DISTINCT toStartOfInterval(timestamp, INTERVAL '1' DAY))) AS n ${from} GROUP BY ${[...names, ...g].join(', ')})${names.length ? ` GROUP BY ${names.join(', ')}` : ''}${tail}`;
+}
 // The longest a visit counts for in the average visit duration, in seconds.
 export const VISIT_CAP = 1800;
 export const RANGES = { today: { n: 1, step: 'HOUR', ttl: 60 }, '7d': { n: 7, step: 'DAY', ttl: 300 }, '30d': { n: 30, step: 'DAY', ttl: 600 }, '12m': { n: 365, step: 'WEEK', ttl: 3600 } };
@@ -143,8 +156,8 @@ export function fillBuckets(rows, step, count, now = Date.now()) {
   }
   return out;
 }
-// Daily rows added up into weeks that start on Monday, as toStartOfInterval would. Daily visitors are added up day by day
-// anyway, so the weekly number is the same "daily visitors" the tiles show.
+// Daily rows added up into weeks that start on Monday, as toStartOfInterval would. So a bar of the chart counts
+// a person once a day, and the tiles count them once.
 export function weeksOf(rows) {
   const by = new Map();
   for (const r of rows) {
@@ -163,9 +176,11 @@ export function fillSeries(rows, range, now = Date.now()) {
 
 async function overview(env, site, w, sql) {
   const { step } = w;
-  const [cur, prev, series, sess] = await Promise.all([
-    sql(`SELECT SUM(_sample_interval) AS pv, COUNT(DISTINCT ${VISITOR}) AS uv, COUNT(DISTINCT blob9) AS visits ${base(site, win(w))}`),
-    sql(`SELECT SUM(_sample_interval) AS pv, COUNT(DISTINCT ${VISITOR}) AS uv, COUNT(DISTINCT blob9) AS visits ${base(site, win(w, true))}`),
+  const [cur, prev, people, peopleBefore, series, sess] = await Promise.all([
+    sql(`SELECT SUM(_sample_interval) AS pv, COUNT(DISTINCT blob9) AS visits ${base(site, win(w))}`),
+    sql(`SELECT SUM(_sample_interval) AS pv, COUNT(DISTINCT blob9) AS visits ${base(site, win(w, true))}`),
+    sql(visitorsSql(base(site, win(w)))),
+    sql(visitorsSql(base(site, win(w, true)))),
     // Analytics Engine has no WEEK unit ("unsupported time unit: WEEK"): weeks are days added up, below.
     sql(`SELECT toStartOfInterval(timestamp, INTERVAL '1' ${step === 'WEEK' ? 'DAY' : step}) AS t, COUNT(DISTINCT ${VISITOR}) AS v, SUM(_sample_interval) AS pv, COUNT(DISTINCT blob9) AS vs ${base(site, win(w))} GROUP BY t ORDER BY t`),
     // Bounce and duration need a subquery. If Analytics Engine refuses it these two show a dash instead of failing the page.
@@ -175,18 +190,18 @@ async function overview(env, site, w, sql) {
     sql(`SELECT COUNT() AS sessions, SUM(IF(pv = 1, 1, 0)) AS bounces, AVG(IF(dur > ${VISIT_CAP}, ${VISIT_CAP}, dur)) AS dur FROM (SELECT blob9 AS sid, SUM(_sample_interval) AS pv, toUnixTimestamp(MAX(timestamp)) - toUnixTimestamp(MIN(timestamp)) AS dur ${base(site, win(w))} AND blob9 != '' GROUP BY sid)`).catch(() => null),
   ]);
   const a = cur[0] || {}, p = prev[0] || {};
-  const metrics = (x, s) => {
+  const metrics = (x, v, s) => {
     const pv = num(x.pv), visits = num(x.visits);
     // No visits or no sessions is no data: null, never 0, so the page shows a dash and deltas stay honest.
     const sessions = s ? num(s.sessions) : 0;
-    return { visitors: num(x.uv), visits, pageviews: pv, viewsPerVisit: visits ? +(pv / visits).toFixed(2) : null,
+    return { visitors: num(v[0]?.v), visits, pageviews: pv, viewsPerVisit: visits ? +(pv / visits).toFixed(2) : null,
       bounceRate: sessions ? Math.round((num(s.bounces) / sessions) * 100) : null, duration: sessions ? Math.round(num(s.dur)) : null };
   };
-  return { current: metrics(a, sess?.[0]), previous: metrics(p, null), step: step.toLowerCase(), from: w.from ?? null, to: w.to ?? null, series: fillBuckets(step === 'WEEK' ? weeksOf(series) : series, step, w.count, w.end) };
+  return { current: metrics(a, people, sess?.[0]), previous: metrics(p, peopleBefore, null), step: step.toLowerCase(), from: w.from ?? null, to: w.to ?? null, series: fillBuckets(step === 'WEEK' ? weeksOf(series) : series, step, w.count, w.end) };
 }
 
 async function languages(site, w, sql) {
-  const top = (col, limit) => sql(`SELECT ${col} AS k, COUNT(DISTINCT ${VISITOR}) AS v ${base(site, win(w))} AND ${col} != '' GROUP BY k ORDER BY v DESC LIMIT ${limit}`).then((r) => r.map((x) => ({ k: String(x.k), v: num(x.v) })));
+  const top = (col, limit) => sql(visitorsSql(`${base(site, win(w))} AND ${col} != ''`, { k: col }, ` ORDER BY v DESC LIMIT ${limit}`)).then((r) => r.map((x) => ({ k: String(x.k), v: num(x.v) })));
   const [countries, pages] = await Promise.all([top('blob4', 100), top('blob1', 300)]);
   return suggestLanguages(countries, pages);
 }
@@ -197,9 +212,9 @@ const withShare = (list, total) => list.map((x) => ({ ...x, n: total ? `${Math.r
 async function panel(env, site, w, key, sql) {
   if (key === 'languages') return languages(site, w, sql);
   const col = PANELS[key], kind = KIND[key] || '';
-  const agg = kind ? 'SUM(_sample_interval)' : `COUNT(DISTINCT ${VISITOR})`;
-  const rows = await sql(`SELECT ${col} AS k, ${agg} AS v ${base(site, win(w), kind)} AND ${col} != '' GROUP BY k ORDER BY v DESC LIMIT ${isOrg(site) ? 40 : 10}`); // the org page has more links than ten
-  if (key === 'visitorlangs') return withShare(rows.map((r) => ({ k: nameOf(String(r.k)), code: String(r.k), flag: flagOf(String(r.k)), v: num(r.v) })), num((await sql(`SELECT COUNT(DISTINCT ${VISITOR}) AS uv ${base(site, win(w))}`))[0]?.uv));
+  const from = `${base(site, win(w), kind)} AND ${col} != ''`, tail = ` ORDER BY v DESC LIMIT ${isOrg(site) ? 40 : 10}`; // the org page has more links than ten
+  const rows = await sql(kind ? `SELECT ${col} AS k, SUM(_sample_interval) AS v ${from} GROUP BY k${tail}` : visitorsSql(from, { k: col }, tail));
+  if (key === 'visitorlangs') return withShare(rows.map((r) => ({ k: nameOf(String(r.k)), code: String(r.k), flag: flagOf(String(r.k)), v: num(r.v) })), num((await sql(visitorsSql(base(site, win(w)))))[0]?.v));
   if (key === 'countries') return rows.map((r) => ({ k: String(r.k), flag: countryFlag(r.k), v: num(r.v) }));
   return rows.map((r) => ({ k: String(r.k), v: num(r.v) }));
 }
@@ -243,7 +258,7 @@ async function busiestClicks(env, site, w, page, cache) {
 
 // Each piece (the overview, then every panel) is cached on its own, so opening another tab costs one query, not seven.
 export async function cached(cache, name, ttl, make) {
-  const key = new Request(`https://stats.invalid/v3/${name}`);
+  const key = new Request(`https://stats.invalid/v4/${name}`);
   const hit = await cache?.match(key);
   if (hit) return hit.json();
   const value = await make();
@@ -278,7 +293,7 @@ export async function siteStats(env, site, range, parts, { sql = (q) => runSql(e
   return out;
 }
 
-// The sites page: daily visitors for every site, this 30 days and the 30 before, in the same windows as the site view.
+// The sites page: visitors of every site (a chart per day, and a total that counts a person who comes back once), this 30 days and the 30 before, in the same windows as the site view.
 export async function sitesOverview(env, domains, { sql = (q) => runSql(env, q), cache = globalThis.caches?.default } = {}) {
   // Plain code-unit order, as the default sort() gives: "10.x" sorts before "9.x".
   const list = domains.filter(validDomain).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
@@ -287,11 +302,14 @@ export async function sitesOverview(env, domains, { sql = (q) => runSql(env, q),
     const sites = list.map((d) => `'${d}'`).join(',');
     const daily = (w) => sql(`SELECT index1 AS site, toStartOfInterval(timestamp, INTERVAL '1' DAY) AS t, COUNT(DISTINCT ${VISITOR}) AS v, MAX(timestamp) AS last FROM ${DATASET} WHERE index1 IN (${sites}) AND blob14 = '' AND ${w} GROUP BY site, t ORDER BY t`);
     const month = { n: 30 };
-    const [rows, oldRows, langRows, pathRows] = await Promise.all([
+    const total30 = (w) => sql(visitorsSql(`FROM ${DATASET} WHERE index1 IN (${sites}) AND blob14 = '' AND ${w}`, { site: 'index1' }));
+    const [rows, oldRows, totals, oldTotals, langRows, pathRows] = await Promise.all([
       daily(win(month)),
       daily(win(month, true)),
+      total30(win(month)),
+      total30(win(month, true)),
       // The languages are extra: if these two fail the cards still show without them.
-      sql(`SELECT index1 AS site, blob16 AS k, COUNT(DISTINCT ${VISITOR}) AS v FROM ${DATASET} WHERE index1 IN (${sites}) AND blob14 = '' AND blob16 != '' AND timestamp > NOW() - INTERVAL '30' DAY GROUP BY site, k ORDER BY v DESC LIMIT 500`).catch(() => []),
+      sql(visitorsSql(`FROM ${DATASET} WHERE index1 IN (${sites}) AND blob14 = '' AND blob16 != '' AND timestamp > NOW() - INTERVAL '30' DAY`, { site: 'index1', k: 'blob16' }, ' ORDER BY v DESC LIMIT 500')).catch(() => []),
       sql(`SELECT index1 AS site, blob1 AS k FROM ${DATASET} WHERE index1 IN (${sites}) AND blob14 = '' AND blob1 LIKE '/__/%' AND timestamp > NOW() - INTERVAL '30' DAY GROUP BY site, k LIMIT 500`).catch(() => []),
     ]);
     const toAdd = languagesToAdd(langRows, pathRows);
@@ -302,9 +320,9 @@ export async function sitesOverview(env, domains, { sql = (q) => runSql(env, q),
       const mine = rows.filter((r) => r.site === domain);
       const days = fillSeries(mine, '30d', now).map((d) => d.v);
       const old = oldRows.filter((r) => r.site === domain);
-      const sum = (list_) => list_.reduce((s, r) => s + num(r.v), 0);
-      const before = sum(old);
-      const total = sum(mine);
+      const of = (list_) => num(list_.find((r) => r.site === domain)?.v);
+      const before = of(oldTotals);
+      const total = of(totals);
       return { domain, name: siteName(domain), total, previous: before, change: before ? Math.round(((total - before) / before) * 100) : null, days, last: lastOf([...old, ...mine]), add: isOrg(domain) ? [] : toAdd.get(domain) || [] };
     });
     // Most recently visited first; sites with no visits keep their alphabetical order at the end.

@@ -29,7 +29,7 @@ Until now only the logins in `ALLOWED_LOGINS` could sign in. The new course on l
 
 The daily counts are in the Cache API, like `DAILY_CAP`: free, and approximate. A visit over the limit gets the same 204 and is not stored. A page or an API call says what the limit is and that it starts again at 00:00 UTC. The places for websites and keys are counted inside the insert, so two requests at the same moment cannot both take the last one.
 
-**Reads.** One read is one query that no cache answered; the heatmap's D1 queries count too. A site's page costs 11 SQL reads (4 for the totals, 1 for current visitors, 6 lists), 1 for the log, 1 for stuck visitors and 3 for the heatmap: 16. Then it asks again by itself:
+**Reads.** One read is one query that no cache answered; the heatmap's D1 queries count too. A site's page costs 11 SQL reads (13 since ADR 0008; 4 for the totals, 1 for current visitors, 6 lists), 1 for the log, 1 for stuck visitors and 3 for the heatmap: 16. Then it asks again by itself:
 
 | Page | Asks | Reads |
 | --- | --- | --- |

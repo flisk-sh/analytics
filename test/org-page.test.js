@@ -72,7 +72,7 @@ test('h.js keeps the link for the tab, even when the page took the query off its
 });
 
 test('the sites list names the org page; its stats leave out bounce, duration and advice', async () => {
-  const sql = async (q) => (q.includes('FROM (SELECT') ? [{ sessions: '5', bounces: '5', dur: '0' }] : q.includes('GROUP BY') ? [] : [{ pv: '5', uv: '5', visits: '5', v: '1' }]);
+  const sql = async (q) => (q.startsWith('SELECT SUM(n) AS v') ? [{ v: '5' }] : q.includes('FROM (SELECT') ? [{ sessions: '5', bounces: '5', dur: '0' }] : q.includes('GROUP BY') ? [] : [{ pv: '5', uv: '5', visits: '5', v: '1' }]);
   const list = await sitesOverview({}, ['chat.flisk.si', ORG_SITE], { sql, cache: fakeCache() });
   expect(list.map((s) => s.name).sort()).toEqual([ORG_NAME, 'chat.flisk.si'].sort());
   const out = await siteStats({}, ORG_SITE, '30d', ['pages', 'insights'], { sql, cache: fakeCache() });

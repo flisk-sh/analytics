@@ -14,7 +14,7 @@ which one we mean every time, instead of calling the whole service cookieless.
 
 ## Consequences
 
-- A visitor is counted per day. There is no "returned after a week" number; a product counts that from its own store.
+- A visitor is known per day (a total over more days is an estimate, [ADR 0008](0008-a-person-who-comes-back-counts-once.md)). There is no "returned after a week" number; a product counts that from its own store.
 - The tracker still uses browser storage: a random tab id (and, for a visit from the GitHub org page, the link's name) in
   `sessionStorage`, and the opt-out flag in `localStorage` for a person who asked not to be counted. "Cookieless" is not a
   claim about these. Whether a site needs a consent banner is a legal question that this decision does not answer.
