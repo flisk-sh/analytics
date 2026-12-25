@@ -45,7 +45,8 @@ export function groupVisitors(rows) {
     const sites = [...new Set(steps.map((s) => s.site))];
     const v = { who: Object.fromEntries(Object.keys(KEY).map((k) => [k, String(list[0][k] || '')])), first: steps[0].t, last: steps.at(-1).t, minutes: Math.round(active / 60_000), days: new Set(steps.map((s) => s.t.slice(0, 10))).size, people: Math.max(...[...codes.values()].map((c) => c.size)), sites,
       source: String(list.find((r) => r.source && !/^direct/i.test(r.source))?.source || ''), actions: steps.length,
-      trouble: sites.flatMap((site) => signalsOf(steps.filter((s) => s.site === site)).map(({ code, detail }) => ({ code, detail: `${site}: ${detail}` }))), steps };
+      // A weak sign alone (many pages, one look at the FAQ) is an interested person, not trouble.
+      trouble: sites.flatMap((site) => signalsOf(steps.filter((s) => s.site === site)).filter((s) => s.strong).map(({ code, detail }) => ({ code, detail: `${site}: ${detail}` }))), steps };
     return { ...v, lead: v.people === 1 ? leadSigns(v) : [] };
   }).sort((a, b) => ms(b.last) - ms(a.last));
 }

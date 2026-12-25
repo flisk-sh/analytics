@@ -1,0 +1,101 @@
+// What goes wrong for visitors, as a short list of problems instead of a list of people (docs/adr/0012). Pure: it takes the rows that
+// "Visitors who may be stuck" already reads. A problem names a site, a page and a button, never a visitor.
+export const MAX_ISSUES = 12;
+const NOWHERE_MS = 3_000; // the same page opens this soon after a press: the button led back to where the person was
+const AGAIN_MS = 2 * 60_000;
+const DOUBLE_MS = 2_000; // one page twice this fast is one opening counted twice
+const PAGE_MS = 15 * 60_000;
+// Events that code sends by itself. Nobody pressed them.
+const NOT_PRESSED = /^(owned|key_created|loaded|ready)$/;
+const FAILED = /stuck|_fail|error/;
+const HELP = /\/(faq|troubleshooting)(\/|$)/;
+export const isHome = (path) => /^\/([a-z]{2}(-[A-Za-z]{2,4})?\/?)?$/.test(path);
+
+const ms = (t) => Date.parse(`${String(t).slice(0, 19).replace(' ', 'T')}Z`);
+const kindOf = (r) => (r.kind === 'click' || r.kind === 'event' ? r.kind : 'pageview');
+
+/** The steps in time order, with a page that was counted twice in a moment taken once. */
+export function cleanSteps(steps) {
+  const out = [], seen = new Map();
+  for (const s of [...steps].sort((a, b) => ms(a.t) - ms(b.t))) {
+    if (kindOf(s) === 'pageview') {
+      const before = seen.get(s.path);
+      seen.set(s.path, ms(s.t));
+      if (before !== undefined && ms(s.t) - before <= DOUBLE_MS && kindOf(out.at(-1)) === 'pageview') continue;
+    }
+    out.push(s);
+  }
+  return out;
+}
+
+// One visitor on one site: [{ code, what, path, times }]
+function problems(steps) {
+  const found = new Map();
+  const add = (code, what, path) => { const k = `${code}|${what}|${path}`; const p = found.get(k) || { code, what, path, times: 0, last: '' }; p.times++; return found.set(k, p).get(k); };
+  const presses = new Map(), opens = new Map();
+  steps.forEach((s, i) => {
+    const t = ms(s.t), kind = kindOf(s);
+    const mark = (p) => { p.last = s.t; };
+    if (kind === 'event') {
+      if (FAILED.test(s.target)) { mark(add('failed', s.target, s.path)); return; }
+      if (NOT_PRESSED.test(s.target)) return;
+      const next = steps.slice(i + 1).find((x) => kindOf(x) === 'pageview');
+      if (next && next.path === s.path && ms(next.t) - t <= NOWHERE_MS) mark(add('button_goes_nowhere', s.target, s.path));
+      const k = `${s.target}|${s.path}`, times = [...(presses.get(k) || []).filter((x) => t - x <= AGAIN_MS), t];
+      presses.set(k, times);
+      if (times.length >= 3) mark(add('pressed_again', s.target, s.path));
+    } else if (kind === 'pageview') {
+      const from = steps[i - 1];
+      if (HELP.test(s.path) && from && !HELP.test(from.path)) mark(add('looked_for_help', s.path, from.path));
+      // The home page is where people come back to and where some sites search, so it says nothing.
+      if (isHome(s.path) || (from && kindOf(from) === 'click')) return;
+      const times = [...(opens.get(s.path) || []).filter((x) => t - x <= PAGE_MS), t];
+      opens.set(s.path, times);
+      if (times.length >= 4) mark(add('page_again', '', s.path));
+    }
+  });
+  return [...found.values()];
+}
+
+// Strongest first. A weak one is a problem only when it happened to more than one person.
+export const KINDS = {
+  failed: { rank: 5, people: 1, title: 'Something failed', say: (i) => `“${i.what}” was reported on ${i.path}.` },
+  button_goes_nowhere: { rank: 4, people: 1, title: 'Button leads nowhere', say: (i) => `Pressing “${i.what}” on ${i.path} opens the same page again.` },
+  pressed_again: { rank: 3, people: 1, title: 'Pressed again and again', say: (i) => `“${i.what}” on ${i.path} was pressed three times or more within two minutes.` },
+  page_again: { rank: 2, people: 1, title: 'Page opened again and again', say: (i) => `${i.path} was opened four times or more within 15 minutes. People may not find the next step there.` },
+  looked_for_help: { rank: 1, people: 2, title: 'Looked for help', say: (i) => `After ${i.path} people opened ${i.what}. Something on that page may be unclear.` },
+};
+
+/** rows: { site, t, kind, path, target, visitor }. Returns [{ site, code, title, text, what, path, people, times, last }]. */
+export function issuesOf(rows) {
+  const by = new Map();
+  for (const r of rows) { const k = `${r.site}|${r.visitor}`; (by.get(k) || by.set(k, []).get(k)).push({ ...r, path: String(r.path || '/'), target: String(r.target || '') }); }
+  const all = new Map();
+  for (const [key, list] of by) {
+    const site = key.slice(0, key.indexOf('|'));
+    for (const p of problems(cleanSteps(list))) {
+      const k = [site, p.code, p.what, p.path].join('|');
+      const i = all.get(k) || { site, code: p.code, what: p.what, path: p.path, people: 0, times: 0, last: '' };
+      i.people++; i.times += p.times;
+      const last = `${String(p.last).slice(0, 19).replace(' ', 'T')}Z`;
+      if (last > i.last) i.last = last;
+      all.set(k, i);
+    }
+  }
+  const list = [...all.values()].filter((i) => i.people >= KINDS[i.code].people);
+  // A button that leads nowhere is also pressed again: say it once.
+  const nowhere = new Set(list.filter((i) => i.code === 'button_goes_nowhere').map((i) => `${i.site}|${i.what}|${i.path}`));
+  return list.filter((i) => i.code !== 'pressed_again' || !nowhere.has(`${i.site}|${i.what}|${i.path}`))
+    .sort((a, b) => KINDS[b.code].rank * 10 + Math.min(b.people, 9) * 5 - KINDS[a.code].rank * 10 - Math.min(a.people, 9) * 5 || b.times - a.times)
+    .slice(0, MAX_ISSUES)
+    .map((i) => ({ ...i, title: KINDS[i.code].title, text: KINDS[i.code].say(i) }));
+}
+
+// The public list for GEL, only of Flisk's own sites. An address can hold a name or a private link, so a part of a path that is not plain
+// lower-case words becomes *. A name of a button is ours and has a fixed shape; anything else is left out.
+export const publicPath = (path) => String(path).split('/').map((p) => (p === '' || /^[a-z]+(-[a-z]+)*$/.test(p) ? p : '*')).join('/').slice(0, 120);
+const FOR_GEL = new Set(['failed', 'button_goes_nowhere', 'pressed_again']);
+export function publicIssues(issues) {
+  return issues.filter((i) => FOR_GEL.has(i.code) && (/^flisk\.(si|sh)$/.test(i.site) || /^[a-z0-9-]+\.flisk\.(si|sh)$/.test(i.site)) && /^[a-z0-9_-]{1,40}$/.test(i.what))
+    .map(({ site, code, what, path, people, times, last }) => ({ site, code, what, path: publicPath(path), people, times, last }));
+}

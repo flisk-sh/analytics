@@ -4,6 +4,7 @@ import { isOrg } from './org.js';
 import { CORS, handleBeacon, markOwner, resetSitesCache } from './ingest.js';
 import { DEFAULT_PANELS, searchVisits, siteLogs, siteStats, sitesOverview, validDomain, stuckVisitors } from './stats.js';
 import { snippets, dashboardPage, dataPage, deletedPage, installPage, loginPage, messagePage, ignorePage, ignoredPage, newSitePage, removePage, sitesPage, tokensPage, visitorsPage } from './ui.js';
+import { publicIssues } from './issues.js';
 import { KEY, activeVisitors } from './visitors.js';
 import { hidePast, ignoreCookie, isIgnored } from './ignore.js';
 import { fillSoon, keepId, ownsName, saveSignIn } from './people.js';
@@ -129,6 +130,17 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   if (path === '/api/count' && method === 'GET') {
     const made = env.COUNTER ? await totalCalls(env.COUNTER) : undefined;
     return made === undefined ? apiError(503, { code: 'count_unavailable', error: 'count unavailable', hint: 'The counter did not answer. Try again in a minute.' }) : json(200, { made });
+  }
+  // What goes wrong on Flisk's own sites, for GEL: site, page, button and how many people. Nothing about a visitor (docs/adr/0012).
+  if (path === '/api/issues' && method === 'GET') {
+    try {
+      const own = [...new Set((await Promise.all(String(env.ALLOWED_LOGINS || '').split(',').map((s) => s.trim()).filter(Boolean).map((l) => listDomains(env, l)))).flat())];
+      const { days, issues } = await stuckVisitors(env, own, {}, { ttl: 3600 });
+      return json(200, { at: new Date().toISOString(), days, issues: publicIssues(issues) });
+    } catch (e) {
+      console.error('issues failed', String(e?.message ?? e).slice(0, 300));
+      return apiError(502, { code: 'issues_unavailable', error: 'issues unavailable', hint: 'Analytics Engine did not answer. Try again in a minute.' });
+    }
   }
   // The Hindi landing page is public, like the signed-out English one at /. No redirect by browser language.
   if (path === '/hi' || path === '/hi/') {

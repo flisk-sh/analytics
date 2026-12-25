@@ -10,6 +10,7 @@ export const MANY_PAGES = 12;
 export const MIN_SECONDS = 60;
 export const MAX_STEPS = 60;
 export const MAX_JOURNEYS = 20;
+import { cleanSteps, isHome } from './issues.js';
 const HELP_PAGE = /\/(faq|troubleshooting)(\/|$)/;
 const HELP_LINK = /^(chat\.flisk\.si|github\.com\/[^/]+\/[^/]+\/(issues|discussions))/;
 
@@ -22,7 +23,8 @@ const top = (map) => [...map].sort((a, b) => b[1] - a[1]);
 function samePage(steps) {
   const opens = new Map();
   steps.forEach((s, i) => {
-    if (s.kind !== 'pageview' || steps[i - 1]?.kind === 'click') return;
+    // The home page is where people come back to, and where some sites search.
+    if (s.kind !== 'pageview' || isHome(s.path) || steps[i - 1]?.kind === 'click') return;
     (opens.get(s.path) || opens.set(s.path, []).get(s.path)).push(ms(s.t));
   });
   let best = { path: '', n: 0 };
@@ -37,7 +39,8 @@ function samePage(steps) {
 }
 
 // The signs, strongest first. A strong one is enough on its own; two weak ones are needed otherwise.
-export function signalsOf(steps) {
+export function signalsOf(all) {
+  const steps = cleanSteps(all);
   const views = steps.filter((s) => s.kind === 'pageview');
   const out = [];
   const stuck = [...new Set(steps.filter((s) => s.kind === 'event' && /stuck|_fail|error/.test(s.target)).map((s) => s.target))];
