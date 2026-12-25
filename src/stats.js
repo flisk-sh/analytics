@@ -240,6 +240,27 @@ export async function siteLogs(env, site, { limit = 50, kind = '' } = {}, { sql 
   });
 }
 
+// What the search box looks in: page, source, country, browser, system, campaign, region, city, link or event, network, referrer.
+const SEARCHED = ['blob1', 'blob2', 'blob4', 'blob5', 'blob6', 'blob10', 'blob11', 'blob12', 'blob15', 'blob19', 'blob20'];
+export const SEARCH_ROWS = 50;
+/** The words of a search, safe inside a quoted LIKE. Only letters, digits and a few signs are left; no quote, % or backslash. */
+export const searchWords = (q) => [...new Set(String(q || '').toLowerCase().slice(0, 80).replace(/[^\p{L}\p{N}\p{M} ./:_-]/gu, ' ').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)))].slice(0, 5);
+
+// The newest visits, clicks and events of the last 30 days in which every word is found, over one or many sites, in one read.
+// "as47898" is one network and not every number that starts the same.
+export async function searchVisits(env, domains, q, { sql = (x) => runSql(env, x), cache = globalThis.caches?.default } = {}) {
+  const words = searchWords(q);
+  // An org page repeats visits already read from the site they opened.
+  const list = domains.filter((d) => validDomain(d) && (domains.length === 1 || !isOrg(d))).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  if (!list.length || words.join('').length < 2) return { words, truncated: false, events: [] };
+  const found = words.map((w) => (/^as\d+$/.test(w) ? `(lower(blob19) LIKE '${w} %' OR lower(blob19) = '${w}')` : `(${SEARCHED.map((c) => `lower(${c}) LIKE '%${w}%'`).join(' OR ')})`)).join(' AND ');
+  return cached(cache, `search/${encodeURIComponent(words.join(' '))}/${list.join(',')}`, 60, async () => {
+    const rows = await sql(`SELECT index1 AS site, timestamp AS t, blob14 AS kind, blob1 AS path, blob15 AS target, blob2 AS source, blob4 AS country, blob12 AS city, blob5 AS browser, blob6 AS os, blob19 AS network FROM ${DATASET} WHERE index1 IN (${list.map((d) => `'${d}'`).join(', ')}) AND ${found} AND timestamp > NOW() - INTERVAL '30' DAY ORDER BY t DESC LIMIT ${SEARCH_ROWS}`);
+    const text = (r, keys) => Object.fromEntries(keys.map((k) => [k, String(r[k] || '')]));
+    return { words, truncated: rows.length >= SEARCH_ROWS, events: rows.map((r) => ({ t: `${String(r.t).slice(0, 19).replace(' ', 'T')}Z`, kind: r.kind === 'click' || r.kind === 'event' ? r.kind : 'pageview', ...text(r, ['site', 'path', 'target', 'source', 'country', 'city', 'browser', 'os', 'network']) })) };
+  });
+}
+
 // Visitors who may be stuck, over one or many sites, in one read. The newest STUCK_ROWS data points of at most 7 days:
 // with more, the oldest are not read and `truncated` says so.
 export const STUCK_ROWS = 5000;
