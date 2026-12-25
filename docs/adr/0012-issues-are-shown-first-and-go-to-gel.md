@@ -25,6 +25,10 @@ id that stays the same, so a fix can name it. That address is public,
 so it needs no key. It has only Flisk's own sites, and only id, site, kind, button, page, people, times and the last time. A part of a path that
 is not plain words becomes `*`, because an address can hold a name or a private link.
 
+**Correction, December 26, 2026.** For under four hours on December 25 the public list showed words that one visitor had searched for on videos.flisk.si, because
+they are plain words in the page's address. Search pages are now no issue and never public, and an issue about a page alone is public only from three
+people on. A list of allowed shapes does not protect what a person typed; ask first whether the part can hold it.
+
 ## Considered options
 
 - **Give GEL a key or a signed token.** Rejected: a new right to read visits, for facts that can be public.

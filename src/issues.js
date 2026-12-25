@@ -14,6 +14,9 @@ export const isHome = (path) => /^\/([a-z]{2}(-[A-Za-z]{2,4})?\/?)?$/.test(path)
 const ms = (t) => Date.parse(`${String(t).slice(0, 19).replace(' ', 'T')}Z`);
 const kindOf = (r) => (r.kind === 'click' || r.kind === 'event' ? r.kind : 'pageview');
 
+// A search page has what a person typed in its address, and they come back to it on purpose.
+const isSearch = (path) => /\/(search|q|find|tag|ask)(\/|$)/i.test(path);
+
 /** The same 12 signs for the same problem, so that a fix can name it (flisk-sh/gel ADR 0064). Not a secret: two 32-bit FNV-1a sums. */
 export function issueId({ site, code, what, path }) {
   const sum = (h, text) => { for (const c of new TextEncoder().encode(text)) h = Math.imul(h ^ c, 0x01000193) >>> 0; return h.toString(16).padStart(8, '0'); };
@@ -55,7 +58,7 @@ function problems(steps) {
       const from = steps[i - 1];
       if (HELP.test(s.path) && from && !HELP.test(from.path)) mark(add('looked_for_help', s.path, from.path));
       // The home page is where people come back to and where some sites search, so it says nothing.
-      if (isHome(s.path) || (from && kindOf(from) === 'click')) return;
+      if (isHome(s.path) || isSearch(s.path) || (from && kindOf(from) === 'click')) return;
       const times = [...(opens.get(s.path) || []).filter((x) => t - x <= PAGE_MS), t];
       opens.set(s.path, times);
       if (times.length >= 4) mark(add('page_again', '', s.path));
@@ -101,9 +104,11 @@ export function issuesOf(rows) {
 // The public list for GEL, only of Flisk's own sites. An address can hold a name or a private link, so a part of a path that is not plain
 // lower-case words becomes *. A name of a button is ours and has a fixed shape; anything else is left out.
 export const publicPath = (path) => String(path).split('/').map((p) => (p === '' || /^[a-z]+(-[a-z]+)*$/.test(p) ? p : '*')).join('/').slice(0, 120);
+// One person's steps are never public by page alone: a page counts from three people on, a button (its name is ours) from one.
+const PUBLIC_PEOPLE = { page_again: 3, looked_for_help: 3 };
 const OURS = /^([a-z0-9-]+\.)?flisk\.(si|sh)$/;
 const publicWhat = (i) => (i.code === 'looked_for_help' ? publicPath(i.what) : i.what);
 export function publicIssues(issues) {
-  return issues.filter((i) => OURS.test(i.site) && (i.code === 'page_again' || i.code === 'looked_for_help' || /^[a-z0-9_-]{1,40}$/.test(i.what)))
+  return issues.filter((i) => OURS.test(i.site) && !isSearch(i.path) && !isSearch(i.what) && i.people >= (PUBLIC_PEOPLE[i.code] ?? 1) && (i.code === 'page_again' || i.code === 'looked_for_help' || /^[a-z0-9_-]{1,40}$/.test(i.what)))
     .map((i) => ({ id: i.id, site: i.site, code: i.code, what: publicWhat(i), path: publicPath(i.path), people: i.people, times: i.times, last: i.last }));
 }
