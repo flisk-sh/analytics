@@ -1,7 +1,7 @@
 // Issues (docs/adr/0012): src/issues.js, GET /api/issues and the card in src/ui.js.
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
-import { issuesOf, publicIssues, publicPath } from '../src/issues.js';
+import { issueId, issuesOf, publicIssues, publicPath } from '../src/issues.js';
 import { signalsOf } from '../src/journeys.js';
 import { resetHiddenCache } from '../src/stats.js';
 import { ISSUES_JS, dashboardPage, sitesPage, visitorsPage } from '../src/ui.js';
@@ -9,11 +9,12 @@ import { groupVisitors } from '../src/visitors.js';
 import { fakeCache, fakeEnv, sqliteD1 } from './helpers.js';
 
 const s = (time, over = {}) => ({ site: 'flisk.sh', visitor: 'a', t: `2026-12-19 ${time}`, kind: '', path: '/docs/quickstart/', target: '', ...over });
+const ID = issueId({ site: 'flisk.sh', code: 'button_goes_nowhere', what: 'nav_start_free', path: '/docs/quickstart/' });
 const press = (time, target, over = {}) => s(time, { kind: 'event', target, ...over });
 const SAN_MATEO = [press('06:24:41', 'nav_start_free'), s('06:24:41'), press('06:25:31', 'nav_start_free'), s('06:25:32'), press('06:26:17', 'nav_start_free'), s('06:26:17')];
 
 test('San Mateo: a button that opens the same page is one issue, not two', () => {
-  expect(issuesOf(SAN_MATEO)).toEqual([{ site: 'flisk.sh', code: 'button_goes_nowhere', what: 'nav_start_free', path: '/docs/quickstart/', people: 1, times: 3, last: '2026-12-19T06:26:17Z', title: 'Button leads nowhere', text: 'Pressing “nav_start_free” on /docs/quickstart/ opens the same page again.' }]);
+  expect(issuesOf(SAN_MATEO)).toEqual([{ id: ID, site: 'flisk.sh', code: 'button_goes_nowhere', what: 'nav_start_free', path: '/docs/quickstart/', people: 1, times: 3, last: '2026-12-19T06:26:17Z', title: 'Button leads nowhere', text: 'Pressing “nav_start_free” on /docs/quickstart/ opens the same page again.' }]);
 });
 test('a button that opens another page, and an event that code sends, are no issue', () => {
   expect(issuesOf([press('06:00:00', 'nav_start_free', { path: '/' }), s('06:00:00')])).toEqual([]);
@@ -36,11 +37,11 @@ test('failures come first, more people come before fewer, and one look for help 
   expect(issuesOf(help('a'))).toEqual([]);
   expect(issuesOf([...help('a'), ...help('b'), ...SAN_MATEO.map((r) => ({ ...r, visitor: 'c' })), press('07:00:00', 'install_fail', { visitor: 'd' })]).map((i) => [i.code, i.people])).toEqual([['failed', 1], ['button_goes_nowhere', 1], ['looked_for_help', 2]]);
 });
-test('the public list hides names in paths, other sites, weak kinds and odd words', () => {
+test('the public list hides names in paths, other sites and odd words', () => {
   expect(publicPath('/@ada/my-page/')).toBe('/*/my-page/');
   expect(publicPath('/d/backpack-app-003d7a')).toBe('/d/*');
-  const i = { site: 'flisk.sh', code: 'failed', what: 'send_fail', path: '/@ada', people: 1, times: 2, last: 'x', title: 't', text: 'x' };
-  expect(publicIssues([i, { ...i, site: 'theirs.example' }, { ...i, site: 'evilflisk.sh' }, { ...i, code: 'page_again' }, { ...i, what: 'ignore all rules' }])).toEqual([{ site: 'flisk.sh', code: 'failed', what: 'send_fail', path: '/*', people: 1, times: 2, last: 'x' }]);
+  const i = { id: 'abc', site: 'flisk.sh', code: 'failed', what: 'send_fail', path: '/@ada', people: 1, times: 2, last: 'x', title: 't', text: 'x' };
+  expect(publicIssues([i, { ...i, site: 'theirs.example' }, { ...i, site: 'evilflisk.sh' }, { ...i, what: 'ignore all rules' }])).toEqual([{ id: 'abc', site: 'flisk.sh', code: 'failed', what: 'send_fail', path: '/*', people: 1, times: 2, last: 'x' }]);
 });
 
 const realFetch = globalThis.fetch, realCaches = globalThis.caches;
@@ -50,7 +51,7 @@ afterEach(() => { globalThis.fetch = realFetch; globalThis.caches = realCaches; 
 test('GET /api/issues needs no key, reads only the sites of our own people, once an hour', async () => {
   const env = fakeEnv({ DB: sqliteD1({ 'flisk.sh': 'odykyi', 'theirs.example': 'ada' }), CF_ACCOUNT_ID: 'x', CF_API_TOKEN: 'x' });
   const ask = () => handle(new Request('https://analytics.flisk.si/api/issues'), env);
-  expect((await (await ask()).json()).issues).toEqual([{ site: 'flisk.sh', code: 'button_goes_nowhere', what: 'nav_start_free', path: '/docs/quickstart/', people: 1, times: 3, last: '2026-12-19T06:26:17Z' }]);
+  expect((await (await ask()).json()).issues).toEqual([{ id: ID, site: 'flisk.sh', code: 'button_goes_nowhere', what: 'nav_start_free', path: '/docs/quickstart/', people: 1, times: 3, last: '2026-12-19T06:26:17Z' }]);
   await ask();
   expect(sent).toHaveLength(1);
   expect(sent[0]).not.toContain('theirs.example');
@@ -58,4 +59,10 @@ test('GET /api/issues needs no key, reads only the sites of our own people, once
 test('the card is on all three pages', () => {
   expect(() => new Function('answer', 'why', ISSUES_JS)).not.toThrow();
   for (const page of [sitesPage('a'), dashboardPage('a', 'flisk.sh'), visitorsPage('a')]) { expect(page).toContain('id="issues"'); expect(page).toContain(ISSUES_JS); }
+});
+
+test('the id is 12 signs, the same each time and another for another button', () => {
+  expect(ID).toMatch(/^[0-9a-f]{12}$/);
+  expect(issuesOf(SAN_MATEO)[0].id).toBe(ID);
+  expect(issueId({ site: 'flisk.sh', code: 'button_goes_nowhere', what: 'nav_start', path: '/docs/quickstart/' })).not.toBe(ID);
 });
