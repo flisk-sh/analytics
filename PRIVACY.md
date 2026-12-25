@@ -11,6 +11,8 @@ Anyone with a GitHub account can sign in and count visits to a website of their 
 
 What an owner can see about visitors: the numbers, and a list of the newest visits, each with its time, page or event, source, the page on another site that it came from, network name, country, city, browser, system and kind of device, and the first six characters of the visitor code (below). For a visitor who looks stuck, the owner sees the pages and buttons of that visitor on one day, in order. Never an IP address or a name. An owner sees only websites they added. Flisk runs the service and can read everything that is stored.
 
+The people who run Flisk also see, for Flisk's own sites, the visits of the last 30 days put together by network, city and kind of browser: which pages were opened, what was pressed and for how long. It is probably one person, but it has no name, and we do not try to find out who it is. We use it to find faults and to see what interests people ([ADR 0009](docs/adr/0009-active-visitors-show-bugs-and-leads.md)). It uses only the records listed below.
+
 ### If you put Flisk Analytics on your website
 
 - You decide that your visitors are counted, so tell them, for example with a link to this page.

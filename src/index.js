@@ -3,7 +3,8 @@ import { addReads, checkReads, limit, LimitError } from './limits.js';
 import { isOrg } from './org.js';
 import { CORS, handleBeacon, markOwner, resetSitesCache } from './ingest.js';
 import { DEFAULT_PANELS, searchVisits, siteLogs, siteStats, sitesOverview, validDomain, stuckVisitors } from './stats.js';
-import { snippets, dashboardPage, dataPage, deletedPage, installPage, loginPage, messagePage, ignorePage, ignoredPage, newSitePage, removePage, sitesPage, tokensPage } from './ui.js';
+import { snippets, dashboardPage, dataPage, deletedPage, installPage, loginPage, messagePage, ignorePage, ignoredPage, newSitePage, removePage, sitesPage, tokensPage, visitorsPage } from './ui.js';
+import { KEY, activeVisitors } from './visitors.js';
 import { hidePast, ignoreCookie, isIgnored } from './ignore.js';
 import { fillSoon, keepId, ownsName, saveSignIn } from './people.js';
 import { addSite, cleanDomain, deletePerson, hostOfSite, listDomains, ownerOf, projectIds, removeSite, setProjectId } from './sites.js';
@@ -86,7 +87,7 @@ export async function handle(request, env, opts = {}) {
 
 const limited = (e) => json(429, { code: 'daily_limit', error: e.message, hint: 'Wait until 00:00 UTC, then try again.' });
 // Answers that read numbers. /api/sites is not here: past the limit it still lists the sites, without numbers.
-const READS = new Set(['/api/stats', '/api/clicks', '/api/heatmap', '/api/endowment', '/api/stuck', '/api/logs', '/api/search']);
+const READS = new Set(['/api/stats', '/api/clicks', '/api/heatmap', '/api/endowment', '/api/stuck', '/api/logs', '/api/search', '/api/visitors']);
 
 async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   const url = new URL(request.url);
@@ -212,7 +213,7 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   }
 
   if (path === '/' && (method === 'GET' || method === 'HEAD')) {
-    const response = html(method === 'HEAD' ? null : sitesPage(login));
+    const response = html(method === 'HEAD' ? null : sitesPage(login, free));
     response.headers.append('vary', 'Cookie');
     return response;
   }
@@ -311,7 +312,7 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
     const domain = decodeURIComponent(m[1]);
     if (!validDomain(domain) || (await ownerOf(env, domain)) !== login) return html(messagePage('Site not found', 'It is not in your list.', login), 404);
     if (m[2] && isOrg(domain)) return redirect(`/site/${domain}`); // nothing to install on GitHub
-    return html(m[2] ? installPage(login, domain) : dashboardPage(login, domain));
+    return html(m[2] ? installPage(login, domain) : dashboardPage(login, domain, free));
   }
 
   // The person's Flisk projects with a website, for the "Link" line on the sites page. `available` is false whenever the platform could not be asked.
@@ -428,6 +429,17 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
     } catch (e) {
       console.error('logs failed', e?.message);
       return apiError(502, { code: 'logs_unavailable', error: 'logs unavailable', hint: 'Analytics Engine did not answer. Try again in a minute.' });
+    }
+  }
+  // Who used the sites a lot, and what one of them did. Only for Flisk's own people (docs/adr/0009).
+  if (path === '/visitors' && method === 'GET' && free && session) return html(visitorsPage(login));
+  if (path === '/api/visitors' && method === 'GET') {
+    if (!free || !session) return apiError(403, { code: 'not_open', error: 'this view is not open to you', hint: 'It is only for the people who run Flisk, signed in with a browser.' });
+    try {
+      return json(200, await activeVisitors(env, await listDomains(env, login), Object.fromEntries(Object.keys(KEY).map((k) => [k, url.searchParams.get(k)]))));
+    } catch (e) {
+      console.error('visitors failed', e?.message);
+      return apiError(502, { code: 'visitors_unavailable', error: 'visitors unavailable', hint: 'Analytics Engine did not answer. Try again in a minute.' });
     }
   }
   // The search box: visits by network, place, page or source, in one site or in all sites of the signed-in login.
