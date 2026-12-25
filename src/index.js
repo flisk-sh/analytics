@@ -2,7 +2,7 @@ import { allowed, auth, isOpen, onList, siteOf } from './auth.js';
 import { addReads, checkReads, limit, LimitError } from './limits.js';
 import { isOrg } from './org.js';
 import { CORS, handleBeacon, markOwner, resetSitesCache } from './ingest.js';
-import { DEFAULT_PANELS, siteLogs, siteStats, sitesOverview, validDomain, stuckVisitors } from './stats.js';
+import { DEFAULT_PANELS, searchVisits, siteLogs, siteStats, sitesOverview, validDomain, stuckVisitors } from './stats.js';
 import { snippets, dashboardPage, dataPage, deletedPage, installPage, loginPage, messagePage, ignorePage, ignoredPage, newSitePage, removePage, sitesPage, tokensPage } from './ui.js';
 import { hidePast, ignoreCookie, isIgnored } from './ignore.js';
 import { fillSoon, keepId, ownsName, saveSignIn } from './people.js';
@@ -86,7 +86,7 @@ export async function handle(request, env, opts = {}) {
 
 const limited = (e) => json(429, { code: 'daily_limit', error: e.message, hint: 'Wait until 00:00 UTC, then try again.' });
 // Answers that read numbers. /api/sites is not here: past the limit it still lists the sites, without numbers.
-const READS = new Set(['/api/stats', '/api/clicks', '/api/heatmap', '/api/endowment', '/api/stuck', '/api/logs']);
+const READS = new Set(['/api/stats', '/api/clicks', '/api/heatmap', '/api/endowment', '/api/stuck', '/api/logs', '/api/search']);
 
 async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   const url = new URL(request.url);
@@ -428,6 +428,17 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
     } catch (e) {
       console.error('logs failed', e?.message);
       return apiError(502, { code: 'logs_unavailable', error: 'logs unavailable', hint: 'Analytics Engine did not answer. Try again in a minute.' });
+    }
+  }
+  // The search box: visits by network, place, page or source, in one site or in all sites of the signed-in login.
+  if (path === '/api/search' && method === 'GET') {
+    const site = url.searchParams.get('site') || '';
+    if (site && (!validDomain(site) || (await ownerOf(env, site)) !== login)) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites, or leave site out to search all of them.' });
+    try {
+      return json(200, await searchVisits(env, site ? [site] : await listDomains(env, login), url.searchParams.get('q')));
+    } catch (e) {
+      console.error('search failed', e?.message);
+      return apiError(502, { code: 'search_unavailable', error: 'search unavailable', hint: 'Analytics Engine did not answer. Try again in a minute.' });
     }
   }
   return html(notFoundPage(), 404);
