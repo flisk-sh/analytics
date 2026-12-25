@@ -59,5 +59,5 @@ test('one read covers every site, and bad domains never reach the SQL', async ()
 });
 
 test('a login with no sites reads nothing', async () => {
-  expect(await stuckVisitors({}, [], {}, { sql: async () => { throw new Error('no'); }, cache: null })).toEqual({ days: 7, truncated: false, visitors: [] });
+  expect(await stuckVisitors({}, [], {}, { sql: async () => { throw new Error('no'); }, cache: null })).toEqual({ days: 7, truncated: false, issues: [], visitors: [] });
 });

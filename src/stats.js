@@ -3,6 +3,7 @@
 
 import { deadByDevice } from './clicks.js';
 import { insights } from './insights.js';
+import { issuesOf } from './issues.js';
 import { stuckJourneys } from './journeys.js';
 import { countryFlag, flagOf, languagesToAdd, nameOf, suggestLanguages } from './languages.js';
 import { isOrg, siteName } from './org.js';
@@ -264,14 +265,14 @@ export async function searchVisits(env, domains, q, { sql = (x) => runSql(env, x
 // Visitors who may be stuck, over one or many sites, in one read. The newest STUCK_ROWS data points of at most 7 days:
 // with more, the oldest are not read and `truncated` says so.
 export const STUCK_ROWS = 5000;
-export async function stuckVisitors(env, domains, { days = 7 } = {}, { sql = (q) => runSql(env, q), cache = globalThis.caches?.default } = {}) {
+export async function stuckVisitors(env, domains, { days = 7 } = {}, { sql = (q) => runSql(env, q), cache = globalThis.caches?.default, ttl = 120 } = {}) {
   // An org page repeats visits already read from the site they opened.
   const list = domains.filter((d) => validDomain(d) && !isOrg(d)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const n = Math.min(Math.max(Math.floor(Number(days)) || 7, 1), 7);
-  if (!list.length) return { days: n, truncated: false, visitors: [] };
-  return cached(cache, `stuck/${n}/${list.join(',')}`, 120, async () => {
+  if (!list.length) return { days: n, truncated: false, issues: [], visitors: [] };
+  return cached(cache, `stuck/${ttl}/${n}/${list.join(',')}`, ttl, async () => {
     const rows = await sql(`SELECT index1 AS site, timestamp AS t, blob14 AS kind, blob1 AS path, blob15 AS target, blob2 AS source, blob4 AS country, blob12 AS city, blob5 AS browser, blob6 AS os, blob8 AS visitor FROM ${DATASET} WHERE index1 IN (${list.map((d) => `'${d}'`).join(',')}) AND timestamp > NOW() - INTERVAL '${n}' DAY ORDER BY t DESC LIMIT ${STUCK_ROWS}`);
-    return { days: n, truncated: rows.length >= STUCK_ROWS, visitors: stuckJourneys(rows) };
+    return { days: n, truncated: rows.length >= STUCK_ROWS, issues: issuesOf(rows), visitors: stuckJourneys(rows) };
   });
 }
 
@@ -289,7 +290,7 @@ async function busiestClicks(env, site, w, page, cache) {
 
 // Each piece (the overview, then every panel) is cached on its own, so opening another tab costs one query, not seven.
 export async function cached(cache, name, ttl, make) {
-  const key = new Request(`https://stats.invalid/v5/${name}`);
+  const key = new Request(`https://stats.invalid/v6/${name}`);
   const hit = await cache?.match(key);
   if (hit) return hit.json();
   const value = await make();
