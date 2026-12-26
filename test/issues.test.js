@@ -64,6 +64,22 @@ test('GET /api/issues needs no key, reads only the sites of our own people, once
   expect(sent).toHaveLength(1);
   expect(sent[0]).not.toContain('theirs.example');
 });
+test('GET /api/issues says in which hour something was last stored, and null when nothing was', async () => {
+  const env = fakeEnv({ DB: sqliteD1({ 'flisk.sh': 'odykyi' }), CF_ACCOUNT_ID: 'x', CF_API_TOKEN: 'x' });
+  const ask = async (data) => {
+    globalThis.caches = { default: fakeCache() };
+    globalThis.fetch = async (_u, o) => { sent.push(o.body); return Response.json({ data }); };
+    return (await handle(new Request('https://analytics.flisk.si/api/issues'), env)).json();
+  };
+  // Newest first, as the query asks. A click counts too, and a visit that is no issue.
+  const got = await ask([s('08:41:17', { kind: 'click', path: '/private-page' }), s('06:24:41')]);
+  expect(got.lastStored).toBe('2026-12-19T08:00:00Z');
+  expect(JSON.stringify(got)).not.toContain('private-page');
+  expect(JSON.stringify(got)).not.toContain('08:41');
+  expect((await ask([])).lastStored).toBeNull();
+  expect(sent).toHaveLength(2); // no query of its own
+  expect(sent[0]).toContain('ORDER BY t DESC');
+});
 test('the card is on all three pages', () => {
   expect(() => new Function('answer', 'why', ISSUES_JS)).not.toThrow();
   for (const page of [sitesPage('a'), dashboardPage('a', 'flisk.sh'), visitorsPage('a')]) { expect(page).toContain('id="issues"'); expect(page).toContain(ISSUES_JS); }

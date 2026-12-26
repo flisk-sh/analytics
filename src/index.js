@@ -136,8 +136,8 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   if (path === '/api/issues' && method === 'GET') {
     try {
       const own = [...new Set((await Promise.all(String(env.ALLOWED_LOGINS || '').split(',').map((s) => s.trim()).filter(Boolean).map((l) => listDomains(env, l)))).flat())];
-      const { days, issues } = await stuckVisitors(env, own, {}, { ttl: 3600 });
-      return json(200, { at: new Date().toISOString(), days, issues: publicIssues(issues) });
+      const { days, lastStored, issues } = await stuckVisitors(env, own, {}, { ttl: 3600 });
+      return json(200, { at: new Date().toISOString(), days, lastStored, issues: publicIssues(issues) });
     } catch (e) {
       console.error('issues failed', String(e?.message ?? e).slice(0, 300));
       return apiError(502, { code: 'issues_unavailable', error: 'issues unavailable', hint: 'Analytics Engine did not answer. Try again in a minute.' });
