@@ -21,8 +21,8 @@ if (u.host != l.host || /\.(zip|pdf|dmg|exe|pkg|tgz|gz|csv|xlsx?|mp4)$/i.test(u.
 }, true);
 if (navigator.doNotTrack == '1' || navigator.globalPrivacyControl) return;
 var q = [], qp = '', D = function () { return innerWidth < 768 ? 'mobile' : 'desktop'; };
-var M = 0, S = -1, sp = !f.R && l.pathname, Y = function () { M = Math.max(M, scrollY + innerHeight); };
-var SF = function () { var H = de.scrollHeight, m; if (sp && H) { Y(); m = M / H; if (m > S) P({ e: 'scroll', p: sp, v: D(), m: m, f: S }), S = m; } };
+var T = {}, M = 0, S = -1, sp = !f.R && l.pathname, Y = function () { M = Math.max(M, scrollY + innerHeight); };
+var SF = function () { var H = de.scrollHeight, m, k; if (sp && H) { Y(); m = M / H; k = (de.getAttribute('data-flisk-topic') || '').split(' ').filter(function (x) { return x && !T[x] && (T[x] = 1); }); if (m > S || k[0]) P({ e: 'scroll', p: sp, v: D(), m: m, f: S, k: k[0] ? k : void 0 }), S = Math.max(m, S); } };
 f.n = function (p) { SF(); sp = p; M = 0; S = -1; };
 addEventListener('scroll', Y);
 var F = function () { if (q.length) P({ e: 'clicks', p: qp, v: D(), c: q.splice(0) }); };

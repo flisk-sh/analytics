@@ -37,3 +37,7 @@ CREATE TABLE IF NOT EXISTS people (login TEXT PRIMARY KEY, github_id INTEGER);
 -- domain can add it again in that time. who is a keyed hash of their GitHub id, never a name.
 CREATE TABLE IF NOT EXISTS removed_sites (domain TEXT PRIMARY KEY, who TEXT NOT NULL, removed INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS removed_sites_who ON removed_sites (who);
+-- Topics from Search, Maps and Library (src/topics.js, docs/adr/0015). One row for a person, a topic and a day, with a code that is
+-- different for each of them. The rows of a day are deleted when it is over: topic_days keeps the count, from five people on.
+CREATE TABLE IF NOT EXISTS topic_people (day TEXT NOT NULL, site TEXT NOT NULL, topic TEXT NOT NULL, person TEXT NOT NULL, PRIMARY KEY (day, site, topic, person)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS topic_days (day TEXT NOT NULL, site TEXT NOT NULL, topic TEXT NOT NULL, people INTEGER NOT NULL, PRIMARY KEY (day, site, topic)) WITHOUT ROWID;

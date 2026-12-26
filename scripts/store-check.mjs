@@ -16,6 +16,8 @@ const READS = { tries: 27, first: 40_000, every: 10_000 };
 const BEACON = 'https://analytics.flisk.si/e';
 const FROM = 'example.com/store-check';
 
+const NO_TOPICS = 'visits are stored, but a topic of Search, Maps or Library is not (src/topics.js): look at the tables topic_people and topic_days';
+
 const column = (name) => `blob${BLOBS.indexOf(name) + 1}`;
 export const readSql = (path) => `SELECT ${column('path')} AS path, ${column('referrer')} AS referrer, double2 AS trend FROM ${DATASET} WHERE index1 = '${CHECK_SITE}' AND ${column('path')} = '${path}' AND timestamp > NOW() - INTERVAL '1' HOUR LIMIT 1`;
 
@@ -24,7 +26,7 @@ export const readSql = (path) => `SELECT ${column('path')} AS path, ${column('re
  * send(body, headers) posts to the beacon, query(sql) reads Analytics Engine.
  */
 export async function storeCheck({ secret, live, send, query, sleep, log = () => {}, now = Date.now, id = () => randomBytes(8).toString('hex') }) {
-  let path = '', problem = '';
+  let path = '', problem = '', hasTopics = false;
   for (let i = 0; i < SENDS.tries && !path; i++) {
     if (i) await sleep(SENDS.every);
     // A new address each time: a record that the old version stored must not count for the new one.
@@ -32,8 +34,8 @@ export async function storeCheck({ secret, live, send, query, sleep, log = () =>
     const body = JSON.stringify({ p, r: `https://${FROM}`, s: 'store-check', u: 'store-check', us: 'store-check', um: 'store-check', t: 'store-check' });
     try {
       const res = await send(body, { [CHECK_HEADER]: await signCheck(secret, body, now()), 'content-type': 'application/json', 'accept-language': 'en', 'user-agent': 'flisk-store-check' });
-      const version = res.status === 200 ? (await res.json()).version : '';
-      if (version === live) path = p;
+      const { version = '', topics } = res.status === 200 ? await res.json() : {};
+      if (version === live) { path = p; hasTopics = topics === true; }
       else problem = res.status === 401 ? 'the beacon answered 401: the Worker has another CF_API_TOKEN than this deploy (scripts/worker-secrets.mjs)' : res.status === 200 ? `version ${version || 'unknown'} answered, not the new one (${live})` : `the beacon answered ${res.status}`;
     } catch (e) { problem = `the beacon did not answer (${e.message})`; }
   }
@@ -47,7 +49,7 @@ export async function storeCheck({ secret, live, send, query, sleep, log = () =>
       if (row) {
         log(`the test record was there after ${Math.round((now() - sent) / 1000)} seconds and ${i + 1} reads`);
         // The last text field and the second number: a record whose columns moved is no good either.
-        return row.path === path && row.referrer === FROM && Number(row.trend) === 1 ? '' : `the test record came back changed: ${JSON.stringify(row)}`;
+        return row.path === path && row.referrer === FROM && Number(row.trend) === 1 ? (hasTopics ? '' : NO_TOPICS) : `the test record came back changed: ${JSON.stringify(row)}`;
       }
       problem = '';
     } catch (e) { problem = ` (${e.message})`; }

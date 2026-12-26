@@ -58,6 +58,15 @@ In our database, with no visitor code, tab id or IP address. Nothing is recorded
 
 Rows more than 90 days old are deleted when the first click or scroll of a day is stored. When an owner removes a website, up to 5,000 clicks and 5,000 scroll counts are deleted at once, and the rest in the same daily step.
 
+### Topics on Search, Maps and Library
+
+Only on search.flisk.si, maps.flisk.si and library.flisk.si. The page itself turns a search, an opened place or an article into one word from a fixed list, such as "space" or "museum", or into nothing. Only that word comes here. What you typed, the name of the place and the title of the article do not come with it. Nothing is sent or stored when the browser sends Do Not Track or Global Privacy Control:
+
+- `topic_people`: the day, the site, the word, and a code: a hash of a secret, the day, the site, the word, the IP address and the browser's user agent. There is no time, town, country, browser or page with it. The code is another one for each word and each day, so nobody can see that two words belong to one person. The rows of a day are deleted the first time the public list is made after it ends, normally within a few hours
+- `topic_days`: how many different people met a word on a day, only from 5 people on. Kept for 90 days
+
+The counts are public in the list for trends.flisk.si ([ADR 0015](docs/adr/0015-topics-from-search-maps-and-library.md)).
+
 ### People who sign in
 
 - `people`: a GitHub login with the number GitHub gives that account, so that a name that passes to someone else does not pass your data with it. For logins stored before this, the service asks GitHub once which account has the name
