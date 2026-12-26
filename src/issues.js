@@ -79,21 +79,11 @@ export const KINDS = {
 };
 
 /**
- * How many people these visits are. The visitor code changes every day, so it alone counts somebody who comes back once more. As in the totals
- * (docs/adr/0008), one network, place and kind of browser is as many people as it had on an average day. met: [{ who, day }], one for each code.
- */
-export function peopleOf(met) {
-  const groups = new Map();
-  for (const m of met) { const g = groups.get(m.who) || { codes: 0, days: new Set() }; g.codes++; g.days.add(m.day); groups.set(m.who, g); }
-  return [...groups.values()].reduce((n, g) => n + Math.ceil(g.codes / g.days.size), 0);
-}
-
-/**
- * rows: { site, t, kind, path, target, visitor, sid }, where sid is the tab's code and may be missing. who: a Map of visitor code to what tells the
- * same person on another day; without it each code is one person. since: `recent` counts the people from then on.
+ * rows: { site, t, kind, path, target, visitor, sid }, where sid is the tab's code and may be missing. `people` counts visitor
+ * codes, and a code is one person on one day: who comes back tomorrow counts again. since: `recent` counts the codes from then on.
  * Returns [{ site, code, title, text, what, path, people, times, last }].
  */
-export function issuesOf(rows, { who = new Map(), since } = {}) {
+export function issuesOf(rows, { since } = {}) {
   const by = new Map();
   for (const r of rows) { const k = `${r.site}|${r.visitor}`; (by.get(k) || by.set(k, []).get(k)).push({ ...r, path: String(r.path || '/'), target: String(r.target || '') }); }
   const all = new Map();
@@ -101,17 +91,15 @@ export function issuesOf(rows, { who = new Map(), since } = {}) {
     const site = key.slice(0, key.indexOf('|'));
     for (const p of problems(cleanSteps(list))) {
       const k = [site, p.code, p.what, p.path].join('|');
-      const i = all.get(k) || { site, code: p.code, what: p.what, path: p.path, met: [], times: 0, last: '' };
-      i.times += p.times;
+      const i = all.get(k) || { site, code: p.code, what: p.what, path: p.path, people: 0, times: 0, last: '', ...(since !== undefined && { recent: 0 }) };
+      i.people++; i.times += p.times;
       const last = `${String(p.last).slice(0, 19).replace(' ', 'T')}Z`;
-      const code = key.slice(key.indexOf('|') + 1);
-      i.met.push({ who: who.get(code) ?? code, day: last.slice(0, 10), at: ms(p.last) });
+      if (since !== undefined && ms(p.last) >= since) i.recent++;
       if (last > i.last) i.last = last;
       all.set(k, i);
     }
   }
-  const list = [...all.values()].map(({ met, ...i }) => ({ ...i, people: peopleOf(met), ...(since !== undefined && { recent: peopleOf(met.filter((m) => m.at >= since)) }) }))
-    .filter((i) => i.people >= KINDS[i.code].people);
+  const list = [...all.values()].filter((i) => i.people >= KINDS[i.code].people);
   // A button that leads nowhere is also pressed again: say it once.
   const nowhere = new Set(list.filter((i) => i.code === 'button_goes_nowhere').map((i) => `${i.site}|${i.what}|${i.path}`));
   return list.filter((i) => i.code !== 'pressed_again' || !nowhere.has(`${i.site}|${i.what}|${i.path}`))

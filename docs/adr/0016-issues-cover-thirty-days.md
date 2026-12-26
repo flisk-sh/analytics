@@ -11,12 +11,15 @@ a busy week was most likely longer than 5,000 records, and GEL could miss an iss
   `src/issues.js` decide as before. How many other visitors came makes no difference. If there are still too many, the card says "newest visits only".
 - **The card has 30 days.** What was not seen for more than 7 days stands under its own heading and says "GEL looks if it happens again".
 - **GEL's public list stays at 7 days.** An issue about a page alone is public from three people on. Over 30 days one person who comes back can look
-  like more people, and that promise would be weaker.
-- **People are estimated as in the totals** ([ADR 0008](0008-a-person-who-comes-back-counts-once.md)): the visitor code is new every day, so somebody who
-  came back on three days was counted three times. The card says "probably" and "about". The public list counts the same way.
+  like three more easily, and that promise would be weaker.
+- **The card counts visits, not people.** The visitor code is new every day, so somebody who came back on three days counts three times. The card said
+  "persons", which was not true.
 
 ## Considered options
 
+- **Recognise who comes back by network, place and kind of browser**, as the totals do ([ADR 0008](0008-a-person-who-comes-back-counts-once.md)). Rejected: our
+  privacy notes describe that only for Flisk's own sites and for what the people who run Flisk see. The card is there for every website, and the shared privacy page
+  says that the code is different every day.
 - **Read 30 days in the old way.** Rejected: the newest 5,000 records are about a week, so the card would say 30 days and show 7.
 - **Keep found issues in the database.** Rejected: a second store of what visitors did, with its own time to delete, and D1's rows are shared by all Flisk services.
 - **Ask GEL to fix what is 30 days old.** Not now, for the reason above. Most of it was changed since.

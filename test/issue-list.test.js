@@ -2,7 +2,7 @@
 import { Database } from 'bun:sqlite';
 import { expect, test } from 'bun:test';
 import { issueList } from '../src/issue-list.js';
-import { issuesOf, peopleOf } from '../src/issues.js';
+import { issuesOf } from '../src/issues.js';
 
 const NOW = Date.parse('2026-12-26T12:00:00Z');
 const at = (days, seconds = 0) => new Date(NOW - days * 864e5 + seconds * 1000).toISOString().slice(0, 19).replace('T', ' ');
@@ -45,14 +45,11 @@ test('the query leaves out nobody whom the rules would find', async () => {
   expect(out.asked[1]).not.toContain("'a8'");
 });
 
-test('a person who comes back on three days is one person, three networks are three', async () => {
+test('nobody is recognised on another day: each day counts, and no place or network is asked for', async () => {
   const same = { blob19: 'AS1 Home' };
-  const back = await read([...AGAIN('b1', 1, same), ...AGAIN('b2', 2, same), ...AGAIN('b3', 20, same)]);
-  expect(back.issues.map((i) => [i.people, i.recent])).toEqual([[1, 1]]);
-  expect((await read([...AGAIN('b1', 1), ...AGAIN('b2', 2), ...AGAIN('b3', 20)])).issues.map((i) => [i.people, i.recent])).toEqual([[3, 2]]);
-  // Without a network name nothing says that it is the same person.
-  expect((await read([...AGAIN('b1', 1, { blob19: '' }), ...AGAIN('b2', 2, { blob19: '' })])).issues[0].people).toBe(2);
-  expect(peopleOf([{ who: 'x', day: '1' }, { who: 'x', day: '1' }, { who: 'x', day: '2' }])).toBe(2);
+  const out = await read([...AGAIN('b1', 1, same), ...AGAIN('b2', 2, same), ...AGAIN('b3', 20, same)]);
+  expect(out.issues.map((i) => [i.people, i.recent])).toEqual([[3, 2]]);
+  expect(out.asked.join()).not.toMatch(/blob(4|5|6|7|12|19)\b/);
 });
 
 test('it says when it could not read everything, and asks nothing without a site', async () => {

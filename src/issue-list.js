@@ -12,25 +12,23 @@ export const VISITORS = 900; // visitors whose steps are read, newest first
 export const PART = 150; // visitors in one read
 export const PART_ROWS = 5000;
 const HASH = /^[0-9a-f]{1,16}$/;
-// The place, network and kind of browser of a visit, as for the totals (docs/adr/0008).
-const WHO = { country: 'blob4', city: 'blob12', browser: 'blob5', os: 'blob6', device: 'blob7', net: 'blob19' };
 const quoted = (list) => list.map((x) => `'${x}'`).join(', ');
 
 /** Every visitor and page where one of the signs of src/issues.js is possible. It finds too many, never too few: issuesOf() decides. */
 export const foundSql = (from) => {
-  const press = `blob14 = 'event' AND blob15 NOT IN (${quoted(NOT_PRESSED_NAMES)})`, who = Object.values(WHO);
-  return `SELECT index1 AS site, blob8 AS visitor, blob1 AS path, ${Object.entries(WHO).map(([k, c]) => `${c} AS ${k}`).join(', ')}, MAX(timestamp) AS seen, `
+  const press = `blob14 = 'event' AND blob15 NOT IN (${quoted(NOT_PRESSED_NAMES)})`;
+  return `SELECT index1 AS site, blob8 AS visitor, blob1 AS path, MAX(timestamp) AS seen, `
     + `SUM(IF(blob14 = '', 1, 0)) AS views, SUM(IF(${press}, 1, 0)) AS presses, `
     + `SUM(IF(blob14 = 'event' AND (blob15 LIKE '%stuck%' OR blob15 LIKE '%_fail%' OR blob15 LIKE '%error%'), 1, 0)) AS failed, `
     + `SUM(IF(blob14 = '' AND (blob1 LIKE '%/faq%' OR blob1 LIKE '%/troubleshooting%'), 1, 0)) AS help `
-    + `${from} GROUP BY site, visitor, path, ${who.join(', ')} `
+    + `${from} GROUP BY site, visitor, path `
     // A button that leads nowhere opens its own page once more, so that page was seen twice.
     + `HAVING failed > 0 OR help > 0 OR presses >= 3 OR (presses >= 1 AND views >= 2) OR (views >= 4 AND path != '/') ORDER BY seen DESC LIMIT ${FOUND_ROWS}`;
 };
 
 /**
  * `hours`: also say when something was last stored (storing() in src/stats.js). Returns { days, truncated, issues }.
- * An issue has `people` over all the days and `recent`, the people in the last GEL_DAYS.
+ * An issue has `people` over all the days and `recent`, those of the last GEL_DAYS. Both count one person on one day: nobody is recognised on another day.
  */
 export async function issueList(env, domains, { days = ISSUE_DAYS, hours = false } = {}, { sql = (q) => runSql(env, q), cache = globalThis.caches?.default, ttl = 1800, now = Date.now() } = {}) {
   const list = domains.filter((d) => validDomain(d) && !isOrg(d)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
@@ -41,15 +39,10 @@ export async function issueList(env, domains, { days = ISSUE_DAYS, hours = false
       sql(foundSql(from)),
       hours ? sql(`SELECT toStartOfInterval(timestamp, INTERVAL '1' HOUR) AS t, COUNT() AS n ${from} GROUP BY t ORDER BY t DESC LIMIT ${days * 24 + 1}`) : null,
     ]);
-    const who = new Map();
-    for (const r of found) {
-      // A visit without a network name says too little to be put together with another one.
-      if (HASH.test(r.visitor) && !who.has(r.visitor)) who.set(r.visitor, r.net ? Object.keys(WHO).map((k) => r[k]).join('|') : r.visitor);
-    }
-    const ids = [...who.keys()].slice(0, VISITORS), parts = [];
+    const all = [...new Set(found.map((r) => r.visitor).filter((v) => HASH.test(v)))], ids = all.slice(0, VISITORS), parts = [];
     for (let i = 0; i < ids.length; i += PART) parts.push(ids.slice(i, i + PART));
     const steps = await Promise.all(parts.map((p) => sql(`SELECT index1 AS site, timestamp AS t, blob14 AS kind, blob1 AS path, blob15 AS target, blob8 AS visitor, blob9 AS sid ${from} AND blob8 IN (${quoted(p)}) ORDER BY t DESC LIMIT ${PART_ROWS}`)));
-    const truncated = found.length >= FOUND_ROWS || who.size > VISITORS || steps.some((s) => s.length >= PART_ROWS);
-    return { days, truncated, ...(hours && storing(stored)), issues: issuesOf(steps.flat(), { who, since: now - GEL_DAYS * 864e5 }) };
+    const truncated = found.length >= FOUND_ROWS || all.length > VISITORS || steps.some((s) => s.length >= PART_ROWS);
+    return { days, truncated, ...(hours && storing(stored)), issues: issuesOf(steps.flat(), { since: now - GEL_DAYS * 864e5 }) };
   });
 }

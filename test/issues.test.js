@@ -120,7 +120,7 @@ test('the card says when GEL looks at an issue that is not on its list', async (
     await new Promise((resolve) => setTimeout(resolve, 5));
     return /<span class="pill gl">([^<]*)</.exec(box.innerHTML)[1];
   };
-  const sign = 'Only a sign: GEL looks when three people had it in a week', soon = 'GEL gets this within the hour';
+  const sign = 'Only a sign: GEL looks after three visits in a week', soon = 'GEL gets this within the hour';
   // Two people on a page are not on the public list, so GEL does not get them.
   expect(await say({ code: 'page_again', people: 1, times: 17 })).toBe(sign);
   expect(await say({ code: 'page_again', people: 2, times: 17 })).toBe(sign);
