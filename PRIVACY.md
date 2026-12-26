@@ -46,6 +46,8 @@ The IP address and the full user agent are used to make that code and are not st
 
 Page views are also counted when the browser sends Do Not Track or Global Privacy Control. To not be counted at all, use `#flisk-ignore` (below). A visit that comes from a link on a Flisk page on GitHub is recorded a second time, under that GitHub page.
 
+After each new version of this service, our deploy sends a made-up test visit to itself and looks whether it was stored. It says nothing about any person, belongs to no site and is in no number ([ADR 0014](docs/adr/0014-a-deploy-proves-that-a-visit-is-stored.md)).
+
 ### Clicks and scrolling
 
 In our database, with no visitor code, tab id or IP address. Nothing is recorded here when the browser sends Do Not Track or Global Privacy Control:

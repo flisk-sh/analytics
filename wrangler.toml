@@ -23,6 +23,10 @@ directory = "public"
 binding = "EVENTS"
 dataset = "flisk_analytics"
 
+# Which version answers. The check after a deploy (scripts/store-check.mjs) waits until the new one does.
+[version_metadata]
+binding = "CF_VERSION_METADATA"
+
 # The list of sites, API keys and click-map rows (src/clicks.js). Free plan: 100,000 rows written, 5 million read a day.
 # Tables and migrations: the deploy applies them (scripts/d1-migrate.mjs).
 [[d1_databases]]

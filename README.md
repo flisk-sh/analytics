@@ -52,6 +52,8 @@ Workers Free is 100,000 requests a day for the whole account, shared with chat, 
 
 Merging to `main` deploys. On the push, [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) runs the tests (a failing commit is never deployed), applies `schema.sql` (it only creates what is missing) and each new file in `migrations/` once (`scripts/d1-migrate.mjs`, tracked in `d1_migrations`; a new migration must apply to the live database as it is), runs `wrangler deploy` for analytics.flisk.si and flisk.sh/_f/e, and checks that `/health` answers. The database and deploy steps retry up to three times, so a passing Cloudflare error heals itself.
 
+Last, the deploy stores one test record on the live Worker and reads it back (`scripts/store-check.mjs`, [ADR 0014](docs/adr/0014-a-deploy-proves-that-a-visit-is-stored.md)). When it does not arrive, the run is red: visits are probably not being stored. The record belongs to no site and is in no number.
+
 The Cloudflare token (`CLOUDFLARE_API_TOKEN`) is made and replaced by [flisk-sh/secrets](https://github.com/flisk-sh/secrets) (target `analytics`); never make or paste one by hand. `CLOUDFLARE_ACCOUNT_ID` is an organization secret.
 
 The deploy also sets the Worker's secrets (`scripts/worker-secrets.mjs`): random signing secrets when missing, and the stats token that flisk-sh/secrets makes and renews. Only the GitHub OAuth app's id and secret come from outside; GitHub has no API to create one.
