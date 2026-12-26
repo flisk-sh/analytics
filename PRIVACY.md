@@ -38,6 +38,7 @@ For each page view, custom event, and click on a download or a link to another s
 - the browser's first language, for a page view
 - the page's colour theme
 - the name of the event, or the address of the link that was clicked
+- for a page view, a mark that it may be counted in the public trends (below). It is left out when the browser sends Do Not Track or Global Privacy Control
 - the random id of the browser tab (`_fa`, below)
 - a visitor code: a hash of a secret, the day, the site, the IP address and the browser's user agent. It is different every day and on every site
 
@@ -125,6 +126,7 @@ Sign-in goes through login.flisk.si, which uses github.com (GitHub). The service
 
 ## What is public
 
+- On Flisk's own sites only: how many people opened a game in our catalogue or a film that we picked, over 7 days, for each of the last 30 days and for each hour of the last 2 days, always only from 5 people on ([ADR 0013](docs/adr/0013-the-public-trends-list.md)). It is read by [trends.flisk.si](https://trends.flisk.si). It says nothing about who they are or where, it never holds a search, and people whose browser sends Do Not Track or Global Privacy Control are not in it. No other website is in it.
 - Hindi for the public landing page at /hi/ (English stays the default at /).
 - The Hindi landing page is public, like the signed-out English one at /.
 - The signed-out pages are public: give them a description so search results and link previews have a summary.
@@ -133,4 +135,4 @@ Sign-in goes through login.flisk.si, which uses github.com (GitHub). The service
 
 Questions, or a request about your data that the button above does not cover: write to hello@flisk.sh, or open an issue at https://github.com/flisk-sh/analytics/issues. An issue is public.
 
-Last updated: 2026-12-24
+Last updated: 2026-12-26
