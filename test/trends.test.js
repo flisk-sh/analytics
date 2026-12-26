@@ -3,7 +3,7 @@ import { Database } from 'bun:sqlite';
 import { beforeEach, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
 import { BLOBS, handleBeacon, resetSitesCache } from '../src/ingest.js';
-import { MIN_PEOPLE, publicThings, thingOf, trends } from '../src/trends.js';
+import { MIN_PEOPLE, publicThings, publicTimes, thingOf, trends } from '../src/trends.js';
 import { beacon, fakeCache, fakeEnv } from './helpers.js';
 
 beforeEach(() => resetSitesCache());
@@ -41,7 +41,7 @@ function store(visits) {
   const db = new Database(':memory:');
   db.exec('CREATE TABLE flisk_analytics (timestamp TEXT, index1, blob1, blob4, blob5, blob6, blob7, blob8, blob12, blob14, blob19, blob21)');
   for (const v of visits) db.query('INSERT INTO flisk_analytics VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(v.day ?? '2026-12-26', v.site ?? games, v.path ?? '/play/koi-pond', 'Poland', 'Firefox', 'Windows', 'Desktop', v.who, 'Warsaw', v.kind ?? '', 'AS1 Net', v.mark ?? '1');
-  return async (q) => db.query(q.replaceAll("toStartOfInterval(timestamp, INTERVAL '1' DAY)", 'date(timestamp)').replaceAll(/ AND timestamp >= NOW\(\) - INTERVAL '7' DAY/g, '').replaceAll('CEIL(COUNT(DISTINCT blob8) /', 'CEIL(COUNT(DISTINCT blob8) * 1.0 /')).all();
+  return async (q) => db.query(q.replaceAll("toStartOfInterval(timestamp, INTERVAL '1' DAY)", 'date(timestamp)').replaceAll("toStartOfInterval(timestamp, INTERVAL '1' HOUR)", "strftime('%Y-%m-%d %H:00:00', timestamp)").replaceAll(/ AND timestamp >= NOW\(\) - INTERVAL '\d+' DAY/g, '').replaceAll('CEIL(COUNT(DISTINCT blob8) /', 'CEIL(COUNT(DISTINCT blob8) * 1.0 /')).all();
 }
 const people = (n, over = {}) => Array.from({ length: n }, (_, i) => ({ who: `p${i}`, ...over }));
 
@@ -52,12 +52,21 @@ test('counts people and not presses, without marked-off visits, and drops what i
     ...people(9, { path: '/play/pressed', kind: 'event' }),
     ...people(20, { site: videos, path: '/search/secret+words' }),
   ]);
-  expect(await trends({}, { sql, cache: fakeCache() })).toEqual({ days: 7, min: 5, items: [{ site: games, kind: 'play', id: 'koi-pond', people: 6 }], totals: [{ site: games, kind: 'play', people: 6 }] });
+  expect(await trends({}, { sql, cache: fakeCache() })).toEqual({ days: 7, min: 5, items: [{ site: games, kind: 'play', id: 'koi-pond', people: 6 }], totals: [{ site: games, kind: 'play', people: 6 }],
+    byHour: [{ site: games, id: '', at: '2026-12-26T00', people: 6 }, { site: games, id: 'koi-pond', at: '2026-12-26T00', people: 6 }],
+    byDay: [{ site: games, id: '', at: '2026-12-26', people: 6 }, { site: games, id: 'koi-pond', at: '2026-12-26', people: 6 }] });
 });
 
 test('one person who comes back every day is one person', async () => {
   const sql = store(['20', '21', '22', '23', '24', '25', '26'].map((d) => ({ who: `d${d}`, day: `2026-12-${d}` })));
   expect((await trends({}, { sql, cache: fakeCache() })).items).toEqual([]);
+});
+
+test('an hour needs five people of its own, and nothing says that a smaller one was there', () => {
+  const row = (t, v, path = '/play/a') => ({ site: games, path, t, v });
+  expect(publicTimes([row('2026-12-26 14:00:00', 5), row('2026-12-26 15:00:00', 4), row('x', 9), row('2026-12-26 14:00:00', 9, '/play/Jane Doe'), row('2026-12-26 13:00:00', 8, '')], 'HOUR'))
+    .toEqual([{ site: games, id: '', at: '2026-12-26T13', people: 8 }, { site: games, id: 'a', at: '2026-12-26T14', people: 5 }]);
+  expect(publicTimes([row('2026-12-26 00:00:00', 7)], 'DAY')).toEqual([{ site: games, id: 'a', at: '2026-12-26', people: 7 }]);
 });
 
 test('GET /api/trends needs no key and says so when the numbers cannot be read', async () => {
