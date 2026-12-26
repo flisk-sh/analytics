@@ -387,7 +387,9 @@ function many(n,w,p){return n+' '+(n===1?w:p)}
 // GEL fixes the sites of Flisk by itself and says how far it is; a request to copy is only for other sites.
 var gel=null,TASK='https://github.com/flisk-sh/gel/blob/main/docs/visitor-issues.md';
 function ours(i){return /^([a-z0-9-]+\\.)?flisk\\.(si|sh)$/.test(i.site)}
-function state(i){if(!gel)return ['GEL’s status is not known now',''];var g=gel.filter(function(x){return x.id===i.id})[0];if(!g)return [i.people<2?'GEL waits: not sure yet from one person':'GEL gets this within the hour',''];
+// When GEL looks: publicIssues() in src/issues.js for a page alone, ENOUGH in lib/visitor-issues.mjs of flisk-sh/gel for a button.
+function waits(i){return /^(page_again|looked_for_help)$/.test(i.code)?(i.people<3?'Only a sign: GEL looks when three people had it':''):i.code!=='failed'&&i.people<2&&i.times<3?'GEL looks at the third time, or the second person':''}
+function state(i){if(!gel)return ['GEL’s status is not known now',''];var g=gel.filter(function(x){return x.id===i.id})[0];if(!g)return [waits(i)||'GEL gets this within the hour',''];
 var pr=function(u){return /^https:\\/\\/github\\.com\\/flisk-sh\\/[\\w.-]+\\/pull\\/\\d+$/.test(u||'')?u:''};
 return g.status==='fixing'?['GEL is fixing it',pr(g.pr)]:g.status==='fixed'?['GEL fixed it',pr(g.pr)]:g.status==='looked'?[g.verdict==='works'?'GEL checked: it works now':g.verdict==='needs-owner'?'GEL needs your choice':'GEL looked and found no cause','']:g.again?['The first fix did not help. GEL tries again',pr(g.again)]:['On GEL’s list, next run within 6 hours','']}
 function bot(i){var s=state(i);return s[1]?'<a class="pill gl" target="_blank" rel="noopener" href="'+e(s[1])+'">'+e(s[0])+'</a>':'<span class="pill gl">'+e(s[0])+'</span>'}
