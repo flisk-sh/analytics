@@ -90,10 +90,10 @@ test('the page may load the status that GEL publishes', async () => {
 });
 
 test('the card says when GEL looks at an issue that is not on its list', async () => {
-  const say = async (issue) => {
+  const say = async (issue, published = { issues: [] }) => {
     const box = { addEventListener() {}, innerHTML: '' };
     const answers = { '/api/stuck': { days: 7, issues: [{ id: 'abc', site: 'flisk.sh', path: '/docs/', what: 'x', title: 't', text: 't', last: '2026-12-19T06:26:17Z', ...issue }] } };
-    const fetch = (url) => Promise.resolve({ ok: true, json: () => Promise.resolve(answers[url] ?? { issues: [] }) });
+    const fetch = (url) => Promise.resolve({ ok: true, json: () => Promise.resolve(answers[url] ?? published) });
     new Function('answer', 'why', 'document', 'window', 'fetch', ISSUES_JS)((r) => r.json(), String, { getElementById: () => box }, {}, fetch);
     await new Promise((resolve) => setTimeout(resolve, 5));
     return /<span class="pill gl">([^<]*)</.exec(box.innerHTML)[1];
@@ -103,7 +103,11 @@ test('the card says when GEL looks at an issue that is not on its list', async (
   expect(await say({ code: 'page_again', people: 1, times: 17 })).toBe(sign);
   expect(await say({ code: 'page_again', people: 2, times: 17 })).toBe(sign);
   expect(await say({ code: 'looked_for_help', people: 3, times: 3 })).toBe(soon);
-  expect(await say({ code: 'button_goes_nowhere', people: 1, times: 1 })).toBe('GEL looks at the third time, or the second person');
+  expect(await say({ code: 'button_goes_nowhere', people: 1, times: 1 })).toBe(soon);
   expect(await say({ code: 'button_goes_nowhere', people: 1, times: 3 })).toBe(soon);
   expect(await say({ code: 'failed', people: 1, times: 1 })).toBe(soon);
+  // GEL says when the job that fixes them missed its runs (flisk-sh/gel ADR 0069).
+  const waiting = [{ id: 'abc', status: 'waiting' }];
+  expect(await say({ code: 'failed', people: 1, times: 1 }, { issues: waiting, fixer: { last: null, late: true } })).toBe('On GEL’s list, but GEL missed its last runs');
+  expect(await say({ code: 'failed', people: 1, times: 1 }, { issues: waiting })).toBe('On GEL’s list, next run within 6 hours');
 });
