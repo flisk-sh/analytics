@@ -44,6 +44,8 @@ For each page view, custom event, and click on a download or a link to another s
 
 The IP address and the full user agent are used to make that code and are not stored in the record. Cloudflare keeps these records for three months. Nobody can delete one earlier, also not when the website is removed here.
 
+For the number of visitors over several days, we count visits to one website from the same network, city and country, with the same browser, system and kind of device, as probably one person. This is an estimate, worked out from the records above. It gives only numbers, for the owner of the website and for the public trends (below), and no list of people ([ADR 0008](docs/adr/0008-a-person-who-comes-back-counts-once.md)).
+
 Page views are also counted when the browser sends Do Not Track or Global Privacy Control. To not be counted at all, use `#flisk-ignore` (below). A visit that comes from a link on a Flisk page on GitHub is recorded a second time, under that GitHub page.
 
 After each new version of this service, our deploy sends a made-up test visit to itself and looks whether it was stored. It says nothing about any person, belongs to no site and is in no number ([ADR 0014](docs/adr/0014-a-deploy-proves-that-a-visit-is-stored.md)).
