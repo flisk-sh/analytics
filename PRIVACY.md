@@ -126,7 +126,7 @@ Sign-in goes through login.flisk.si, which uses github.com (GitHub). The service
 
 ## What is public
 
-- On Flisk's own sites only: how many people opened a game in our catalogue or a film that we picked, over 7 days, for each of the last 30 days and for each hour of the last 2 days, always only from 5 people on ([ADR 0013](docs/adr/0013-the-public-trends-list.md)). It is read by [trends.flisk.si](https://trends.flisk.si). It says nothing about who they are or where, it never holds a search, and people whose browser sends Do Not Track or Global Privacy Control are not in it. No other website is in it.
+- On Flisk's own sites only: how many people opened a game in our catalogue, a film that we picked, a product on Ranker, a tool on Flisk Tools, a page of Command Comparer or a course, lab, path or guide on Flisk Learn, over 7 days, for each of the last 30 days and for each hour of the last 2 days, always only from 5 people on ([ADR 0013](docs/adr/0013-the-public-trends-list.md)). It is read by [trends.flisk.si](https://trends.flisk.si). It says nothing about who they are or where, it never holds a search, and people whose browser sends Do Not Track or Global Privacy Control are not in it. No other website is in it.
 - The hour in which something was last recorded on any of Flisk's own sites, taken together, and the longest quiet time of the last 7 days in hours, at /api/issues. They do not say on which site or page, or by whom. GEL reads it to notice when recording has stopped ([ADR 0012](docs/adr/0012-issues-are-shown-first-and-go-to-gel.md)).
 - Hindi for the public landing page at /hi/ (English stays the default at /).
 - The Hindi landing page is public, like the signed-out English one at /.

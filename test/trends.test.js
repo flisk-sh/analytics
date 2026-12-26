@@ -3,7 +3,7 @@ import { Database } from 'bun:sqlite';
 import { beforeEach, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
 import { BLOBS, handleBeacon, MOST_BLOBS, resetSitesCache } from '../src/ingest.js';
-import { MIN_PEOPLE, publicThings, publicTimes, thingOf, trends } from '../src/trends.js';
+import { codeOf, MIN_PEOPLE, publicThings, publicTimes, thingOf, trends } from '../src/trends.js';
 import { beacon, fakeCache, fakeEnv } from './helpers.js';
 
 beforeEach(() => resetSitesCache());
@@ -19,8 +19,19 @@ test('only a game and a film of ours are things, and never what somebody typed',
   expect(thingOf(videos, '/watch/vimeo/ramon-who-speaks/1249436870')).toEqual({ site: videos, kind: 'watch', id: '1249436870' });
   for (const [site, path] of [
     [videos, '/search/my+private+words'], [videos, '/search/watch/vimeo/x/123'], [videos, '/watch/vimeo/a/b/123'], [videos, '/watch/vimeo/jane-doe'], [videos, '/watch/peertube/jane/host.example/1'],
-    [videos, '/watch/archive/x/123'], [games, '/play/Jane Doe'], [games, '/play/jane@example.com'], [games, '/play/a/b'], [games, '/'], ['flisk.sh', '/play/koi-pond'], ['evil.example', '/play/koi-pond'],
+    [videos, '/watch/archive/x/123'], [games, '/play/Jane Doe'], [games, '/play/jane@example.com'], [games, '/play/a/b'], [games, '/'], ['flisk.sh', '/play/koi-pond'], ['voto.flisk.si', '/listings/x'], ['ranker.flisk.si', '/compare'], ['ranker.flisk.si', '/a/b/c'], ['ranker.flisk.si', '/a/b c'], ['tools.flisk.si', '/publish'], ['cmd.flisk.si', '/'], ['learn.flisk.si', '/ask'], ['learn.flisk.si', '/verify/jane-doe'], ['evil.example', '/play/koi-pond'],
   ]) expect([path, thingOf(site, path)]).toEqual([path, null]);
+});
+
+test('where an address can hold a name, the list has a code that only our catalogue explains', () => {
+  // flisk-sh/trends makes the same codes: this value is in its test too.
+  expect(codeOf('ranker.flisk.si', 'Acme/Shop-Kit')).toBe('bbd789bb9248b0dc');
+  expect(thingOf('ranker.flisk.si', '/acme/shop-kit')).toEqual({ site: 'ranker.flisk.si', kind: 'product', id: codeOf('ranker.flisk.si', 'acme/shop-kit') });
+  expect(thingOf('tools.flisk.si', '/zh/listing/sentry')).toEqual(thingOf('tools.flisk.si', '/listing/sentry'));
+  expect(thingOf('cmd.flisk.si', '/iac/')?.id).toBe(codeOf('cmd.flisk.si', 'iac'));
+  expect(thingOf('learn.flisk.si', '/courses/node-react')?.id).toBe(codeOf('learn.flisk.si', 'courses/node-react'));
+  const text = JSON.stringify(publicThings([{ site: 'ranker.flisk.si', path: '/jane-doe/private-words', v: 9 }]));
+  expect(text).not.toMatch(/jane|private/);
 });
 
 test('one film under two titles does not count its people twice', () => {
