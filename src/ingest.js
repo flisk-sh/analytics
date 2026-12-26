@@ -14,6 +14,7 @@ import { cleanEvent } from './events.js';
 import { auth, onList, siteOf } from './auth.js';
 import { ownerMayCount, spend } from './limits.js';
 import { isIgnored } from './ignore.js';
+import { CHECK_HEADER, CHECK_SITE, checkBody } from './store-check.js';
 
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|curl|wget|python|node-fetch|axios|go-http|java\/|monitor|uptime|pingdom|phantom|puppeteer|playwright/i;
 export const isBot = (ua) => !ua || BOT.test(ua);
@@ -190,7 +191,7 @@ const done = () => new Response(null, { status: 204, headers: CORS });
 
 export async function handleBeacon(request, env, now = Date.now()) {
   if (request.method === 'OPTIONS') return done();
-  const ua = request.headers.get('user-agent') || '';
+  if (request.headers.has(CHECK_HEADER)) return storeCheck(request, env, now);
   if (isBotRequest(request) || isIgnored(request)) return done();
   let b;
   try { b = JSON.parse(await request.text()); } catch { return done(); }
@@ -210,12 +211,28 @@ export async function handleBeacon(request, env, now = Date.now()) {
   }
   // The owner's own daily limit first, so what it refuses does not use up the cap that all sites share.
   if (!(await ownerMayCount(env, siteOwners.get(site), 'events', 1, now)) || !(await underCap(env, now))) return done();
+  await record(request, env, site, b, now);
+  return done();
+}
+
+// The test record of a deploy (src/store-check.js). It skips what refuses robots, unknown sites and too many visits, and nothing
+// else: from here on it is a visit like any other. The answer names the version that wrote it, so the deploy knows it was the new one.
+async function storeCheck(request, env, now) {
+  const body = await checkBody(request, env.CF_API_TOKEN, now);
+  if (body === null) return new Response(null, { status: 401 });
+  await record(request, env, CHECK_SITE, JSON.parse(body), now);
+  return Response.json({ version: env.CF_VERSION_METADATA?.id ?? '' }, { headers: { 'cache-control': 'no-store' } });
+}
+
+// Writes one visit, click or event.
+async function record(request, env, site, b, now) {
+  const ua = request.headers.get('user-agent') || '';
   const click = b.e === 'click';
   const target = click ? cleanLink(b.l) : '';
-  if (click && !target) return done();
+  if (click && !target) return;
   const event = b.e === 'event';
   const name = event ? cleanEvent(b.n) : '';
-  if (event && !name) return done();
+  if (event && !name) return;
   const { source, channel, us, um } = classifyVisit(b, site);
   const { browser, os, device } = parseUa(ua);
   const cf = request.cf || {};
@@ -230,5 +247,4 @@ export async function handleBeacon(request, env, now = Date.now()) {
   if (org && siteOwners.has(org.site) && siteOwners.get(org.site) === siteOwners.get(site)) {
     env.EVENTS.writeDataPoint({ indexes: [org.site], blobs: orgBlobs(blobs, { site, link: org.link, visitor: await visitorHash(env, org.site, ip, ua, new Date(now)) }), doubles: [1] });
   }
-  return done();
 }

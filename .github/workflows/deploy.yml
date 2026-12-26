@@ -36,7 +36,7 @@ jobs:
         exit 1
       database: false
       # Once the new Worker exists: its secrets (scripts/worker-secrets.mjs), the tracker on both hosts (ADR-0001), and what a
-      # visitor and an agent see (scripts/smoke.mjs).
+      # visitor and an agent see (scripts/smoke.mjs). Last, a test record is stored and read back (scripts/store-check.mjs, ADR-0014).
       after_deploy: |
         bun scripts/worker-secrets.mjs
           for url in https://analytics.flisk.si/a.js https://analytics.flisk.si/h.js https://flisk.sh/a.js https://flisk.sh/h.js; do
@@ -49,6 +49,7 @@ jobs:
             echo "ok  $url"
           done
         bun scripts/smoke.mjs https://analytics.flisk.si
+        bun scripts/store-check.mjs
       after_deploy_secret_name: CLOUDFLARE_ANALYTICS_TOKEN
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

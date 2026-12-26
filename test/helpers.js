@@ -2,6 +2,8 @@
 // What Analytics Engine takes in one record. It drops a record that has more, without a word to the page that sent it.
 export function storable(p) {
   if ((p.blobs?.length ?? 0) > 20 || (p.doubles?.length ?? 0) > 20 || (p.indexes?.length ?? 0) > 1) throw new Error(`Analytics Engine takes 20 blobs, 20 doubles and 1 index, not ${p.blobs?.length}, ${p.doubles?.length} and ${p.indexes?.length}`);
+  const size = (list) => Buffer.byteLength((list ?? []).join(''));
+  if (size(p.blobs) > 16 * 1024 || size(p.indexes) > 96) throw new Error(`Analytics Engine takes 16 KB of blobs and an index of 96 bytes, not ${size(p.blobs)} and ${size(p.indexes)}`);
   return p;
 }
 export function fakeEnv(over = {}) {
