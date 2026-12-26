@@ -34,11 +34,12 @@ make a working button look broken: the steps of both tabs were one list. The tab
 
 **Addition, December 26, 2026: the same answer says when something was last stored.** That day nothing was recorded from 01:05 UTC for about 11 hours. Every page and
 `/health` answered 200, so no check saw it. `GET /api/issues` now has `lastStored`: the hour of the newest visit, click or event over all of Flisk's own sites together, or `null` when the
-last 7 days have none. GEL reads this answer every hour already and decides how old is too old
+last 7 days have none. `quietHours` is the longest time between two of them in those days, so that a quiet week is told from a stop. GEL reads this answer every hour already and
+decides how old is too old
 ([flisk-sh/gel ADR 0070](https://github.com/flisk-sh/gel/blob/main/docs/adr/0070-gel-notices-when-analytics-stores-nothing.md)).
 
-- It costs no read and no request: the newest row is the first one of the query behind the issues, kept for an hour. So the answer can be up to two hours behind.
-- Only the hour, with no site or page: a time to the second would show when one person was here.
+- They cost no read and no request: both come from the rows of the query behind the issues, kept for an hour. So the answer can be up to two hours behind.
+- Only hours, with no site or page: a time to the second would show when one person was here.
 - `/health` does not say it. The deploy asks it at once after a release, when no visit has come yet, and each call would cost one of the 10,000 reads a day.
 
 ## Considered options

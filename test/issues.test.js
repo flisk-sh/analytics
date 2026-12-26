@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
 import { issueId, issuesOf, publicIssues, publicPath } from '../src/issues.js';
 import { signalsOf } from '../src/journeys.js';
-import { resetHiddenCache } from '../src/stats.js';
+import { resetHiddenCache, storing } from '../src/stats.js';
 import { ISSUES_JS, dashboardPage, sitesPage, visitorsPage } from '../src/ui.js';
 import { groupVisitors } from '../src/visitors.js';
 import { fakeCache, fakeEnv, sqliteD1 } from './helpers.js';
@@ -64,6 +64,11 @@ test('GET /api/issues needs no key, reads only the sites of our own people, once
   expect(sent).toHaveLength(1);
   expect(sent[0]).not.toContain('theirs.example');
 });
+test('the longest quiet time is found between any two rows, also over midnight', () => {
+  const at = (...times) => storing(times.map((t) => ({ t })));
+  expect(at('2026-12-13 10:20:00', '2026-12-12 20:50:00', '2026-12-12 20:10:00', '2026-12-12 18:00:00')).toEqual({ lastStored: '2026-12-13T10:00:00Z', quietHours: 14 });
+  expect(at('2026-12-13 10:20:00').quietHours).toBe(0);
+});
 test('GET /api/issues says in which hour something was last stored, and null when nothing was', async () => {
   const env = fakeEnv({ DB: sqliteD1({ 'flisk.sh': 'odykyi' }), CF_ACCOUNT_ID: 'x', CF_API_TOKEN: 'x' });
   const ask = async (data) => {
@@ -76,7 +81,8 @@ test('GET /api/issues says in which hour something was last stored, and null whe
   expect(got.lastStored).toBe('2026-12-19T08:00:00Z');
   expect(JSON.stringify(got)).not.toContain('private-page');
   expect(JSON.stringify(got)).not.toContain('08:41');
-  expect((await ask([])).lastStored).toBeNull();
+  expect(got.quietHours).toBe(2);
+  expect(await ask([])).toMatchObject({ lastStored: null, quietHours: 0 });
   expect(sent).toHaveLength(2); // no query of its own
   expect(sent[0]).toContain('ORDER BY t DESC');
 });
