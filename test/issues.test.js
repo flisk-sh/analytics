@@ -16,6 +16,14 @@ const SAN_MATEO = [press('06:24:41', 'nav_start_free'), s('06:24:41'), press('06
 test('San Mateo: a button that opens the same page is one issue, not two', () => {
   expect(issuesOf(SAN_MATEO)).toEqual([{ id: ID, site: 'flisk.sh', code: 'button_goes_nowhere', what: 'nav_start_free', path: '/docs/quickstart/', people: 1, times: 3, last: '2026-12-19T06:26:17Z', title: 'Button leads nowhere', text: 'Pressing “nav_start_free” on /docs/quickstart/ opens the same page again.' }]);
 });
+test('a page that opens in another tab right after a press is not what the button did', () => {
+  const steps = (other) => [press('06:37:23', 'stage_step_logs', { path: '/', sid: 'one' }), s('06:37:25', { path: '/', sid: other })];
+  expect(issuesOf(steps('two'))).toEqual([]);
+  expect(issuesOf(steps('one')).map((i) => i.code)).toEqual(['button_goes_nowhere']);
+  // The other tab opens the same page in between: the press still led nowhere.
+  expect(issuesOf([steps('one')[0], s('06:37:24', { path: '/', sid: 'two' }), steps('one')[1]]).map((i) => i.code)).toEqual(['button_goes_nowhere']);
+  expect(issuesOf(steps('')).map((i) => i.code)).toEqual(['button_goes_nowhere']); // a browser that keeps no sessionStorage
+});
 test('a button that opens another page, and an event that code sends, are no issue', () => {
   expect(issuesOf([press('06:00:00', 'nav_start_free', { path: '/' }), s('06:00:00')])).toEqual([]);
   expect(issuesOf(['01', '02', '03', '04'].flatMap((x) => [press(`06:00:${x}`, 'owned'), s(`06:00:${x}`, { path: '/x' })])).filter((i) => i.what === 'owned')).toEqual([]);

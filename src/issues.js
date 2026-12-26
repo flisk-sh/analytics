@@ -24,13 +24,13 @@ export function issueId({ site, code, what, path }) {
   return (sum(0x811c9dc5, text) + sum(0x9747b28c, text)).slice(0, 12);
 }
 
-/** The steps in time order, with a page that was counted twice in a moment taken once. */
+/** The steps in time order, with a page that one tab counted twice in a moment taken once. */
 export function cleanSteps(steps) {
   const out = [], seen = new Map();
   for (const s of [...steps].sort((a, b) => ms(a.t) - ms(b.t))) {
     if (kindOf(s) === 'pageview') {
-      const before = seen.get(s.path);
-      seen.set(s.path, ms(s.t));
+      const key = `${s.sid || ''}|${s.path}`, before = seen.get(key);
+      seen.set(key, ms(s.t));
       if (before !== undefined && ms(s.t) - before <= DOUBLE_MS && kindOf(out.at(-1)) === 'pageview') continue;
     }
     out.push(s);
@@ -49,7 +49,8 @@ function problems(steps) {
     if (kind === 'event') {
       if (FAILED.test(s.target)) { mark(add('failed', s.target, s.path)); return; }
       if (NOT_PRESSED.test(s.target)) return;
-      const next = steps.slice(i + 1).find((x) => kindOf(x) === 'pageview');
+      // A person can have two tabs open. A page that opens in the other one is not what this button did.
+      const next = steps.slice(i + 1).find((x) => kindOf(x) === 'pageview' && (!s.sid || !x.sid || x.sid === s.sid));
       if (next && next.path === s.path && ms(next.t) - t <= NOWHERE_MS) mark(add('button_goes_nowhere', s.target, s.path));
       const k = `${s.target}|${s.path}`, times = [...(presses.get(k) || []).filter((x) => t - x <= AGAIN_MS), t];
       presses.set(k, times);
@@ -76,7 +77,7 @@ export const KINDS = {
   looked_for_help: { rank: 1, people: 2, title: 'Looked for help', say: (i) => `After ${i.path} people opened ${i.what}. Something on that page may be unclear.` },
 };
 
-/** rows: { site, t, kind, path, target, visitor }. Returns [{ site, code, title, text, what, path, people, times, last }]. */
+/** rows: { site, t, kind, path, target, visitor, sid }, where sid is the tab's code and may be missing. Returns [{ site, code, title, text, what, path, people, times, last }]. */
 export function issuesOf(rows) {
   const by = new Map();
   for (const r of rows) { const k = `${r.site}|${r.visitor}`; (by.get(k) || by.set(k, []).get(k)).push({ ...r, path: String(r.path || '/'), target: String(r.target || '') }); }
