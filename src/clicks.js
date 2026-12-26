@@ -52,7 +52,7 @@ export function cleanHref(v, site = '') {
 
 const INSERT = 'INSERT INTO clicks (site, day, page, dev, x, y, kind, target, ph, vw, tag, sec, href, cta, txt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
 const INSERT_OLD = 'INSERT INTO clicks (site, day, page, dev, x, y, kind, target) VALUES (?, ?, ?, ?, ?, ?, ?, ?)';
-const bump = (env, day, n) => env.DB.prepare('INSERT INTO click_days (day, n) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET n = n + ?').bind(day, n, n);
+export const bump = (env, day, n) => env.DB.prepare('INSERT INTO click_days (day, n) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET n = n + ?').bind(day, n, n);
 const today = (now) => new Date(now).toISOString().slice(0, 10);
 
 // Clicks, scroll counts and their daily totals are deleted once they are more than KEEP_DAYS old, as PRIVACY.md says.
@@ -73,7 +73,7 @@ export async function dropOldClicks(env, now = Date.now(), rows = sweepRows(env)
   ]);
 }
 
-async function underClickCap(env, day, n, now) {
+export async function underClickCap(env, day, n, now) {
   const cap = Number(env.CLICKS_PER_DAY) || 20000;
   const row = await env.DB.prepare('SELECT n FROM click_days WHERE day = ?').bind(day).first();
   // A failed sweep never loses the click; the next day tries again.

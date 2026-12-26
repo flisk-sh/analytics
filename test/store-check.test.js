@@ -8,7 +8,7 @@ import { resetSitesCache } from '../src/ingest.js';
 import { addSite } from '../src/sites.js';
 import { CHECK_SITE, signCheck } from '../src/store-check.js';
 import { trends } from '../src/trends.js';
-import { fakeEnv, storable } from './helpers.js';
+import { fakeEnv, sqliteD1, storable } from './helpers.js';
 
 const TOKEN = 'the-read-token';
 // change: what a bad deploy does to a record before it is written.
@@ -16,7 +16,7 @@ function live({ change = (p) => p, version = () => 'new', env: over = {} } = {})
   resetSitesCache();
   const stored = [];
   const EVENTS = { writeDataPoint: (p) => { try { stored.push(storable(change(p))); } catch { /* dropped, and nobody is told */ } } };
-  const env = fakeEnv({ EVENTS, CF_API_TOKEN: TOKEN, ...over });
+  const env = fakeEnv({ EVENTS, CF_API_TOKEN: TOKEN, DB: sqliteD1(), ...over });
   let clock = Date.now();
   const waits = [];
   const post = (body, headers) => handle(new Request('https://analytics.flisk.si/e', { method: 'POST', body, headers }), { ...env, CF_VERSION_METADATA: { id: version() } });
@@ -52,6 +52,15 @@ for (const [name, change] of [
     expect(app.stored).toEqual([]);
   });
 }
+
+test('a deploy that cannot store a topic fails the check, and a good one leaves none behind', async () => {
+  const broken = live();
+  broken.env.DB.db.exec('DROP TABLE topic_people');
+  expect(await broken.run()).toContain('visits are stored, but a topic');
+  const good = live();
+  expect(await good.run()).toBe('');
+  expect(good.env.DB.db.query('SELECT * FROM topic_people').all()).toEqual([]);
+});
 
 test('a record whose columns moved fails the check', async () => {
   expect(await live({ change: (p) => ({ ...p, blobs: p.blobs.with(19, '') }) }).run()).toContain('came back changed');

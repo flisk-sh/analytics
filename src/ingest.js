@@ -9,12 +9,13 @@ export const MOST_BLOBS = 20;
 // New blobs only ever go at the END: old data points keep their column numbers (see PANELS in src/stats.js).
 
 import { orgBlobs, orgVisit } from './org.js';
-import { cleanClicks, recordClicks, recordScroll } from './clicks.js';
+import { bump, cleanClicks, recordClicks, recordScroll, underClickCap } from './clicks.js';
 import { cleanEvent } from './events.js';
 import { auth, onList, siteOf } from './auth.js';
 import { ownerMayCount, spend } from './limits.js';
 import { isIgnored } from './ignore.js';
 import { CHECK_HEADER, CHECK_SITE, checkBody } from './store-check.js';
+import { cleanTopics, recordTopics, topicCheck } from './topics.js';
 
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|curl|wget|python|node-fetch|axios|go-http|java\/|monitor|uptime|pingdom|phantom|puppeteer|playwright/i;
 export const isBot = (ua) => !ua || BOT.test(ua);
@@ -207,6 +208,7 @@ export async function handleBeacon(request, env, now = Date.now()) {
     if (request.headers.get('dnt') === '1' || request.headers.get('sec-gpc') === '1') return done();
     if (!(await ownerMayCount(env, siteOwners.get(site), 'clicks', b.e === 'clicks' ? cleanClicks(b).length : 1, now))) return done();
     await (b.e === 'clicks' ? recordClicks : recordScroll)(env, site, b, now).catch(() => 0);
+    if (b.e === 'scroll') await topicsOf(env, request, site, b, now).catch((e) => console.error('topics not stored:', e?.message || e));
     return done();
   }
   // The owner's own daily limit first, so what it refuses does not use up the cap that all sites share.
@@ -215,13 +217,22 @@ export async function handleBeacon(request, env, now = Date.now()) {
   return done();
 }
 
+// The topics that Search, Maps and Library put in the scroll message (src/topics.js), under the same daily cap as clicks.
+async function topicsOf(env, request, site, b, now) {
+  const topics = cleanTopics(site, b.k), day = dayOf(now);
+  if (!topics.length || !(await underClickCap(env, day, topics.length, now))) return;
+  await recordTopics(env, request, site, topics, now);
+  await bump(env, day, topics.length).run();
+}
+
 // The test record of a deploy (src/store-check.js). It skips what refuses robots, unknown sites and too many visits, and nothing
 // else: from here on it is a visit like any other. The answer names the version that wrote it, so the deploy knows it was the new one.
 async function storeCheck(request, env, now) {
   const body = await checkBody(request, env.CF_API_TOKEN, now);
   if (body === null) return new Response(null, { status: 401 });
   await record(request, env, CHECK_SITE, JSON.parse(body), now);
-  return Response.json({ version: env.CF_VERSION_METADATA?.id ?? '' }, { headers: { 'cache-control': 'no-store' } });
+  const topics = await topicCheck(env, request, now).catch(() => false);
+  return Response.json({ version: env.CF_VERSION_METADATA?.id ?? '', topics }, { headers: { 'cache-control': 'no-store' } });
 }
 
 // Writes one visit, click or event.

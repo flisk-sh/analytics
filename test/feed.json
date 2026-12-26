@@ -1,0 +1,83 @@
+{
+ "days": 7,
+ "min": 5,
+ "items": [
+  {
+   "site": "games.flisk.si",
+   "kind": "play",
+   "id": "koi-pond",
+   "people": 5
+  },
+  {
+   "site": "library.flisk.si",
+   "kind": "topic",
+   "id": "animals",
+   "people": 5
+  },
+  {
+   "site": "maps.flisk.si",
+   "kind": "topic",
+   "id": "museum",
+   "people": 5
+  },
+  {
+   "site": "search.flisk.si",
+   "kind": "topic",
+   "id": "space",
+   "people": 5
+  }
+ ],
+ "totals": [
+  {
+   "site": "games.flisk.si",
+   "kind": "play",
+   "people": 5
+  }
+ ],
+ "byHour": [
+  {
+   "site": "games.flisk.si",
+   "id": "",
+   "at": "2026-12-26T12",
+   "people": 5
+  },
+  {
+   "site": "games.flisk.si",
+   "id": "koi-pond",
+   "at": "2026-12-26T12",
+   "people": 5
+  }
+ ],
+ "byDay": [
+  {
+   "site": "games.flisk.si",
+   "id": "",
+   "at": "2026-12-26",
+   "people": 5
+  },
+  {
+   "site": "games.flisk.si",
+   "id": "koi-pond",
+   "at": "2026-12-26",
+   "people": 5
+  },
+  {
+   "site": "library.flisk.si",
+   "id": "animals",
+   "at": "2026-12-26",
+   "people": 5
+  },
+  {
+   "site": "maps.flisk.si",
+   "id": "museum",
+   "at": "2026-12-26",
+   "people": 5
+  },
+  {
+   "site": "search.flisk.si",
+   "id": "space",
+   "at": "2026-12-26",
+   "people": 5
+  }
+ ]
+}
