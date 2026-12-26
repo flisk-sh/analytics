@@ -2,7 +2,7 @@
 // After a deploy: can a visit still be stored and read back (docs/adr/0014)? Analytics Engine drops a record that it does not
 // like without a word, and every page still answers 200. So this sends one test record to the live Worker, through the code that
 // stores a visit, and looks for it. When it does not arrive, the Deploy run is red.
-//   CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN (Wrangler), CLOUDFLARE_ANALYTICS_TOKEN: bun scripts/store-check.mjs https://analytics.flisk.si
+//   CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN (Wrangler), CLOUDFLARE_ANALYTICS_TOKEN: bun scripts/store-check.mjs
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { BLOBS } from '../src/ingest.js';
@@ -13,6 +13,7 @@ import { CHECK_HEADER, CHECK_SITE, signCheck } from '../src/store-check.js';
 const SENDS = { tries: 12, every: 5_000 };
 // Records showed after 43 to 73 seconds (December 26, 2026, docs/adr/0014). This gives up after five minutes.
 const READS = { tries: 27, first: 40_000, every: 10_000 };
+const BEACON = 'https://analytics.flisk.si/e';
 const FROM = 'example.com/store-check';
 
 const column = (name) => `blob${BLOBS.indexOf(name) + 1}`;
@@ -60,7 +61,6 @@ export function liveVersion(status) {
 }
 
 if (import.meta.main) {
-  const origin = process.argv[2] || 'https://analytics.flisk.si';
   const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_ANALYTICS_TOKEN: secret } = process.env;
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const status = () => execFileSync(process.execPath, ['x', 'wrangler@4', 'deployments', 'status', '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
@@ -76,7 +76,7 @@ if (import.meta.main) {
     return storeCheck({
       secret,
       live: await askLive(),
-      send: (body, headers) => fetch(`${origin}/e`, { method: 'POST', body, headers, signal: AbortSignal.timeout(20_000) }),
+      send: (body, headers) => fetch(BEACON, { method: 'POST', body, headers, signal: AbortSignal.timeout(20_000) }),
       // The same reader as the dashboard, with no database: that only holds which visits owners hid.
       query: (sql) => runSql({ CF_ACCOUNT_ID: account, CF_API_TOKEN: secret }, sql),
       sleep,

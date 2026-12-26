@@ -49,7 +49,7 @@ jobs:
             echo "ok  $url"
           done
         bun scripts/smoke.mjs https://analytics.flisk.si
-        bun scripts/store-check.mjs https://analytics.flisk.si
+        bun scripts/store-check.mjs
       after_deploy_secret_name: CLOUDFLARE_ANALYTICS_TOKEN
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

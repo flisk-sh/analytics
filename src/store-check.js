@@ -24,6 +24,6 @@ export async function checkBody(request, secret, now = Date.now()) {
   const [, at, mac] = /^(\d{13})\.([0-9a-f]{64})$/.exec(request.headers.get(CHECK_HEADER) || '') ?? [];
   if (!secret || !at || Math.abs(now - Number(at)) > FRESH_MS) return null;
   const body = await request.text();
-  const sent = Uint8Array.from(mac.match(/../g), (h) => parseInt(h, 16));
+  const sent = Uint8Array.from(mac.match(/../g), (h) => Number.parseInt(h, 16));
   return (await crypto.subtle.verify('HMAC', await keyOf(secret, 'verify'), sent, text(at, body))) ? body : null;
 }
