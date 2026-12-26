@@ -1,4 +1,9 @@
 // Fakes for the Cloudflare bindings.
+// What Analytics Engine takes in one record. It drops a record that has more, without a word to the page that sent it.
+export function storable(p) {
+  if ((p.blobs?.length ?? 0) > 20 || (p.doubles?.length ?? 0) > 20 || (p.indexes?.length ?? 0) > 1) throw new Error(`Analytics Engine takes 20 blobs, 20 doubles and 1 index, not ${p.blobs?.length}, ${p.doubles?.length} and ${p.indexes?.length}`);
+  return p;
+}
 export function fakeEnv(over = {}) {
   const points = [];
   const sites = new Map([['flisk.sh', 'odykyi'], ['chat.flisk.si', 'odykyi']]);
@@ -26,7 +31,7 @@ export function fakeEnv(over = {}) {
       return q;
     },
   };
-  return { EVENTS: { writeDataPoint: (p) => points.push(p) }, DB, points, sites, tokens, PUBLIC_ORIGIN: 'https://analytics.flisk.si', ALLOWED_LOGINS: 'odykyi', SESSION_SECRET: 's3cret', HASH_SECRET: 'h', DAILY_CAP: '100', ...over };
+  return { EVENTS: { writeDataPoint: (p) => points.push(storable(p)) }, DB, points, sites, tokens, PUBLIC_ORIGIN: 'https://analytics.flisk.si', ALLOWED_LOGINS: 'odykyi', SESSION_SECRET: 's3cret', HASH_SECRET: 'h', DAILY_CAP: '100', ...over };
 }
 export function fakeCache() {
   const m = new Map();

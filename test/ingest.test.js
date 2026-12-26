@@ -12,7 +12,7 @@ test('a real pageview writes exactly one data point with the documented blobs', 
   expect(env.points).toHaveLength(1);
   const p = env.points[0];
   expect(p.indexes).toEqual(['flisk.sh']);
-  expect(p.doubles).toEqual([1]);
+  expect(p.doubles).toEqual([1, 1]);
   expect(p.blobs[0]).toBe('/docs/quickstart/'); // query and hash dropped
   expect(p.blobs.slice(1, 4)).toEqual(['GitHub', 'Referral', '']);
   expect(p.blobs[4]).toBe('Chrome');
@@ -189,7 +189,7 @@ test('utm_source names the Source and utm_medium the Channel; known sources get 
 test('a pageview with utm_source shows it as the Source and keeps the blob layout (new blobs are appended)', async () => {
   const { BLOBS } = await import('../src/ingest.js');
   expect(BLOBS.slice(0, 16)).toEqual(['path', 'source', 'channel', 'country', 'browser', 'os', 'device', 'visitor', 'sid', 'campaign', 'region', 'city', 'theme', 'kind', 'target', 'language']);
-  expect(BLOBS.slice(16)).toEqual(['utm_source', 'utm_medium', 'network', 'referrer', 'trends']);
+  expect(BLOBS.slice(16)).toEqual(['utm_source', 'utm_medium', 'network', 'referrer']);
   const env = fakeEnv();
   // A social app strips the referrer: only the utm values say where the visit came from.
   await handleBeacon(beacon({ d: 'flisk.sh', p: '/', r: '', u: 'launch?x=1', us: 'X', um: 'Social' }), env);

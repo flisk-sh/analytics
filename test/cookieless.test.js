@@ -45,8 +45,8 @@ test('PRIVACY.md names every table, and every field of a visit', () => {
     path: "page's path", source: 'the source', channel: 'its kind', country: 'country', browser: 'browser', os: 'operating system', device: 'kind of device',
     visitor: 'a visitor code', sid: 'random id of the browser tab', campaign: '`utm_campaign`', region: 'region', city: 'city', theme: 'colour theme',
     kind: 'page view, custom event, and click', target: 'the name of the event, or the address of the link', language: "browser's first language", utm_source: '`utm_source`', utm_medium: '`utm_medium`',
-    network: 'network the request came from', referrer: 'came from another site', trends: 'may be counted in the public trends',
+    network: 'network the request came from', referrer: 'came from another site',
   };
   expect(Object.keys(words).sort()).toEqual([...BLOBS].sort());
-  for (const w of Object.values(words)) expect(page).toContain(w);
+  for (const w of [...Object.values(words), 'may be counted in the public trends']) expect(page).toContain(w);
 });

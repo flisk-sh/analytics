@@ -44,13 +44,13 @@ export function publicTimes(rows, size) {
   return [...times.values()].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : b.people - a.people || (a.id < b.id ? -1 : 1)));
 }
 
-const from = (s, days = TREND_DAYS) => `FROM ${DATASET} WHERE index1 = '${s.site}' AND blob14 = '' AND blob21 = '1' AND blob1 LIKE '${s.like}' AND timestamp >= NOW() - INTERVAL '${days}' DAY`;
+const from = (s, days = TREND_DAYS) => `FROM ${DATASET} WHERE index1 = '${s.site}' AND blob14 = '' AND double2 = 1 AND blob1 LIKE '${s.like}' AND timestamp >= NOW() - INTERVAL '${days}' DAY`;
 // Within one day the visitor code tells people apart, so nothing has to be estimated. The largest numbers first: the rest is under five.
 const timesSql = (s, size, days, by) => `SELECT ${by ? 'blob1 AS path, ' : ''}toStartOfInterval(timestamp, INTERVAL '1' ${size}) AS t, COUNT(DISTINCT blob8) AS v ${from(s, days)} GROUP BY ${by ? 'path, ' : ''}t ORDER BY v DESC LIMIT 2000`;
 
-/** Six reads for each site, kept for an hour. People who sent Do Not Track or Global Privacy Control have no blob21, so they are in no number. */
+/** Six reads for each site, kept for an hour. People who sent Do Not Track or Global Privacy Control have no mark (double2), so they are in no number. */
 export async function trends(env, { sql = (q) => runSql(env, q), cache = globalThis.caches?.default } = {}) {
-  return cached(cache, `trends/2/${TREND_DAYS}`, 3600, async () => {
+  return cached(cache, `trends/3/${TREND_DAYS}`, 3600, async () => {
     const parts = await Promise.all(SHAPES.map(async (s) => {
       const times = async (size, days) => (await Promise.all([true, false].map((by) => sql(timesSql(s, size, days, by))))).flatMap((rows, i) => rows.map((r) => ({ ...r, site: s.site, path: i ? '' : r.path })));
       const [pages, all, hours, days] = await Promise.all([sql(visitorsSql(from(s), { path: 'blob1' })), sql(visitorsSql(from(s))), times('HOUR', HOUR_DAYS), times('DAY', DAY_DAYS)]);
