@@ -60,6 +60,8 @@ The deploy also sets the Worker's secrets (`scripts/worker-secrets.mjs`): random
 
 ## For agents (MCP and skill)
 
+<a href="https://mcps.flisk.si/#flisk-analytics"><img width="380" height="200" src="https://mcps.flisk.si/card/flisk-analytics.svg" alt="Flisk Analytics MCP server"></a>
+
 Make a key at `/tokens`, then:
 
 ```bash
