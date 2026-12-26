@@ -30,7 +30,7 @@ const SECURITY = {
   'referrer-policy': 'same-origin',
   'strict-transport-security': 'max-age=31536000; includeSubDomains',
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
-  'content-security-policy': "default-src 'none'; style-src 'self' 'unsafe-inline' https://flisk.si; font-src 'self' https://raw.githubusercontent.com; script-src 'self' 'unsafe-inline' https://flisk.si https://flisk.sh https://flisk.sh; img-src 'self' data: https:; frame-src https:; form-action 'self'; connect-src 'self' https://flisk.sh https://flisk.sh; frame-ancestors 'self'; base-uri 'none'",
+  'content-security-policy': "default-src 'none'; style-src 'self' 'unsafe-inline' https://flisk.si; font-src 'self' https://raw.githubusercontent.com; script-src 'self' 'unsafe-inline' https://flisk.si https://flisk.sh https://flisk.sh; img-src 'self' data: https:; frame-src https:; form-action 'self'; connect-src 'self' https://flisk.sh https://raw.githubusercontent.com/flisk-sh/gel/red-defaults/; frame-ancestors 'self'; base-uri 'none'",
 };
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 // API errors for agents: \`error\` (the sentence, kept for older clients), a stable \`code\` and a \`hint\` that says what to do next.

@@ -290,7 +290,7 @@ async function busiestClicks(env, site, w, page, cache) {
 
 // Each piece (the overview, then every panel) is cached on its own, so opening another tab costs one query, not seven.
 export async function cached(cache, name, ttl, make) {
-  const key = new Request(`https://stats.invalid/v6/${name}`);
+  const key = new Request(`https://stats.invalid/v7/${name}`);
   const hit = await cache?.match(key);
   if (hit) return hit.json();
   const value = await make();
