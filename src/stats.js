@@ -265,14 +265,23 @@ export async function searchVisits(env, domains, q, { sql = (x) => runSql(env, x
 // Visitors who may be stuck, over one or many sites, in one read. The newest STUCK_ROWS data points of at most 7 days:
 // with more, the oldest are not read and `truncated` says so.
 export const STUCK_ROWS = 5000;
+/**
+ * Whether anything is stored at all, for GEL (docs/adr/0012). rows: newest first. lastStored: the hour of the newest one, or null. quietHours: the longest
+ * time between two of them, from hour to hour. Only hours, so neither is anybody's visit.
+ */
+export function storing(rows) {
+  const hours = rows.map((r) => Date.parse(`${String(r.t).slice(0, 13).replace(' ', 'T')}:00:00Z`));
+  const quiet = hours.reduce((most, h, i) => (i ? Math.max(most, hours[i - 1] - h) : 0), 0) / 3600e3;
+  return { lastStored: hours.length ? new Date(hours[0]).toISOString().replace('.000Z', 'Z') : null, quietHours: quiet };
+}
 export async function stuckVisitors(env, domains, { days = 7 } = {}, { sql = (q) => runSql(env, q), cache = globalThis.caches?.default, ttl = 120 } = {}) {
   // An org page repeats visits already read from the site they opened.
   const list = domains.filter((d) => validDomain(d) && !isOrg(d)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const n = Math.min(Math.max(Math.floor(Number(days)) || 7, 1), 7);
-  if (!list.length) return { days: n, truncated: false, issues: [], visitors: [] };
-  return cached(cache, `stuck/${ttl}/${n}/${list.join(',')}`, ttl, async () => {
+  if (!list.length) return { days: n, truncated: false, ...storing([]), issues: [], visitors: [] };
+  return cached(cache, `stuck/2/${ttl}/${n}/${list.join(',')}`, ttl, async () => {
     const rows = await sql(`SELECT index1 AS site, timestamp AS t, blob14 AS kind, blob1 AS path, blob15 AS target, blob2 AS source, blob4 AS country, blob12 AS city, blob5 AS browser, blob6 AS os, blob8 AS visitor, blob9 AS sid FROM ${DATASET} WHERE index1 IN (${list.map((d) => `'${d}'`).join(',')}) AND timestamp > NOW() - INTERVAL '${n}' DAY ORDER BY t DESC LIMIT ${STUCK_ROWS}`);
-    return { days: n, truncated: rows.length >= STUCK_ROWS, issues: issuesOf(rows), visitors: stuckJourneys(rows) };
+    return { days: n, truncated: rows.length >= STUCK_ROWS, ...storing(rows), issues: issuesOf(rows), visitors: stuckJourneys(rows) };
   });
 }
 
