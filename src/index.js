@@ -5,6 +5,7 @@ import { CORS, handleBeacon, markOwner, resetSitesCache } from './ingest.js';
 import { DEFAULT_PANELS, searchVisits, siteLogs, siteStats, sitesOverview, validDomain, stuckVisitors } from './stats.js';
 import { snippets, dashboardPage, dataPage, deletedPage, installPage, loginPage, messagePage, ignorePage, ignoredPage, newSitePage, removePage, sitesPage, tokensPage, visitorsPage } from './ui.js';
 import { trends } from './trends.js';
+import { GEL_DAYS, issueList } from './issue-list.js';
 import { publicIssues } from './issues.js';
 import { KEY, activeVisitors } from './visitors.js';
 import { hidePast, ignoreCookie, isIgnored } from './ignore.js';
@@ -136,7 +137,7 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   if (path === '/api/issues' && method === 'GET') {
     try {
       const own = [...new Set((await Promise.all(String(env.ALLOWED_LOGINS || '').split(',').map((s) => s.trim()).filter(Boolean).map((l) => listDomains(env, l)))).flat())];
-      const { days, lastStored, quietHours, issues } = await stuckVisitors(env, own, {}, { ttl: 3600 });
+      const { days, lastStored, quietHours, issues } = await issueList(env, own, { days: GEL_DAYS, hours: true }, { ttl: 3600 });
       return json(200, { at: new Date().toISOString(), days, lastStored, quietHours, issues: publicIssues(issues) });
     } catch (e) {
       console.error('issues failed', String(e?.message ?? e).slice(0, 300));
@@ -437,7 +438,10 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
     const site = url.searchParams.get('site') || '';
     if (site && (!validDomain(site) || (await ownerOf(env, site)) !== login)) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites, or add it first (MCP tool add_site).' });
     try {
-      return json(200, await stuckVisitors(env, site ? [site] : await listDomains(env, login), { days: url.searchParams.get('days') || 7 }));
+      const sites = site ? [site] : await listDomains(env, login);
+      // The Issues card: the problems of 30 days, without the visitors (src/issue-list.js).
+      if (url.searchParams.get('view') === 'issues') return json(200, await issueList(env, sites));
+      return json(200, await stuckVisitors(env, sites, { days: url.searchParams.get('days') || 7 }));
     } catch (e) {
       console.error('stuck failed', String(e?.message ?? e).slice(0, 300));
       return apiError(502, { code: 'stuck_unavailable', error: 'stuck visitors unavailable', hint: 'Analytics Engine did not answer. Try again in a minute.' });

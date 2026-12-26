@@ -61,8 +61,9 @@ test('GET /api/issues needs no key, reads only the sites of our own people, once
   const ask = () => handle(new Request('https://analytics.flisk.si/api/issues'), env);
   expect((await (await ask()).json()).issues).toEqual([{ id: ID, site: 'flisk.sh', code: 'button_goes_nowhere', what: 'nav_start_free', path: '/docs/quickstart/', people: 1, times: 3, last: '2026-12-19T06:26:17Z' }]);
   await ask();
-  expect(sent).toHaveLength(1);
-  expect(sent[0]).not.toContain('theirs.example');
+  expect(sent).toHaveLength(3); // who can have a problem, the hours, and their steps
+  expect(sent.join()).not.toContain('theirs.example');
+  expect(sent.every((q) => q.includes("INTERVAL '7' DAY"))).toBe(true);
 });
 test('the longest quiet time is found between any two rows, also over midnight', () => {
   const at = (...times) => storing(times.map((t) => ({ t })));
@@ -83,8 +84,7 @@ test('GET /api/issues says in which hour something was last stored, and null whe
   expect(JSON.stringify(got)).not.toContain('08:41');
   expect(got.quietHours).toBe(2);
   expect(await ask([])).toMatchObject({ lastStored: null, quietHours: 0 });
-  expect(sent).toHaveLength(2); // no query of its own
-  expect(sent[0]).toContain('ORDER BY t DESC');
+  expect(sent.filter((q) => q.includes('toStartOfInterval'))).toHaveLength(2);
 });
 test('the card is on all three pages', () => {
   expect(() => new Function('answer', 'why', ISSUES_JS)).not.toThrow();
@@ -114,16 +114,19 @@ test('the page may load the status that GEL publishes', async () => {
 test('the card says when GEL looks at an issue that is not on its list', async () => {
   const say = async (issue, published = { issues: [] }) => {
     const box = { addEventListener() {}, innerHTML: '' };
-    const answers = { '/api/stuck': { days: 7, issues: [{ id: 'abc', site: 'flisk.sh', path: '/docs/', what: 'x', title: 't', text: 't', last: '2026-12-19T06:26:17Z', ...issue }] } };
+    const answers = { '/api/stuck?view=issues': { days: 30, issues: [{ id: 'abc', site: 'flisk.sh', path: '/docs/', what: 'x', title: 't', text: 't', last: '2026-12-19T06:26:17Z', ...issue }] } };
     const fetch = (url) => Promise.resolve({ ok: true, json: () => Promise.resolve(answers[url] ?? published) });
     new Function('answer', 'why', 'document', 'window', 'fetch', ISSUES_JS)((r) => r.json(), String, { getElementById: () => box }, {}, fetch);
     await new Promise((resolve) => setTimeout(resolve, 5));
     return /<span class="pill gl">([^<]*)</.exec(box.innerHTML)[1];
   };
-  const sign = 'Only a sign: GEL looks when three people had it', soon = 'GEL gets this within the hour';
+  const sign = 'Only a sign: GEL looks after three visits in a week', soon = 'GEL gets this within the hour';
   // Two people on a page are not on the public list, so GEL does not get them.
   expect(await say({ code: 'page_again', people: 1, times: 17 })).toBe(sign);
   expect(await say({ code: 'page_again', people: 2, times: 17 })).toBe(sign);
+  expect(await say({ code: 'page_again', people: 4, recent: 2, times: 17 })).toBe(sign);
+  // GEL's list has seven days: nobody should wait for it to fix what is older.
+  expect(await say({ code: 'failed', people: 4, recent: 0, times: 17 })).toBe('GEL looks if it happens again');
   expect(await say({ code: 'looked_for_help', people: 3, times: 3 })).toBe(soon);
   expect(await say({ code: 'button_goes_nowhere', people: 1, times: 1 })).toBe(soon);
   expect(await say({ code: 'button_goes_nowhere', people: 1, times: 3 })).toBe(soon);
