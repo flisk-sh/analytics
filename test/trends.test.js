@@ -2,7 +2,7 @@
 import { Database } from 'bun:sqlite';
 import { beforeEach, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
-import { BLOBS, handleBeacon, resetSitesCache } from '../src/ingest.js';
+import { BLOBS, handleBeacon, MOST_BLOBS, resetSitesCache } from '../src/ingest.js';
 import { MIN_PEOPLE, publicThings, publicTimes, thingOf, trends } from '../src/trends.js';
 import { beacon, fakeCache, fakeEnv } from './helpers.js';
 
@@ -29,18 +29,24 @@ test('one film under two titles does not count its people twice', () => {
 
 test('a page view is marked only when the browser did not ask to be left alone', async () => {
   const env = fakeEnv();
-  const mark = async (body, headers) => { const n = env.points.length; await handleBeacon(beacon({ d: 'flisk.sh', p: '/', r: '', ...body }, headers), env); return env.points[n].blobs[BLOBS.indexOf('trends')]; };
-  expect(await mark({})).toBe('1');
-  expect(await mark({}, { dnt: '1' })).toBe('');
-  expect(await mark({}, { 'sec-gpc': '1' })).toBe('');
-  expect(await mark({ e: 'event', n: 'signup' })).toBe('');
+  const mark = async (body, headers) => { const n = env.points.length; await handleBeacon(beacon({ d: 'flisk.sh', p: '/', r: '', ...body }, headers), env); return env.points[n].doubles[1]; };
+  expect(await mark({})).toBe(1);
+  expect(await mark({}, { dnt: '1' })).toBe(0);
+  expect(await mark({}, { 'sec-gpc': '1' })).toBe(0);
+  expect(await mark({ e: 'event', n: 'signup' })).toBe(0);
+});
+
+test('a record has no more fields than Analytics Engine takes', () => {
+  expect(MOST_BLOBS).toBe(20);
+  expect(BLOBS.length).toBeLessThanOrEqual(MOST_BLOBS);
+  expect(() => fakeEnv().EVENTS.writeDataPoint({ indexes: ['a'], blobs: Array(21).fill(''), doubles: [1] })).toThrow('20 blobs');
 });
 
 // The queries themselves, run on SQLite: only the names of the date functions differ from Analytics Engine.
 function store(visits) {
   const db = new Database(':memory:');
-  db.exec('CREATE TABLE flisk_analytics (timestamp TEXT, index1, blob1, blob4, blob5, blob6, blob7, blob8, blob12, blob14, blob19, blob21)');
-  for (const v of visits) db.query('INSERT INTO flisk_analytics VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(v.day ?? '2026-12-26', v.site ?? games, v.path ?? '/play/koi-pond', 'Poland', 'Firefox', 'Windows', 'Desktop', v.who, 'Warsaw', v.kind ?? '', 'AS1 Net', v.mark ?? '1');
+  db.exec('CREATE TABLE flisk_analytics (timestamp TEXT, index1, blob1, blob4, blob5, blob6, blob7, blob8, blob12, blob14, blob19, double2)');
+  for (const v of visits) db.query('INSERT INTO flisk_analytics VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(v.day ?? '2026-12-26', v.site ?? games, v.path ?? '/play/koi-pond', 'Poland', 'Firefox', 'Windows', 'Desktop', v.who, 'Warsaw', v.kind ?? '', 'AS1 Net', v.mark ?? 1);
   return async (q) => db.query(q.replaceAll("toStartOfInterval(timestamp, INTERVAL '1' DAY)", 'date(timestamp)').replaceAll("toStartOfInterval(timestamp, INTERVAL '1' HOUR)", "strftime('%Y-%m-%d %H:00:00', timestamp)").replaceAll(/ AND timestamp >= NOW\(\) - INTERVAL '\d+' DAY/g, '').replaceAll('CEIL(COUNT(DISTINCT blob8) /', 'CEIL(COUNT(DISTINCT blob8) * 1.0 /')).all();
 }
 const people = (n, over = {}) => Array.from({ length: n }, (_, i) => ({ who: `p${i}`, ...over }));
@@ -48,7 +54,7 @@ const people = (n, over = {}) => Array.from({ length: n }, (_, i) => ({ who: `p$
 test('counts people and not presses, without marked-off visits, and drops what is under five', async () => {
   const sql = store([
     ...people(6), ...people(6), // six people, twice each
-    ...people(4, { path: '/play/quiet' }), ...people(3, { path: '/play/quiet', mark: '' }).map((v) => ({ ...v, who: `x${v.who}` })),
+    ...people(4, { path: '/play/quiet' }), ...people(3, { path: '/play/quiet', mark: 0 }).map((v) => ({ ...v, who: `x${v.who}` })),
     ...people(9, { path: '/play/pressed', kind: 'event' }),
     ...people(20, { site: videos, path: '/search/secret+words' }),
   ]);

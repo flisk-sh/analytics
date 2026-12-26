@@ -13,10 +13,13 @@ the words somebody searched for on videos.flisk.si. On December 25 such words we
   given, never the address. A search page has another shape, so it cannot get in. Videos from other sources are left out, because anybody can open any of them.
 - **From 5 people on**, counted as everywhere here (ADR 0008), without the scrapers (ADR 0007) and the visits an owner hides.
 - **Nobody who asked to be left alone.** We count page views of people who send Do Not Track or Global Privacy Control for the owner of a site. For
-  something public that is not right. Each page view gets a new last field, `trends`, which is `1` only when neither was sent, and the list reads only those.
+  something public that is not right. Each page view gets a second number (`double2`), which is `1` only when neither was sent, and the list reads only those.
 - **No key.** It holds nothing that a key would protect. Twelve reads an hour at most.
 
 - **Five people for each hour, too.** An hour with four people is not in the list, and nothing says that there was one. So most hours are missing, and a chart has gaps.
+
+**Correction, December 26, 2026.** The mark was first a 21st text field. Analytics Engine takes 20, so from 01:05 UTC until the fix no visit, event or click on any site was recorded, and
+those are lost. The tests used a stand-in that took any number of fields. It now refuses what Analytics Engine refuses.
 
 ## Considered options
 
