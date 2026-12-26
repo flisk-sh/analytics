@@ -73,3 +73,10 @@ test('what a person searched for is never an issue and never public, and a page 
   const i = { id: 'abc', site: 'videos.flisk.si', code: 'page_again', what: '', path: '/watch', people: 3, times: 4, last: 'x' };
   expect(publicIssues([{ ...i, path: '/search/private-words' }, { ...i, code: 'failed', what: 'x_fail', path: '/de/search/private-words' }, { ...i, people: 2 }, i])).toHaveLength(1);
 });
+
+test('the page may load the status that GEL publishes', async () => {
+  const url = /https:\/\/raw\.githubusercontent\.com\/[^']+/.exec(ISSUES_JS)[0];
+  const res = await handle(new Request('https://analytics.flisk.si/'), fakeEnv());
+  const allowed = /connect-src ([^;]*)/.exec(res.headers.get('content-security-policy'))[1].split(' ');
+  expect(allowed.some((x) => x.endsWith('/') && url.startsWith(x))).toBe(true);
+});
