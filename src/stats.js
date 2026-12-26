@@ -271,7 +271,7 @@ export async function stuckVisitors(env, domains, { days = 7 } = {}, { sql = (q)
   const n = Math.min(Math.max(Math.floor(Number(days)) || 7, 1), 7);
   if (!list.length) return { days: n, truncated: false, issues: [], visitors: [] };
   return cached(cache, `stuck/${ttl}/${n}/${list.join(',')}`, ttl, async () => {
-    const rows = await sql(`SELECT index1 AS site, timestamp AS t, blob14 AS kind, blob1 AS path, blob15 AS target, blob2 AS source, blob4 AS country, blob12 AS city, blob5 AS browser, blob6 AS os, blob8 AS visitor FROM ${DATASET} WHERE index1 IN (${list.map((d) => `'${d}'`).join(',')}) AND timestamp > NOW() - INTERVAL '${n}' DAY ORDER BY t DESC LIMIT ${STUCK_ROWS}`);
+    const rows = await sql(`SELECT index1 AS site, timestamp AS t, blob14 AS kind, blob1 AS path, blob15 AS target, blob2 AS source, blob4 AS country, blob12 AS city, blob5 AS browser, blob6 AS os, blob8 AS visitor, blob9 AS sid FROM ${DATASET} WHERE index1 IN (${list.map((d) => `'${d}'`).join(',')}) AND timestamp > NOW() - INTERVAL '${n}' DAY ORDER BY t DESC LIMIT ${STUCK_ROWS}`);
     return { days: n, truncated: rows.length >= STUCK_ROWS, issues: issuesOf(rows), visitors: stuckJourneys(rows) };
   });
 }

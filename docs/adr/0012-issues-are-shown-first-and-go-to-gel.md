@@ -29,6 +29,9 @@ is not plain words becomes `*`, because an address can hold a name or a private 
 they are plain words in the page's address. Search pages are now no issue and never public, and an issue about a page alone is public only from three
 people on. A list of allowed shapes does not protect what a person typed; ask first whether the part can hold it.
 
+**Correction, December 26, 2026.** "A button leads nowhere" now needs the page to open in the same tab as the press. A visitor with two tabs open could
+make a working button look broken: the steps of both tabs were one list. The tab's code was stored already; it is read here and never shown.
+
 ## Considered options
 
 - **Give GEL a key or a signed token.** Rejected: a new right to read visits, for facts that can be public.
