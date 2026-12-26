@@ -2,7 +2,7 @@
 // Click-map batches ({ e: 'clicks' }) and scroll depth ({ e: 'scroll' }) go to D1 instead (src/clicks.js).
 // No cookie is set and no IP kept; the site owner's own sign-in cookie is only read, to leave the owner out. A visitor is a hash of (secret, day, site, ip, user agent) that changes every day.
 
-export const BLOBS = ['path', 'source', 'channel', 'country', 'browser', 'os', 'device', 'visitor', 'sid', 'campaign', 'region', 'city', 'theme', 'kind', 'target', 'language', 'utm_source', 'utm_medium', 'network', 'referrer'];
+export const BLOBS = ['path', 'source', 'channel', 'country', 'browser', 'os', 'device', 'visitor', 'sid', 'campaign', 'region', 'city', 'theme', 'kind', 'target', 'language', 'utm_source', 'utm_medium', 'network', 'referrer', 'trends'];
 // New blobs only ever go at the END: old data points keep their column numbers (see PANELS in src/stats.js).
 
 import { orgBlobs, orgVisit } from './org.js';
@@ -217,7 +217,9 @@ export async function handleBeacon(request, env, now = Date.now()) {
   const { browser, os, device } = parseUa(ua);
   const cf = request.cf || {};
   const ip = request.headers.get('cf-connecting-ip') || '';
-  const blobs = [cleanPath(b.p), clip(source), channel, countryName(cf.country), browser, os, device, await visitorHash(env, site, ip, ua, new Date(now)), clip(b.s, 24), cleanCampaign(b.u), clip(cf.region, 60), clip(cf.city, 60), cleanTheme(b.t), click ? 'click' : event ? 'event' : '', event ? name : target, click || event ? '' : primaryLanguage(request.headers.get('accept-language')), us, um, networkName(cf), click || event ? '' : referrerPage(b.r, site)];
+  // Only a page view of somebody who did not ask to be left alone may count for the public trends (docs/adr/0013).
+  const mayTrend = !click && !event && request.headers.get('dnt') !== '1' && request.headers.get('sec-gpc') !== '1';
+  const blobs = [cleanPath(b.p), clip(source), channel, countryName(cf.country), browser, os, device, await visitorHash(env, site, ip, ua, new Date(now)), clip(b.s, 24), cleanCampaign(b.u), clip(cf.region, 60), clip(cf.city, 60), cleanTheme(b.t), click ? 'click' : event ? 'event' : '', event ? name : target, click || event ? '' : primaryLanguage(request.headers.get('accept-language')), us, um, networkName(cf), click || event ? '' : referrerPage(b.r, site), mayTrend ? '1' : ''];
   env.EVENTS.writeDataPoint({ indexes: [site], blobs, doubles: [1] });
   // A visit that came through a link on a GitHub org page, and an event later in that visit (h.js sends the page as `om`, the link as `o`).
   const org = click ? null : event ? orgVisit(cleanUtm(b.om), cleanUtm(b.o)) : orgVisit(um, cleanUtm(b.u));

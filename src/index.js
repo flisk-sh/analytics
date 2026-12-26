@@ -4,6 +4,7 @@ import { isOrg } from './org.js';
 import { CORS, handleBeacon, markOwner, resetSitesCache } from './ingest.js';
 import { DEFAULT_PANELS, searchVisits, siteLogs, siteStats, sitesOverview, validDomain, stuckVisitors } from './stats.js';
 import { snippets, dashboardPage, dataPage, deletedPage, installPage, loginPage, messagePage, ignorePage, ignoredPage, newSitePage, removePage, sitesPage, tokensPage, visitorsPage } from './ui.js';
+import { trends } from './trends.js';
 import { publicIssues } from './issues.js';
 import { KEY, activeVisitors } from './visitors.js';
 import { hidePast, ignoreCookie, isIgnored } from './ignore.js';
@@ -140,6 +141,15 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
     } catch (e) {
       console.error('issues failed', String(e?.message ?? e).slice(0, 300));
       return apiError(502, { code: 'issues_unavailable', error: 'issues unavailable', hint: 'Analytics Engine did not answer. Try again in a minute.' });
+    }
+  }
+  // What people opened in Flisk's own catalogues, for trends.flisk.si: a thing and how many people, from 5 on (docs/adr/0013).
+  if (path === '/api/trends' && method === 'GET') {
+    try {
+      return json(200, { at: new Date().toISOString(), ...(await trends(env)) });
+    } catch (e) {
+      console.error('trends failed', String(e?.message ?? e).slice(0, 300));
+      return apiError(502, { code: 'trends_unavailable', error: 'trends unavailable', hint: 'Analytics Engine did not answer. Try again in a minute.' });
     }
   }
   // The Hindi landing page is public, like the signed-out English one at /. No redirect by browser language.

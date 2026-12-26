@@ -1,0 +1,67 @@
+// The public trends list (docs/adr/0013): src/trends.js and GET /api/trends.
+import { Database } from 'bun:sqlite';
+import { beforeEach, expect, test } from 'bun:test';
+import { handle } from '../src/index.js';
+import { BLOBS, handleBeacon, resetSitesCache } from '../src/ingest.js';
+import { MIN_PEOPLE, publicThings, thingOf, trends } from '../src/trends.js';
+import { beacon, fakeCache, fakeEnv } from './helpers.js';
+
+beforeEach(() => resetSitesCache());
+const games = 'games.flisk.si', videos = 'videos.flisk.si';
+
+test('five people is the least, and no one may lower it', () => {
+  expect(MIN_PEOPLE).toBeGreaterThanOrEqual(5);
+  expect(publicThings([{ site: games, path: '/play/a', v: 4 }, { site: games, path: '/play/b', v: 5 }])).toEqual([{ site: games, kind: 'play', id: 'b', people: 5 }]);
+});
+
+test('only a game and a film of ours are things, and never what somebody typed', () => {
+  expect(thingOf(games, '/play/koi-pond')).toEqual({ site: games, kind: 'play', id: 'koi-pond' });
+  expect(thingOf(videos, '/watch/vimeo/ramon-who-speaks/1249436870')).toEqual({ site: videos, kind: 'watch', id: '1249436870' });
+  for (const [site, path] of [
+    [videos, '/search/my+private+words'], [videos, '/search/watch/vimeo/x/123'], [videos, '/watch/vimeo/a/b/123'], [videos, '/watch/vimeo/jane-doe'], [videos, '/watch/peertube/jane/host.example/1'],
+    [videos, '/watch/archive/x/123'], [games, '/play/Jane Doe'], [games, '/play/jane@example.com'], [games, '/play/a/b'], [games, '/'], ['flisk.sh', '/play/koi-pond'], ['evil.example', '/play/koi-pond'],
+  ]) expect([path, thingOf(site, path)]).toEqual([path, null]);
+});
+
+test('one film under two titles does not count its people twice', () => {
+  expect(publicThings([{ site: videos, path: '/watch/vimeo/a/12', v: 6 }, { site: videos, path: '/watch/vimeo/b/12', v: 7 }])).toEqual([{ site: videos, kind: 'watch', id: '12', people: 7 }]);
+});
+
+test('a page view is marked only when the browser did not ask to be left alone', async () => {
+  const env = fakeEnv();
+  const mark = async (body, headers) => { const n = env.points.length; await handleBeacon(beacon({ d: 'flisk.sh', p: '/', r: '', ...body }, headers), env); return env.points[n].blobs[BLOBS.indexOf('trends')]; };
+  expect(await mark({})).toBe('1');
+  expect(await mark({}, { dnt: '1' })).toBe('');
+  expect(await mark({}, { 'sec-gpc': '1' })).toBe('');
+  expect(await mark({ e: 'event', n: 'signup' })).toBe('');
+});
+
+// The queries themselves, run on SQLite: only the names of the date functions differ from Analytics Engine.
+function store(visits) {
+  const db = new Database(':memory:');
+  db.exec('CREATE TABLE flisk_analytics (timestamp TEXT, index1, blob1, blob4, blob5, blob6, blob7, blob8, blob12, blob14, blob19, blob21)');
+  for (const v of visits) db.query('INSERT INTO flisk_analytics VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(v.day ?? '2026-12-26', v.site ?? games, v.path ?? '/play/koi-pond', 'Poland', 'Firefox', 'Windows', 'Desktop', v.who, 'Warsaw', v.kind ?? '', 'AS1 Net', v.mark ?? '1');
+  return async (q) => db.query(q.replaceAll("toStartOfInterval(timestamp, INTERVAL '1' DAY)", 'date(timestamp)').replaceAll(/ AND timestamp >= NOW\(\) - INTERVAL '7' DAY/g, '').replaceAll('CEIL(COUNT(DISTINCT blob8) /', 'CEIL(COUNT(DISTINCT blob8) * 1.0 /')).all();
+}
+const people = (n, over = {}) => Array.from({ length: n }, (_, i) => ({ who: `p${i}`, ...over }));
+
+test('counts people and not presses, without marked-off visits, and drops what is under five', async () => {
+  const sql = store([
+    ...people(6), ...people(6), // six people, twice each
+    ...people(4, { path: '/play/quiet' }), ...people(3, { path: '/play/quiet', mark: '' }).map((v) => ({ ...v, who: `x${v.who}` })),
+    ...people(9, { path: '/play/pressed', kind: 'event' }),
+    ...people(20, { site: videos, path: '/search/secret+words' }),
+  ]);
+  expect(await trends({}, { sql, cache: fakeCache() })).toEqual({ days: 7, min: 5, items: [{ site: games, kind: 'play', id: 'koi-pond', people: 6 }], totals: [{ site: games, kind: 'play', people: 6 }] });
+});
+
+test('one person who comes back every day is one person', async () => {
+  const sql = store(['20', '21', '22', '23', '24', '25', '26'].map((d) => ({ who: `d${d}`, day: `2026-12-${d}` })));
+  expect((await trends({}, { sql, cache: fakeCache() })).items).toEqual([]);
+});
+
+test('GET /api/trends needs no key and says so when the numbers cannot be read', async () => {
+  const res = await handle(new Request('https://analytics.flisk.si/api/trends'), fakeEnv());
+  expect([200, 502]).toContain(res.status);
+  expect(res.status === 200 ? (await res.json()).min : (await res.json()).code).toBe(res.status === 200 ? 5 : 'trends_unavailable');
+});
