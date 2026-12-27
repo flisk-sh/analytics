@@ -19,7 +19,9 @@ So nothing was broken any more, and nothing said so. GEL had never looked, becau
   an hour of it is no issue of its own. One fault is one line.
 - **A page alone goes to GEL after three visits within a week, or after one visit that opened it 7 times or more.** Before, one visit was never enough, and a site with few visitors
   never gets three. GEL's list is public, so one visit counts only within these limits, which the owner agreed to: three different people opened that page on one day, so its
-  address is nobody's own; the address has only plain words; it is no search page; and the list says the day, not the time.
+  address is nobody's own; the address has only plain words; it is no search page; and the list says the day, not the time or a number.
+- **What is older than 7 days is public without a time and a number.** The list then has only the site, the kind, the button or page, and the day. The numbers of a newer issue are
+  those of the last 7 days, as before. So nothing that points to one person stays public longer than it did.
 - **"Times" of such a page is how often it was opened.** It counted from the fourth opening on, so four openings read "1 time".
 - **`quietHours` and `lastStored` stay about 7 days.** GEL's alarm for a silent store grows with the longest quiet time, and a quiet night weeks ago would make it slower.
 - The card asks the same function as the public list (`goesToGel` in `src/issues.js`), so it can't promise a look that never comes.
@@ -33,6 +35,6 @@ So nothing was broken any more, and nothing said so. GEL had never looked, becau
 ## Consequences
 
 - An issue that was fixed stays on the card until it is 30 days old, with its state.
-- The public list shows a button problem for 30 days instead of 7: the page, the button, how many visits and the last time. Nothing new is stored.
+- The public list shows a button problem for 30 days instead of 7, after the first week only with the page, the button and the day. Nothing new is stored.
 - One more Analytics Engine read, only when there is such a page. GEL lets a page rest for 14 days after a look (flisk-sh/gel ADR 0078).
 - `PRIVACY.md` stays true: the public list has the page, the button and how many people, with nothing about any of them.

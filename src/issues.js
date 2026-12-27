@@ -93,7 +93,7 @@ export const KINDS = {
 
 /**
  * rows: { site, t, kind, path, target, visitor, sid }, where sid is the tab's code and may be missing. `people` counts visitor
- * codes, and a code is one person on one day: who comes back tomorrow counts again. `most`: how often one visit opened that page. since: `recent` counts the codes from then on.
+ * codes, and a code is one person on one day: who comes back tomorrow counts again. `most`: how often one visit opened that page. since: `recent` counts the codes from then on, `recentTimes` how often they had it.
  * Returns the first `max` of [{ site, code, title, text, what, path, people, times, last }].
  */
 export function issuesOf(rows, { since, max = MAX_ISSUES } = {}) {
@@ -104,11 +104,11 @@ export function issuesOf(rows, { since, max = MAX_ISSUES } = {}) {
     const site = key.slice(0, key.indexOf('|'));
     for (const p of problems(cleanSteps(list))) {
       const k = [site, p.code, p.what, p.path].join('|');
-      const i = all.get(k) || { site, code: p.code, what: p.what, path: p.path, people: 0, times: 0, last: '', ...(since !== undefined && { recent: 0 }) };
+      const i = all.get(k) || { site, code: p.code, what: p.what, path: p.path, people: 0, times: 0, last: '', ...(since !== undefined && { recent: 0, recentTimes: 0 }) };
       i.people++; i.times += p.times;
       if (p.code === 'page_again') i.most = Math.max(i.most ?? 0, p.times);
       const last = `${String(p.last).slice(0, 19).replace(' ', 'T')}Z`;
-      if (since !== undefined && ms(p.last) >= since) i.recent++;
+      if (since !== undefined && ms(p.last) >= since) { i.recent++; i.recentTimes += p.times; }
       if (last > i.last) i.last = last;
       all.set(k, i);
     }
@@ -142,6 +142,10 @@ export function goesToGel(i) {
 }
 const publicWhat = (i) => (i.code === 'looked_for_help' ? publicPath(i.what) : i.what);
 export function publicIssues(issues) {
-  // Of a page that fewer visits opened, only the day is public: the time would say when that person was here.
-  return issues.filter(goesToGel).map((i) => ({ id: i.id, site: i.site, code: i.code, what: publicWhat(i), path: publicPath(i.path), people: i.people, times: i.times, last: isPage(i) && !many(i) ? `${i.last.slice(0, 10)}T00:00:00Z` : i.last }));
+  return issues.filter(goesToGel).map((i) => {
+    const what = { id: i.id, site: i.site, code: i.code, what: publicWhat(i), path: publicPath(i.path) };
+    // Older than a week, or a page that few visits opened: only the day, and no number, because both could point to one person. The numbers are those of the week.
+    if (i.recent === 0 || (isPage(i) && !many(i))) return { ...what, last: `${i.last.slice(0, 10)}T00:00:00Z` };
+    return { ...what, people: i.recent ?? i.people, times: i.recentTimes ?? i.times, last: i.last };
+  });
 }

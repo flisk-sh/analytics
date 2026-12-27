@@ -39,7 +39,7 @@ test('the query leaves out nobody whom the rules would find', async () => {
   const all = issuesOf(rows.map((r) => ({ site: r.index1, t: r.timestamp, kind: r.blob14, path: r.blob1, target: r.blob15, visitor: r.blob8, sid: r.blob9 })));
   const out = await read(rows);
   expect(all.map((i) => i.code).sort()).toEqual(['button_goes_nowhere', 'failed', 'failed', 'looked_for_help', 'page_again', 'pressed_again']);
-  expect(out.issues.map(({ recent, gel, known, ...i }) => i)).toEqual(all);
+  expect(out.issues.map(({ recent, recentTimes, gel, known, ...i }) => i)).toEqual(all);
   // Nobody without a sign is read.
   expect(out.asked[1]).not.toContain("'a9'");
   expect(out.asked[1]).not.toContain("'a8'");
@@ -54,14 +54,20 @@ test('GEL gets a button of 28 days ago, and a page only from three visits in a w
 test('a page goes to GEL from one visit that opened it 7 times, if three people opened it on one day', async () => {
   const visitor = (n, path = '/watch') => Array.from({ length: n }, (_, i) => visit('a1', at(5, i * 60), { blob1: path }));
   const others = (path, ...days) => days.map((d, i) => visit(`e${i}`, at(d), { blob1: path }));
-  const gets = async (rows) => { const out = await read(rows, { forGel: true }); return publicIssues(out.issues).map((i) => [i.path, i.people, i.times, i.last]); };
-  expect(await gets([...visitor(7), ...others('/watch', 9, 9, 9)])).toEqual([['/watch', 1, 7, '2026-12-21T00:00:00Z']]);
+  const gets = async (rows) => { const out = await read(rows, { forGel: true }); return publicIssues(out.issues).map((i) => [i.path, i.people, i.times, i.last, 'people' in i]); };
+  expect(await gets([...visitor(7), ...others('/watch', 9, 9, 9)])).toEqual([['/watch', undefined, undefined, '2026-12-21T00:00:00Z', false]]);
   expect(await gets([...visitor(6), ...others('/watch', 9, 9, 9)])).toEqual([]);
   // Three visitor codes on three days can be one person.
   expect(await gets([...visitor(7), ...others('/watch', 9, 10, 11)])).toEqual([]);
   // The address of one person, a search, or two visits of 4: not public, and not even asked for.
   for (const path of ['/invite/x7', '/search/private-words']) expect(await gets([...visitor(7, path), ...others(path, 9, 9, 9)])).toEqual([]);
   expect(await gets([...AGAIN('b1', 1), ...AGAIN('b2', 2), ...others('/watch', 9, 9, 9)])).toEqual([]);
+});
+
+test('what is older than a week is public with the day only, and the numbers of a newer one are those of the week', async () => {
+  const ask = async (rows) => publicIssues((await read(rows, { forGel: true })).issues).map(({ id, site, code, ...i }) => i);
+  expect(await ask(NOWHERE('a1', 28))).toEqual([{ what: 'nav_start', path: '/docs/', last: '2026-11-28T00:00:00Z' }]);
+  expect(await ask([...NOWHERE('a1', 28), ...NOWHERE('a2', 2)])).toEqual([{ what: 'nav_start', path: '/docs/', people: 1, times: 1, last: '2026-12-24T12:00:10Z' }]);
 });
 
 test('forty signs that GEL does not get push no button off its list', async () => {

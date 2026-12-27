@@ -67,7 +67,7 @@ afterEach(() => { globalThis.fetch = realFetch; globalThis.caches = realCaches; 
 test('GET /api/issues needs no key, reads only the sites of our own people, once an hour', async () => {
   const env = fakeEnv({ DB: sqliteD1({ 'flisk.sh': 'odykyi', 'theirs.example': 'ada' }), CF_ACCOUNT_ID: 'x', CF_API_TOKEN: 'x' });
   const ask = () => handle(new Request('https://analytics.flisk.si/api/issues'), env);
-  expect((await (await ask()).json()).issues).toEqual([{ id: ID, site: 'flisk.sh', code: 'button_goes_nowhere', what: 'nav_start_free', path: '/docs/quickstart/', people: 1, times: 3, last: '2026-12-19T06:26:17Z' }]);
+  expect((await (await ask()).json()).issues).toEqual([{ id: ID, site: 'flisk.sh', code: 'button_goes_nowhere', what: 'nav_start_free', path: '/docs/quickstart/', last: '2026-12-19T00:00:00Z' }]); // older than a week: only the day
   await ask();
   expect(sent).toHaveLength(3); // who can have a problem, the hours, and their steps
   expect(sent.join()).not.toContain('theirs.example');
