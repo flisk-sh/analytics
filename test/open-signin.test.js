@@ -288,6 +288,7 @@ describe('daily limit of reads', () => {
     expect(queries).toBe(11); // totals 6, current visitors 1, lists 4
     const over = await as(env, 'ada', stats);
     expect(over.status).toBe(429);
+    expect(Number(over.headers.get('retry-after'))).toBeGreaterThan(0);
     expect(await over.json()).toMatchObject({ code: 'daily_limit', error: 'You reached the daily limit of 11 reads of your numbers. The count starts again at 00:00 UTC. Your visitors are still counted.' });
     for (const path of ['/api/clicks', '/api/heatmap', '/api/endowment', '/api/stuck', '/api/logs']) expect((await withKey(env, token, `${path}?site=a.example`)).status, path).toBe(429);
     for (const tool of ['site_stats', 'stuck_visitors', 'click_heatmap']) {
