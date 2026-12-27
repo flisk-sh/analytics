@@ -2,6 +2,7 @@
 import { CSS } from './css.js';
 import { tr } from './i18n-hi.js';
 import { fmt, RESETS } from './limits.js';
+import { PAGE_OPENINGS } from './issues.js';
 import { ORG_PAGES, orgPage, siteName } from './org.js';
 
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -379,8 +380,8 @@ export function dashboardPage(login, site, own = false) {
   return layout(`${siteName(site)} · Flisk Analytics`, shell(login, 'Sites', inner, `/site/${site}`, ex), `window.__SITE=${JSON.stringify(site)};${own ? 'window.__OWN=1;' : ''}${org ? `window.__NAME=${JSON.stringify(siteName(site))};window.__ORG=1;` : ''}${READ_JS}${DASH_JS}${STUCK_JS}${ISSUES_JS}`);
 }
 
-// What goes wrong for visitors, at the top of the sites page, a site's page and Active visitors: 30 days (src/issue-list.js). GEL's list has 7,
-// so what is older stands apart and does not say that GEL will come.
+// What goes wrong for visitors, at the top of the sites page, a site's page and Active visitors: 30 days (src/issue-list.js), as GEL's list.
+// What nobody met for 7 days stands apart.
 export const ISSUES_JS = `
 (function(){var box=document.getElementById('issues');if(!box)return;var site=window.__SITE||'',list=[];
 function e(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
@@ -389,10 +390,10 @@ function rows(l){return '<ul class="isl">'+l.map(function(i){return row(i,list.i
 // GEL fixes the sites of Flisk by itself and says how far it is; a request to copy is only for other sites.
 var gel=null,late=false,TASK='https://github.com/flisk-sh/gel/blob/main/docs/visitor-issues.md';
 function ours(i){return /^([a-z0-9-]+\\.)?flisk\\.(si|sh)$/.test(i.site)}
-// GEL looks at a button from the first person on (flisk-sh/gel ADR 0068). A page alone is not sent to it before three people had it: publicIssues() in src/issues.js.
-function waits(i){return /^(page_again|looked_for_help)$/.test(i.code)?((i.recent===undefined?i.people:i.recent)<3?'Only a sign: GEL looks after three visits in a week':''):''}
+// i.gel: whether GEL gets it, goesToGel() in src/issues.js. A button goes there from the first person on, a page alone is first only a sign.
+function waits(i){return i.gel!==false?'':i.code==='page_again'?(i.most>=${PAGE_OPENINGS}?'Only a sign: too few people open this page':'Only a sign: GEL looks from ${PAGE_OPENINGS} openings in one visit or three visits in a week'):i.code==='looked_for_help'?'Only a sign: GEL looks after three visits in a week':'GEL does not get this one'}
 function old(i){return i.recent===0}
-function state(i){if(!gel)return ['GEL’s status is not known now',''];var g=gel.filter(function(x){return x.id===i.id})[0];if(!g)return [old(i)?'GEL looks if it happens again':waits(i)||'GEL gets this within the hour',''];
+function state(i){if(!gel)return ['GEL’s status is not known now',''];var g=gel.filter(function(x){return x.id===i.id})[0];if(!g)return [waits(i)||'GEL gets this within the hour',''];
 var pr=function(u){return /^https:\\/\\/github\\.com\\/flisk-sh\\/[\\w.-]+\\/pull\\/\\d+$/.test(u||'')?u:''};
 return g.status==='fixing'?['GEL is fixing it',pr(g.pr)]:g.status==='fixed'?['GEL fixed it',pr(g.pr)]:g.status==='looked'?[g.verdict==='works'?'GEL checked: it works now':g.verdict==='needs-owner'?'GEL needs your choice':'GEL looked and found no cause','']:g.again?['The first fix did not help. GEL tries again',pr(g.again)]:late?['On GEL’s list, but GEL missed its last runs','']:['On GEL’s list, next run within 6 hours','']}
 function bot(i){var s=state(i);return s[1]?'<a class="pill gl" target="_blank" rel="noopener" href="'+e(s[1])+'">'+e(s[0])+'</a>':'<span class="pill gl">'+e(s[0])+'</span>'}

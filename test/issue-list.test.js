@@ -2,7 +2,7 @@
 import { Database } from 'bun:sqlite';
 import { expect, test } from 'bun:test';
 import { issueList } from '../src/issue-list.js';
-import { issuesOf } from '../src/issues.js';
+import { issuesOf, publicIssues } from '../src/issues.js';
 
 const NOW = Date.parse('2026-12-26T12:00:00Z');
 const at = (days, seconds = 0) => new Date(NOW - days * 864e5 + seconds * 1000).toISOString().slice(0, 19).replace('T', ' ');
@@ -17,7 +17,7 @@ function engine(rows) {
   db.transaction(() => { for (const r of rows) add.run(...COLS.map((c) => r[c])); })();
   return { asked, sql: async (q) => {
     asked.push(q);
-    return db.query(q.replace(/NOW\(\) - INTERVAL '(\d+)' DAY/g, (_, d) => `'${at(d)}'`).replace(/toStartOfInterval\(timestamp, INTERVAL '1' HOUR\)/g, "substr(timestamp, 1, 13) || ':00:00'").replace(/COUNT\(\)/g, 'COUNT(*)').replace(/\bIF\(/g, 'IIF(')).all();
+    return db.query(q.replace(/NOW\(\) - INTERVAL '(\d+)' DAY/g, (_, d) => `'${at(d)}'`).replace(/toStartOfInterval\(timestamp, INTERVAL '1' HOUR\)/g, "substr(timestamp, 1, 13) || ':00:00'").replace(/toStartOfInterval\(timestamp, INTERVAL '1' DAY\)/g, 'substr(timestamp, 1, 10)').replace(/COUNT\(\)/g, 'COUNT(*)').replace(/\bIF\(/g, 'IIF(')).all();
   } };
 }
 const read = (rows, opts, list = ['flisk.sh']) => { const e = engine(rows); return issueList({}, list, opts, { sql: e.sql, cache: null, now: NOW }).then((out) => ({ ...out, asked: e.asked })); };
@@ -39,10 +39,42 @@ test('the query leaves out nobody whom the rules would find', async () => {
   const all = issuesOf(rows.map((r) => ({ site: r.index1, t: r.timestamp, kind: r.blob14, path: r.blob1, target: r.blob15, visitor: r.blob8, sid: r.blob9 })));
   const out = await read(rows);
   expect(all.map((i) => i.code).sort()).toEqual(['button_goes_nowhere', 'failed', 'failed', 'looked_for_help', 'page_again', 'pressed_again']);
-  expect(out.issues.map(({ recent, ...i }) => i)).toEqual(all);
+  expect(out.issues.map(({ recent, recentTimes, gel, known, ...i }) => i)).toEqual(all);
   // Nobody without a sign is read.
   expect(out.asked[1]).not.toContain("'a9'");
   expect(out.asked[1]).not.toContain("'a8'");
+});
+
+test('GEL gets a button of 28 days ago, and a page only from three visits in a week', async () => {
+  const out = await read([...NOWHERE('a1', 28), ...AGAIN('b1', 1), ...AGAIN('b2', 2), ...AGAIN('b3', 20)]);
+  expect(out.issues.map((i) => [i.code, i.gel])).toEqual([['button_goes_nowhere', true], ['page_again', false]]);
+  expect((await read([...AGAIN('b1', 1), ...AGAIN('b2', 2), ...AGAIN('b3', 3)])).issues[0].gel).toBe(true);
+});
+
+test('a page goes to GEL from one visit that opened it 7 times, if three people opened it on one day', async () => {
+  const visitor = (n, path = '/watch') => Array.from({ length: n }, (_, i) => visit('a1', at(5, i * 60), { blob1: path }));
+  const others = (path, ...days) => days.map((d, i) => visit(`e${i}`, at(d), { blob1: path }));
+  const gets = async (rows) => { const out = await read(rows, { forGel: true }); return publicIssues(out.issues).map((i) => [i.path, i.people, i.times, i.last, 'people' in i]); };
+  expect(await gets([...visitor(7), ...others('/watch', 9, 9, 9)])).toEqual([['/watch', undefined, undefined, '2026-12-21T00:00:00Z', false]]);
+  expect(await gets([...visitor(6), ...others('/watch', 9, 9, 9)])).toEqual([]);
+  // Three visitor codes on three days can be one person.
+  expect(await gets([...visitor(7), ...others('/watch', 9, 10, 11)])).toEqual([]);
+  // The address of one person, a search, or two visits of 4: not public, and not even asked for.
+  for (const path of ['/invite/x7', '/search/private-words']) expect(await gets([...visitor(7, path), ...others(path, 9, 9, 9)])).toEqual([]);
+  expect(await gets([...AGAIN('b1', 1), ...AGAIN('b2', 2), ...others('/watch', 9, 9, 9)])).toEqual([]);
+});
+
+test('what is older than a week is public with the day only, and the numbers of a newer one are those of the week', async () => {
+  const ask = async (rows) => publicIssues((await read(rows, { forGel: true })).issues).map(({ id, site, code, ...i }) => i);
+  expect(await ask(NOWHERE('a1', 28))).toEqual([{ what: 'nav_start', path: '/docs/', last: '2026-11-28T00:00:00Z' }]);
+  expect(await ask([...NOWHERE('a1', 28), ...NOWHERE('a2', 2)])).toEqual([{ what: 'nav_start', path: '/docs/', people: 1, times: 1, last: '2026-12-24T12:00:10Z' }]);
+});
+
+test('forty signs that GEL does not get push no button off its list', async () => {
+  const signs = Array.from({ length: 41 }, (_, i) => Array.from({ length: 6 }, (_, v) => AGAIN(`d${v}`, 9 + v, { blob1: `/page-${i}` }))).flat(2);
+  const rows = [...signs, ...NOWHERE('a1', 2)];
+  expect((await read(rows)).issues).toHaveLength(40);
+  expect((await read(rows, { forGel: true })).issues.map((i) => i.code)).toEqual(['button_goes_nowhere']);
 });
 
 test('nobody is recognised on another day: each day counts, and no place or network is asked for', async () => {
@@ -60,7 +92,8 @@ test('it says when it could not read everything, and asks nothing without a site
   expect(await read([], {}, ["x'.y"])).toEqual({ days: 30, truncated: false, issues: [], asked: [] });
 });
 
-test('with hours it says when something was last stored, also by a visitor without a problem', async () => {
-  const out = await read([visit('c1', at(0, -3600)), visit('c2', at(0, -6 * 3600))], { days: 7, hours: true });
-  expect([out.lastStored, out.quietHours, out.issues]).toEqual(['2026-12-26T11:00:00Z', 5, []]);
+test('for GEL it says when something was last stored, also by a visitor without a problem', async () => {
+  // A quiet time of weeks ago would make GEL's alarm slower, so the hours are those of one week.
+  const out = await read([visit('c1', at(0, -3600)), visit('c2', at(0, -6 * 3600)), visit('c3', at(8))], { forGel: true });
+  expect([out.days, out.lastStored, out.quietHours, out.issues]).toEqual([30, '2026-12-26T11:00:00Z', 5, []]);
 });
