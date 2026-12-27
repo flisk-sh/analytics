@@ -91,7 +91,7 @@ export const FLOODS = [
   { site: 'tools.flisk.si', from: '2026-12-02 00:00:00', to: '2026-12-02 09:00:00' },
   { site: 'tools.flisk.si', from: '2026-12-03 23:00:00', to: '2026-12-04 11:00:00' },
   // Chrome on Linux only, one page each, from home connections in no pattern a network name could catch: 279 of tools' 292 visits
-  // in four days, and on videos the page /watch without a video, which no link opens (docs/adr/0020).
+  // in four days, and on videos the page /watch without a video, which no link opens (docs/adr/0022).
   { site: 'tools.flisk.si', from: '2026-12-21 13:00:00', to: '2026-12-25 00:00:00', os: 'Linux' },
   { site: 'videos.flisk.si', from: '2026-12-23 11:00:00', to: '2026-12-24 14:00:00', os: 'Linux' },
 ];
@@ -226,7 +226,7 @@ async function languages(site, w, sql) {
 // Share of all visitors in the window, as a whole percent. A visitor with no language sent is in the total but in no row.
 const withShare = (list, total) => list.map((x) => ({ ...x, n: total ? `${Math.round((x.v / total) * 100)}%` : '' }));
 
-// How visits begin and whether they go on (docs/adr/0020). A visit is one tab id. `one`: it had one page view, which is what
+// How visits begin and whether they go on (docs/adr/0022). A visit is one tab id. `one`: it had one page view, which is what
 // the bounce rate counts. `quiet`: one page view, and no link out and no event either. Someone who opens a listed site
 // from a list has done what the list is for, so `one` alone would call that visit a failure.
 // One read for the pages, the sources and the totals. The rows are the pairs of both, so the limit is far above what a site has.
