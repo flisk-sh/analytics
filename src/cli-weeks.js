@@ -15,12 +15,14 @@ export function mondayOf(week) {
   return jan4 - ((new Date(jan4).getUTCDay() || 7) - 1) * DAY + (n - 1) * WEEK;
 }
 
-/** Newest first: every week from the last finished one back to the first stored one. A week that nobody sent is 0, not left out. */
+/** Newest first: every week from the last finished one back to the first stored one. A week that nobody sent is 0, not left out.
+ * This week is left out until it is over: only a fast clock or a false count is in it. */
 export async function cliWeeks(env, now = Date.now()) {
-  const { results } = await env.DB.prepare('SELECT week, stacks, computers FROM cli_weeks ORDER BY week DESC LIMIT ?').bind(SHOWN).all();
+  const last = mondayOf(isoWeek(now)) - WEEK;
+  const { results } = await env.DB.prepare('SELECT week, stacks, computers FROM cli_weeks WHERE week <= ? ORDER BY week DESC LIMIT ?').bind(isoWeek(last), SHOWN).all();
   if (!results?.length) return [];
   const stored = new Map(results.map((r) => [r.week, r]));
-  const first = mondayOf(results.at(-1).week), last = Math.max(mondayOf(isoWeek(now)) - WEEK, mondayOf(results[0].week));
+  const first = mondayOf(results.at(-1).week);
   const out = [];
   for (let t = last; t >= first && out.length < SHOWN; t -= WEEK) {
     const week = isoWeek(t);
@@ -50,7 +52,7 @@ const CSS = `<style>.cwk{display:flex;gap:48px;flex-wrap:wrap;padding:22px}.cwk 
 export function cliWeeksPage(login, weeks) {
   const last = weeks?.[0];
   const numbers = last
-    ? `<section class="logs"><header class="tabs ltabs"><h2 class="ht">Last week</h2><span class="hl m">${span(last)}, still coming in</span></header><div class="cwk"><p><b>${fmt(last.stacks)}</b><span>healthy stacks</span></p><p><b>${fmt(last.computers)}</b><span>computers</span></p></div></section>${chart(weeks)}${table(weeks)}`
+    ? `<section class="logs"><header class="tabs ltabs"><h2 class="ht">Last week</h2><span class="hl m">${span(last)}, still coming in</span></header><div class="cwk"><p><b>${fmt(last.stacks)}</b><span>healthy stack${last.stacks === 1 ? '' : 's'}</span></p><p><b>${fmt(last.computers)}</b><span>computer${last.computers === 1 ? '' : 's'}</span></p></div></section>${chart(weeks)}${table(weeks)}`
     : !weeks ? '<section class="logs"><div class="empty">Could not load the numbers. Reload in a minute.</div></section>'
     : '<section class="logs"><div class="empty">No week has come in yet. A computer sends a week with its first healthy stack in a later week.</div></section>';
   const inner = `<div class="ph"><div><div class="m" style="color:var(--dim);margin-bottom:10px">Growth / Analytics</div><h1>Flisk CLI</h1><p class="sub">How many projects had a healthy stack each week, only from people who said yes in the CLI.</p></div></div>${numbers}<p class="cwn">The real number is higher: most people never say yes. A computer sends a week with its first healthy stack after it, up to 12 weeks later, so the newest weeks still grow. There is no ID, so this cannot show who comes back.</p>`;

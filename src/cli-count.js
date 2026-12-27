@@ -46,8 +46,16 @@ async function shortText(request) {
 
 const answer = (status, headers = {}) => new Response(null, { status, headers: { 'cache-control': 'no-store', ...headers } });
 
+// A full week takes no more, so a flood of false counts cannot use up the rows that D1 writes in a day for all Flisk services:
+// thirteen open weeks are at most 26,000 of 100,000, once.
+export const MOST_COMPUTERS = 2000;
+async function addToWeek(env, { week, healthyStacks }) {
+  const { meta } = await env.DB.prepare('INSERT INTO cli_weeks (week, stacks, computers) VALUES (?, ?, 1) ON CONFLICT (week) DO UPDATE SET stacks = stacks + excluded.stacks, computers = computers + 1 WHERE computers < ?').bind(week, healthyStacks, MOST_COMPUTERS).run();
+  if (meta?.changes === 0) throw new Error(`${week} has ${MOST_COMPUTERS} computers, the most it takes`);
+}
+
 // The CLI does not read the answer: it tries once and goes on. The status is for a person who looks.
-export async function handleCliCount(request, env, now = Date.now()) {
+export async function handleCliCount(request, env, now = Date.now(), waitUntil = null) {
   if (request.method !== 'POST') return answer(405, { allow: 'POST' });
   // A web page of somebody else cannot send this type here without asking first, and this address never says yes.
   if (!/^application\/json\b/i.test(request.headers.get('content-type') || '')) return answer(415);
@@ -60,8 +68,8 @@ export async function handleCliCount(request, env, now = Date.now()) {
   env.EVENTS.writeDataPoint({ indexes: [CLI_INDEX], blobs: [report.week], doubles: [report.healthyStacks] });
   // The totals are kept for good (docs/adr/0023); the record above goes after three months. When D1 is out of its daily limit the
   // record is still there, and the CLI does not try again, so this is no reason to refuse.
-  try {
-    await env.DB.prepare('INSERT INTO cli_weeks (week, stacks, computers) VALUES (?, ?, 1) ON CONFLICT (week) DO UPDATE SET stacks = stacks + excluded.stacks, computers = computers + 1').bind(report.week, report.healthyStacks).run();
-  } catch (e) { console.error('cli week not added to its total:', String(e?.message ?? e).slice(0, 200)); }
+  const added = addToWeek(env, report).catch((e) => console.error('cli week not added to its total:', String(e?.message ?? e).slice(0, 200)));
+  // The CLI hangs up after two seconds: the total must not wait for it.
+  if (waitUntil) waitUntil(added); else await added;
   return answer(204);
 }

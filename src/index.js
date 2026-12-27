@@ -132,7 +132,7 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
     return new Response(null, { status: 405, headers: CORS });
   }
   // The weekly count of the Flisk CLI, from people who said yes (docs/adr/0017).
-  if (path === '/cli') return handleCliCount(request, env);
+  if (path === '/cli') return handleCliCount(request, env, Date.now(), waitUntil);
   if (path === '/health') {
     // The deploy asks /health, so the fill starts with no one signing in.
     fillSoon(env, waitUntil);
