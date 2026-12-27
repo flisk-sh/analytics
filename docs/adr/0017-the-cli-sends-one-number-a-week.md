@@ -1,6 +1,6 @@
 # The Flisk CLI sends one number a week, to an address of its own
 
-Status: proposed, December 27, 2026. Nothing is live until the owner agrees. Belongs to
+Status: accepted, December 27, 2026, by the owner. Belongs to
 [flisk-cli#1434](https://github.com/flisk-sh/flisk-cli/pull/1434), which asks people once whether they want to share the number.
 
 Flisk wants to know how many projects have a healthy stack each week. The CLI has never sent anything. People who say yes to its question send one request a week, for example
