@@ -11,6 +11,7 @@ export const MIN_SECONDS = 60;
 export const MAX_STEPS = 60;
 export const MAX_JOURNEYS = 20;
 import { cleanSteps, isHome } from './issues.js';
+import { isKnown, sourceOf } from './source.js';
 const HELP_PAGE = /\/(faq|troubleshooting)(\/|$)/;
 const HELP_LINK = /^(chat\.flisk\.si|github\.com\/[^/]+\/[^/]+\/(issues|discussions))/;
 
@@ -81,7 +82,7 @@ export function stuckJourneys(rows) {
       minutes: Math.round(seconds / 60),
       place: [first.city, first.country].filter(Boolean).join(', '),
       system: [first.browser, first.os].filter(Boolean).join(' · '),
-      source: String(list.find((r) => r.source && !/^direct/i.test(r.source))?.source || first.source || ''),
+      source: String(list.find((r) => isKnown(r.source))?.source || sourceOf(first)),
       pageviews: views.length,
       signals: signals.map(({ code, detail }) => ({ code, detail })),
       score: strong * 10 + signals.length,

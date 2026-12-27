@@ -15,6 +15,7 @@ import { auth, onList, siteOf } from './auth.js';
 import { ownerMayCount, spend } from './limits.js';
 import { isIgnored } from './ignore.js';
 import { CHECK_HEADER, CHECK_SITE, checkBody } from './store-check.js';
+import { isKnown, NO_SOURCE, SAME_SITE } from './source.js';
 import { cleanTopics, recordTopics, topicCheck } from './topics.js';
 
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|curl|wget|python|node-fetch|axios|go-http|java\/|monitor|uptime|pingdom|phantom|puppeteer|playwright/i;
@@ -36,13 +37,18 @@ export function parseUa(ua = '') {
 }
 
 const SOCIAL = { 'x.com': 'X (Twitter)', 't.co': 'X (Twitter)', 'twitter.com': 'X (Twitter)', 'reddit.com': 'Reddit', 'old.reddit.com': 'Reddit', 'linkedin.com': 'LinkedIn', 'lnkd.in': 'LinkedIn', 'facebook.com': 'Facebook', 'youtube.com': 'YouTube', 'news.ycombinator.com': 'Hacker News', 'bsky.app': 'Bluesky', 'discord.com': 'Discord' };
+// Sites and apps that only show Hacker News: their visitors are its readers.
+const HN_READERS = new Set(['hn.algolia.com', 'hckrnews.com', 'darkhn.com', 'hn.nugo.cc', 'com.growse.android.io.github.hidroh.materialistic']);
 const SEARCH = [/^(www\.)?google\./, /^(www\.)?bing\.com$/, /^duckduckgo\.com$/, /^(www\.)?ecosia\.org$/, /^search\.brave\.com$/, /^(www\.)?baidu\.com$/, /^yandex\./];
 
-// "Direct / None", a social site, a search engine, or any other referring host.
-export function classifySource(referrer, siteHost) {
+// "Direct / None" (nothing said), "Same site", a social site, a search engine, or any other referring host. A subdomain is the same
+// site, unless it is a tracked site of its own: chat.flisk.si sends visitors to flisk.si (docs/adr/0019).
+export function classifySource(referrer, siteHost, tracked = new Set()) {
   let host = '';
   try { host = new URL(referrer).hostname.replace(/^www\./, ''); } catch { /* none */ }
-  if (!host || host === siteHost || host.endsWith(`.${siteHost}`)) return { source: 'Direct / None', channel: 'Direct' };
+  if (!host) return { ...NO_SOURCE };
+  if (host === siteHost || (host.endsWith(`.${siteHost}`) && !tracked.has(host))) return { ...SAME_SITE };
+  if (HN_READERS.has(host)) return { source: 'Hacker News', channel: 'Social' };
   if (SOCIAL[host]) return { source: SOCIAL[host], channel: 'Social' };
   if (host === 'github.com') return { source: 'GitHub', channel: 'Referral' };
   if (SEARCH.some((re) => re.test(host))) return { source: host.startsWith('google') || /^www\.google\./.test(host) ? 'Google' : host, channel: 'Organic Search' };
@@ -73,12 +79,12 @@ const UTM_MEDIA = {
 };
 
 // utm_source (if any) names the Source and utm_medium the Channel; with no utm_source the referrer decides (classifySource).
-export function classifyVisit(b, siteHost) {
+export function classifyVisit(b, siteHost, tracked) {
   const us = cleanUtm(b?.us), um = cleanUtm(b?.um);
-  const ref = classifySource(b?.r, siteHost);
+  const ref = classifySource(b?.r, siteHost, tracked);
   if (!us) return { ...ref, us: '', um };
   const source = UTM_SOURCES[us] || us;
-  const channel = UTM_MEDIA[um] || (um ? um[0].toUpperCase() + um.slice(1) : SOCIAL_NAMES.has(source) ? 'Social' : ref.channel === 'Direct' ? 'Referral' : ref.channel);
+  const channel = UTM_MEDIA[um] || (um ? um[0].toUpperCase() + um.slice(1) : SOCIAL_NAMES.has(source) ? 'Social' : isKnown(ref.channel) ? ref.channel : 'Referral');
   return { source, channel, us, um };
 }
 
@@ -96,8 +102,8 @@ const clip = (v, n = 120) => String(v ?? '').slice(0, n);
 // The network the request came from, such as "AS24940 Hetzner Online GmbH": it tells rented servers and proxies from home connections.
 export const networkName = (cf = {}) => (cf.asn ? clip(`AS${cf.asn} ${cf.asOrganization || ''}`.trim(), 80) : '');
 // The page on another site that sent the visitor: host and path only, no query, no hash. Empty for the site's own pages.
-export function referrerPage(referrer, siteHost) {
-  return classifySource(referrer, siteHost).channel === 'Direct' ? '' : cleanLink(referrer);
+export function referrerPage(referrer, siteHost, tracked) {
+  return isKnown(classifySource(referrer, siteHost, tracked).channel) ? cleanLink(referrer) : '';
 }
 // A theme id such as ivory or cool-glow: lowercase letters, digits and dashes, 32 characters at most. Anything else is dropped.
 export const cleanTheme = (t) => { const s = String(t ?? '').trim().toLowerCase(); return /^[a-z0-9-]{1,32}$/.test(s) ? s : ''; };
@@ -244,13 +250,13 @@ async function record(request, env, site, b, now) {
   const event = b.e === 'event';
   const name = event ? cleanEvent(b.n) : '';
   if (event && !name) return;
-  const { source, channel, us, um } = classifyVisit(b, site);
+  const { source, channel, us, um } = classifyVisit(b, site, sitesSet);
   const { browser, os, device } = parseUa(ua);
   const cf = request.cf || {};
   const ip = request.headers.get('cf-connecting-ip') || '';
   // Only a page view of somebody who did not ask to be left alone may count for the public trends (docs/adr/0013).
   const mayTrend = !click && (!event || name === 'play') && request.headers.get('dnt') !== '1' && request.headers.get('sec-gpc') !== '1';
-  const blobs = [cleanPath(b.p), clip(source), channel, countryName(cf.country), browser, os, device, await visitorHash(env, site, ip, ua, new Date(now)), clip(b.s, 24), cleanCampaign(b.u), clip(cf.region, 60), clip(cf.city, 60), cleanTheme(b.t), click ? 'click' : event ? 'event' : '', event ? name : target, click || event ? '' : primaryLanguage(request.headers.get('accept-language')), us, um, networkName(cf), click || event ? '' : referrerPage(b.r, site)];
+  const blobs = [cleanPath(b.p), clip(source), channel, countryName(cf.country), browser, os, device, await visitorHash(env, site, ip, ua, new Date(now)), clip(b.s, 24), cleanCampaign(b.u), clip(cf.region, 60), clip(cf.city, 60), cleanTheme(b.t), click ? 'click' : event ? 'event' : '', event ? name : target, click || event ? '' : primaryLanguage(request.headers.get('accept-language')), us, um, networkName(cf), click || event ? '' : referrerPage(b.r, site, sitesSet)];
   const doubles = [1, mayTrend ? 1 : 0];
   env.EVENTS.writeDataPoint({ indexes: [site], blobs, doubles });
   // A visit that came through a link on a GitHub org page, and an event later in that visit (h.js sends the page as `om`, the link as `o`).

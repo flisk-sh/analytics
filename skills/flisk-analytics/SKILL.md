@@ -33,9 +33,9 @@ Never print or store the key anywhere else. If the tools below are missing, ask 
 3. Compare with `scroll`: a section few people reach gets few clicks for that reason, not because it is bad.
 4. Below about 30 clicks, say the data is thin before advising a change.
 
-## Tag links so social visits are not "Direct"
+## Tag links so social visits are not "Unknown"
 
-Social apps strip the referrer. Tag every link you post with `?utm_source=<where>&utm_medium=<kind>&utm_campaign=<name>` (for example `?utm_source=x&utm_medium=social&utm_campaign=launch`). `utm_source` shows in the `sources` panel (`x`, `hn`, `reddit`, `linkedin`, `dev.to`, `toolradar`, `producthunt` get their proper names), `utm_medium` in `channels` (`social`, `cta`, `email`, `cpc`/`paid`, `referral`) and `utm_campaign` in `campaigns`. Use lowercase, no spaces.
+"Unknown" in `sources` and `channels` means that nothing said where the visit came from, not that somebody typed the address. Social apps strip the referrer. Tag every link you post with `?utm_source=<where>&utm_medium=<kind>&utm_campaign=<name>` (for example `?utm_source=x&utm_medium=social&utm_campaign=launch`). `utm_source` shows in the `sources` panel (`x`, `hn`, `reddit`, `linkedin`, `dev.to`, `toolradar`, `producthunt` get their proper names), `utm_medium` in `channels` (`social`, `cta`, `email`, `cpc`/`paid`, `referral`) and `utm_campaign` in `campaigns`. Use lowercase, no spaces.
 
 ## Install a site
 

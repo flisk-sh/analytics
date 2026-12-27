@@ -1,5 +1,7 @@
 // Plain sentences about the numbers, so the dashboard says what to look at, not only draws it.
 // Pure: everything comes from the overview, three top lists, how visits begin and the busiest page's click counts, all already cached.
+import { isKnown } from './source.js';
+
 export const MIN_VISITORS = 30;
 export const MIN_CLICKS = 30;
 const DEAD_SHARE = 0.5;
@@ -40,7 +42,7 @@ function homeStop({ pages = [] }) {
 }
 
 function topSource({ sources = [], visitors }) {
-  const top = sources.find((s) => !/^direct/i.test(s.k));
+  const top = sources.find((s) => isKnown(s.k));
   if (!top || top.v < 10 || top.v < visitors * 0.2) return null;
   return `${top.k} sent ${fmt(top.v)} of ${fmt(visitors)} visitors, more than any other source. Improve the page that links to you there.`;
 }

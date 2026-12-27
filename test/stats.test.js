@@ -191,7 +191,7 @@ test('landings and arrivals: one read gives the first pages, the sources and the
   };
   const out = await siteStats({}, 'flisk.sh', '30d', ['landings', 'arrivals'], { sql, cache: fakeCache() });
   expect(out.panels.landings).toEqual([{ k: '/', v: 10, one: 9, quiet: 6, n: '9 of 10 left' }, { k: '/docs/', v: 3, one: 1, quiet: 1, n: '1 of 3 left' }]);
-  expect(out.panels.arrivals.map((x) => [x.k, x.v, x.one])).toEqual([['GitHub', 9, 6], ['Direct / None', 4, 4]]);
+  expect(out.panels.arrivals.map((x) => [x.k, x.v, x.one])).toEqual([['GitHub', 9, 6], ['Unknown', 4, 4]]);
   expect(out.entries).toEqual({ visits: 13, one: 10, quiet: 7 });
   const asked = seen.filter((q) => q.includes('argMin'));
   expect(asked).toHaveLength(1);

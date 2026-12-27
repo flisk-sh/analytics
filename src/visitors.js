@@ -2,6 +2,7 @@
 // for the totals (docs/adr/0008): probably one person, never a name. Only Flisk's own people see this (onList in auth.js).
 import { signalsOf } from './journeys.js';
 import { isOrg } from './org.js';
+import { isKnown } from './source.js';
 import { DATASET, cached, runSql, validDomain } from './stats.js';
 
 export const KEY = { net: 'blob19', country: 'blob4', city: 'blob12', browser: 'blob5', os: 'blob6', device: 'blob7' };
@@ -44,7 +45,7 @@ export function groupVisitors(rows) {
     for (const r of list) { const k = `${r.site}|${String(r.t).slice(0, 10)}`; (codes.get(k) || codes.set(k, new Set()).get(k)).add(r.visitor); }
     const sites = [...new Set(steps.map((s) => s.site))];
     const v = { who: Object.fromEntries(Object.keys(KEY).map((k) => [k, String(list[0][k] || '')])), first: steps[0].t, last: steps.at(-1).t, minutes: Math.round(active / 60_000), days: new Set(steps.map((s) => s.t.slice(0, 10))).size, people: Math.max(...[...codes.values()].map((c) => c.size)), sites,
-      source: String(list.find((r) => r.source && !/^direct/i.test(r.source))?.source || ''), actions: steps.length,
+      source: String(list.find((r) => isKnown(r.source))?.source || ''), actions: steps.length,
       // A weak sign alone (many pages, one look at the FAQ) is an interested person, not trouble.
       trouble: sites.flatMap((site) => signalsOf(steps.filter((s) => s.site === site)).filter((s) => s.strong).map(({ code, detail }) => ({ code, detail: `${site}: ${detail}` }))), steps };
     return { ...v, lead: v.people === 1 ? leadSigns(v) : [] };

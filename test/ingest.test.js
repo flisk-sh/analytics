@@ -65,7 +65,7 @@ test('the visitor hash changes by day and by site and hides the inputs', async (
 
 test('referrers become the sources the dashboard shows', () => {
   expect(classifySource('', 'flisk.sh')).toEqual({ source: 'Direct / None', channel: 'Direct' });
-  expect(classifySource('https://flisk.sh/layers/', 'flisk.sh').channel).toBe('Direct');
+  expect(classifySource('https://flisk.sh/layers/', 'flisk.sh')).toEqual({ source: 'Same site', channel: 'Same site' });
   expect(classifySource('https://t.co/abc', 'flisk.sh')).toEqual({ source: 'X (Twitter)', channel: 'Social' });
   expect(classifySource('https://news.ycombinator.com/item?id=1', 'flisk.sh').source).toBe('Hacker News');
   expect(classifySource('https://www.google.com/', 'flisk.sh')).toEqual({ source: 'Google', channel: 'Organic Search' });

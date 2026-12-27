@@ -1,6 +1,6 @@
 # Where visitors come from: fix the count, tag our own links, and ask
 
-Status: accepted, December 27, 2026, by the owner. Nothing here is built yet: each step waits until the owner asks for it.
+Status: accepted, December 27, 2026, by the owner. Step 1 is built (December 27, 2026). Steps 2 to 4 wait until the owner asks for them.
 
 We want to know which place brings people to Flisk, so that we do more of what works. Today the biggest source is "Direct / None". It sounds like
 people who typed the address. It means that we do not know.
@@ -43,7 +43,11 @@ Four steps, in this order. Each one is useful without the next.
 - "Direct / None" is shown as **"Unknown"**, with the pages where those people landed. Somebody who lands deep in the blog followed a link.
 - Readers of Hacker News through other sites and apps (hn.algolia.com, Materialistic and others) count as Hacker News.
 
-Old records keep their old source, so the sources before and after the change cannot be compared.
+Old records keep their old source, so the lists Sources and Channels before and after the change cannot be compared. The Arrivals list can: it looks
+only at the first page of a visit.
+
+As built: the record still says "Direct / None" and only the page says "Unknown" (`src/source.js`), so the rules for scrapers and floods work on old and new
+records. A tab that somebody opened from another page of the same site shows as "Same site" in Arrivals, because there it is a visit of its own.
 
 ### 2. Every link that we place outside our sites has a tag
 
@@ -84,7 +88,7 @@ Impact, confidence and ease, each from 1 to 10. These are estimates.
 
 - No cookie, no code that lasts, and no click ID for a person ([ADR 0002](0002-visitors-get-no-cookies-owners-do.md)). A tag names a place.
 - We do not try to find out who somebody is ([ADR 0009](0009-active-visitors-show-bugs-and-leads.md)).
-- `a.js` stays at 1,000 bytes gzipped or less. It is 997 now, so step 1 has to win back what it adds.
+- `a.js` stays at 1,000 bytes gzipped or less. It was 997 before step 1 and is 996 after it.
 - $0. Steps 1 and 2 add no requests, step 3 adds one for each answer, and step 4 adds reads that are cached.
 - The European data protection board says that [tracking links fall under the cookie rule](https://edpb.europa.eu/system/files/2024-10/edpb_guidelines_202302_technical_scope_art_53_eprivacydirective_v2_en_0.pdf)
   (paragraphs 49 to 51). Whether that covers a tag that names only a place is not said there. We use such tags already. This is not legal advice, and the same question is open
