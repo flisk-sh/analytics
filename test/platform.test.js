@@ -122,7 +122,7 @@ describe('the Add a website form', () => {
     expect(html).not.toContain('Pick one of your Flisk');
     expect(html).not.toContain('Save to my projects');
     expect(html).toContain('<h1>Add a website</h1>');
-    expect(html).toContain('action="/sites"');
+    expect(html).toContain('action="/sites?as=7"');
   });
   test('an API key is not a GitHub sign-in, so it never reaches the platform', async () => {
     const platform = fakePlatform();
