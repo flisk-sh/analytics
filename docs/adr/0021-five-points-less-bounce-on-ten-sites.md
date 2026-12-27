@@ -2,7 +2,7 @@
 
 Status: accepted, December 27, 2026. The owner reviewed the scores and said to go live and start.
 
-The owner's goal: lower the bounce rate by 5 points (91% becomes 86%) on every site, ten sites first. ADR 0020 says what a bounce is.
+The owner's goal: lower the bounce rate by 5 points (91% becomes 86%) on every site, ten sites first. ADR 0022 says what a bounce is.
 
 ## The ten sites
 
@@ -22,7 +22,7 @@ The owner's goal: lower the bounce rate by 5 points (91% becomes 86%) on every s
 | inference.flisk.si | 35 | 94% | 89% |
 | **All ten** | **1,600** | **87%** | **82%** |
 
-Left out: tools and videos (mostly robots, ADR 0020), and helpdock (100%, but it only says that it rests until January 1, 2027).
+Left out: tools and videos (mostly robots, ADR 0022), and helpdock (100%, but it only says that it rests until January 1, 2027).
 
 ## Rules
 
@@ -65,3 +65,17 @@ The order is the order of work. Numbers 5, 7, 9 and 10 make us see better more t
 - Some sites will miss their goal. Flisk.si and Chat may be doing their job at a high bounce rate, and we say so instead of adding pages.
 - We compare with the numbers in this table. Search is counted without `/embed` on both sides, once number 9 is live.
 - The other sites follow with what worked here.
+
+## What we learned while building (December 27, 2026)
+
+The First pages and Arrivals lists are live and work on the real store. They and the code of the sites changed four things in this plan. The table above
+stays as it was scored.
+
+- **Number 4 is worth more than its score.** Of the 259 visits to Ranker, 170 began on one of three product pages and 158 of those saw no other page. 66 began
+  on the home page and 55 left. So the product page is the next change on Ranker, right after number 2.
+- **Number 5 (Inference) will not lower the bounce rate.** Each `?section=` link loads a page, and the tracker already counts that as a second page view. A path
+  for each section would only show which one was opened. It also touches the sign-in. Not built, unless the owner wants it for the list of pages.
+- **Number 8 (Pages) was partly wrong.** The bar did have a link to everything a person published, but it only said `@name`. It now says how many more pages
+  there are.
+- **Websites sends people to Games on purpose:** 114 visits to Games came from there. Such a visit counts as a bounce on Websites and may be a good one. Read
+  its quiet visits as well.
