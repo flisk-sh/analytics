@@ -26,7 +26,7 @@ export function cleanReport(text, now) {
   if (text.length > MOST_BYTES) return null;
   let b;
   try { b = JSON.parse(text); } catch { return null; }
-  if (!b || typeof b !== 'object' || Object.keys(b).sort().join() !== 'healthyStacks,week') return null;
+  if (!b || typeof b !== 'object' || Object.keys(b).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join() !== 'healthyStacks,week') return null;
   const { week, healthyStacks } = b;
   return isRecent(week, now) && Number.isInteger(healthyStacks) && healthyStacks >= 1 && healthyStacks <= MOST_STACKS ? { week, healthyStacks } : null;
 }
