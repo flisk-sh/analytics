@@ -474,6 +474,8 @@ describe('Delete my data', () => {
     const env = full();
     expect((await as(env, 'ada', '/data', post({ name: 'bob' }))).status).toBe(400);
     expect((await as(env, 'ada', '/data', post({ name: 'ada' }), { at: Date.now() - 2 * 3600e3 })).status).toBe(403);
+    // To GitHub, as this person: a press on login's list of accounts is not a new sign-in.
+    expect(await (await as(env, 'ada', '/data', {}, { at: Date.now() - 2 * 3600e3 })).text()).toContain('href="/auth/login?again=1&amp;as=ada&amp;next=/data"');
     expect((await as(env, 'ada', '/data', { ...post({ name: 'ada' }), headers: { origin: 'https://evil.example' } })).status).toBe(403);
     const { token } = await createToken(env, 'ada', 'agent');
     expect(await (await withKey(env, token, '/data', post({ name: 'ada' }))).text()).toContain('Sign in with GitHub');
