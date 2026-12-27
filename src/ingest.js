@@ -249,7 +249,7 @@ async function record(request, env, site, b, now) {
   const cf = request.cf || {};
   const ip = request.headers.get('cf-connecting-ip') || '';
   // Only a page view of somebody who did not ask to be left alone may count for the public trends (docs/adr/0013).
-  const mayTrend = !click && !event && request.headers.get('dnt') !== '1' && request.headers.get('sec-gpc') !== '1';
+  const mayTrend = !click && (!event || name === 'play') && request.headers.get('dnt') !== '1' && request.headers.get('sec-gpc') !== '1';
   const blobs = [cleanPath(b.p), clip(source), channel, countryName(cf.country), browser, os, device, await visitorHash(env, site, ip, ua, new Date(now)), clip(b.s, 24), cleanCampaign(b.u), clip(cf.region, 60), clip(cf.city, 60), cleanTheme(b.t), click ? 'click' : event ? 'event' : '', event ? name : target, click || event ? '' : primaryLanguage(request.headers.get('accept-language')), us, um, networkName(cf), click || event ? '' : referrerPage(b.r, site)];
   const doubles = [1, mayTrend ? 1 : 0];
   env.EVENTS.writeDataPoint({ indexes: [site], blobs, doubles });

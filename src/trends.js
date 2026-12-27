@@ -58,22 +58,42 @@ export function publicTimes(rows, size) {
   return [...times.values()].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : b.people - a.people || (a.id < b.id ? -1 : 1)));
 }
 
+// Videos somebody watched (the event `play` of videos.flisk.si, its ADR 0024). Anybody can open a video of PeerTube or the Internet
+// Archive, so every id is a code: videos.flisk.si makes the same codes for the videos it lists and drops the rest.
+const PLAYS = /^\/watch\/(vimeo|youtube|ccc|archive|peertube)\/(?:[^/]+\/)*([\w.-]{1,200})$/;
+const PLAY_SITE = 'videos.flisk.si';
+
+/** rows: { path, v }. [{ site, id, people }], from MIN_PEOPLE on. */
+export function publicPlays(rows) {
+  const plays = new Map();
+  for (const r of rows) {
+    const m = PLAYS.exec(String(r.path)), people = Math.floor(Number(r.v)) || 0;
+    if (!m) continue;
+    const id = codeOf(PLAY_SITE, `${m[1]}/${m[2]}`);
+    // Two titles of one video can be the same people, so the larger number stands.
+    if (people > (plays.get(id)?.people ?? 0)) plays.set(id, { site: PLAY_SITE, id, people });
+  }
+  return [...plays.values()].filter((p) => p.people >= MIN_PEOPLE).sort((a, b) => b.people - a.people || (a.id < b.id ? -1 : 1));
+}
+const playsFrom = `FROM ${DATASET} WHERE blob14 = 'event' AND blob15 = 'play' AND double2 = 1 AND timestamp >= NOW() - INTERVAL '${TREND_DAYS}' DAY AND ((index1 = '${PLAY_SITE}' AND blob1 LIKE '/watch/%'))`;
+
 const NO_TOPICS = { items: [], byDay: [] };
 const OURS = SHAPES.map((s) => `(index1 = '${s.site}' AND blob1 LIKE '${s.like}')`).join(' OR ');
 const from = (days = TREND_DAYS) => `FROM ${DATASET} WHERE blob14 = '' AND double2 = 1 AND timestamp >= NOW() - INTERVAL '${days}' DAY AND (${OURS})`;
 // Within one day the visitor code tells people apart, so nothing has to be estimated. The largest numbers first: the rest is under five.
 const timesSql = (size, days, by) => `SELECT index1 AS site, ${by ? 'blob1 AS path, ' : ''}toStartOfInterval(timestamp, INTERVAL '1' ${size}) AS t, COUNT(DISTINCT blob8) AS v ${from(days)} GROUP BY site, ${by ? 'path, ' : ''}t ORDER BY v DESC LIMIT 2000`;
 
-/** Six reads for all sites together, kept for an hour. People who sent Do Not Track or Global Privacy Control have no mark (double2), so they are in no number. */
+/** Seven reads for all sites together, kept for an hour. People who sent Do Not Track or Global Privacy Control have no mark (double2), so they are in no number. */
 export async function trends(env, { sql = (q) => runSql(env, q), cache = globalThis.caches?.default, now = Date.now() } = {}) {
-  return cached(cache, `trends/5/${TREND_DAYS}`, 3600, async () => {
+  return cached(cache, `trends/6/${TREND_DAYS}`, 3600, async () => {
     const times = async (size, days) => publicTimes((await Promise.all([true, false].map((by) => sql(timesSql(size, days, by))))).flatMap((rows, i) => rows.map((r) => ({ ...r, path: i ? '' : r.path }))), size);
-    const [pages, sites, byHour, byDay, topics] = await Promise.all([
+    const [pages, sites, byHour, byDay, topics, plays] = await Promise.all([
       sql(visitorsSql(from(), { site: 'index1', path: 'blob1' }, ' ORDER BY v DESC LIMIT 2000')), sql(visitorsSql(from(), { site: 'index1' })), times('HOUR', HOUR_DAYS), times('DAY', DAY_DAYS),
       // Topics have no hours and no total for a site. Without the database the rest of the list still goes out.
       env.DB ? publicTopics(env, { min: MIN_PEOPLE, days: TREND_DAYS, now }).catch(() => NO_TOPICS) : NO_TOPICS,
+      sql(visitorsSql(playsFrom, { path: 'blob1' }, ' ORDER BY v DESC LIMIT 2000')),
     ]);
     const totals = SHAPES.map(({ site, kind }) => ({ site, kind, people: Math.floor(Number(sites.find((r) => r.site === site)?.v)) || 0 })).filter((t) => t.people >= MIN_PEOPLE);
-    return { days: TREND_DAYS, min: MIN_PEOPLE, items: [...publicThings(pages), ...topics.items], totals, byHour, byDay: [...byDay, ...topics.byDay] };
+    return { days: TREND_DAYS, min: MIN_PEOPLE, items: [...publicThings(pages), ...topics.items], totals, byHour, byDay: [...byDay, ...topics.byDay], plays: publicPlays(plays) };
   });
 }
