@@ -37,13 +37,22 @@ test('anything but a recent week and a small whole number is refused', async () 
   const bad = ['', 'x', 'null', '[]', '2', '{}',
     ...[0, -1, 1.5, 101, '2', null].map((healthyStacks) => JSON.stringify({ week: '2026-W52', healthyStacks })),
     ...['2026-W40', '2027-W01', '2026-W54', '2026-52', 'x', 202652, ['2026-W52']].map((week) => JSON.stringify({ week, healthyStacks: 2 })),
-    '{"week":"2026-W52","healthyStacks":2,"project":"shop"}', GOOD + ' '.repeat(200)];
+    '{"week":"2026-W52","healthyStacks":2,"project":"shop"}'];
   const env = fakeEnv();
   for (const body of bad) {
     expect([body, cleanReport(body, NOW)]).toEqual([body, null]);
     expect((await handleCliCount(post(body), env, NOW)).status).toBeGreaterThanOrEqual(400);
   }
   expect((await handleCliCount(post(GOOD, { 'content-type': 'text/plain' }), env, NOW)).status).toBe(415);
+  expect(env.points).toEqual([]);
+});
+
+test('a body that is too long is not read to its end', async () => {
+  let chunks = 0;
+  const body = new ReadableStream({ pull(c) { chunks++; if (chunks > 50) c.close(); else c.enqueue(new Uint8Array(150)); } });
+  const env = fakeEnv();
+  expect((await handleCliCount(post(body), env, NOW)).status).toBe(413);
+  expect(chunks).toBeLessThan(10);
   expect(env.points).toEqual([]);
 });
 

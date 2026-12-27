@@ -23,12 +23,23 @@ const isRecent = (week, now) => Array.from({ length: WEEKS_BACK + 1 }, (_, i) =>
 
 /** The report, or null when it is anything but a recent week and a small whole number. A field we do not know is refused, not dropped. */
 export function cleanReport(text, now) {
-  if (text.length > MOST_BYTES) return null;
   let b;
   try { b = JSON.parse(text); } catch { return null; }
   if (!b || typeof b !== 'object' || Object.keys(b).sort().join() !== 'healthyStacks,week') return null;
   const { week, healthyStacks } = b;
   return isRecent(week, now) && Number.isInteger(healthyStacks) && healthyStacks >= 1 && healthyStacks <= MOST_STACKS ? { week, healthyStacks } : null;
+}
+
+// The body, or null once it is too long. It stops there, because a body without a content-length can be of any size.
+async function shortText(request) {
+  const decoder = new TextDecoder();
+  let text = '', size = 0;
+  for await (const chunk of request.body ?? []) {
+    size += chunk.byteLength;
+    if (size > MOST_BYTES) return null;
+    text += decoder.decode(chunk, { stream: true });
+  }
+  return text;
 }
 
 const answer = (status, headers = {}) => new Response(null, { status, headers: { 'cache-control': 'no-store', ...headers } });
@@ -38,8 +49,9 @@ export async function handleCliCount(request, env, now = Date.now()) {
   if (request.method !== 'POST') return answer(405, { allow: 'POST' });
   // A web page of somebody else cannot send this type here without asking first, and this address never says yes.
   if (!/^application\/json\b/i.test(request.headers.get('content-type') || '')) return answer(415);
-  if (Number(request.headers.get('content-length')) > MOST_BYTES) return answer(413);
-  const report = cleanReport(await request.text(), now);
+  const text = await shortText(request);
+  if (text === null) return answer(413);
+  const report = cleanReport(text, now);
   if (!report) return answer(400);
   // Its own daily cap, so that a flood here takes nothing from the visits.
   if (!(await spend('cli', Number(env.CLI_PER_DAY ?? 5000), 1, now))) return answer(429);
