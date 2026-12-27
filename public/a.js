@@ -13,12 +13,11 @@ n.sendBeacon(A,JSON.stringify(o))
 }
 function E(x){P({e:'event',p:l.pathname,n:x})}
 function N(){
-var p=l.pathname,q=new URLSearchParams(l.search),g=function(k){return String(q.get(k)||'').slice(0,80)};
+var p=l.pathname,q=new URLSearchParams(l.search),g=function(k){return(q.get(k)||'').slice(0,80)};
 if(p==L)return;
 L&&E.n&&E.n(p);
-L=p;
-if(R)return R=0;
-P({p:p,r:document.referrer,u:g('utm_campaign'),us:g('utm_source'),um:g('utm_medium')})
+R||P({p:p,r:L?l.origin:document.referrer,u:g('utm_campaign'),us:g('utm_source'),um:g('utm_medium')});
+L=p;R=0
 }
 E.P=P;E.R=R;
 if(typeof window=='object')window.flisk=E;

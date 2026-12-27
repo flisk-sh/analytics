@@ -7,6 +7,7 @@ import { issuesOf } from './issues.js';
 import { stuckJourneys } from './journeys.js';
 import { countryFlag, flagOf, languagesToAdd, nameOf, suggestLanguages } from './languages.js';
 import { isOrg, siteName } from './org.js';
+import { NO_SOURCE, SAME_SITE, shown, sourceOf, UNKNOWN } from './source.js';
 
 export const DATASET = 'flisk_analytics';
 // The daily hash (blob8, see visitorHash in ingest.js) tells visitors apart within one day. It changes every day, so on its own it
@@ -82,7 +83,10 @@ const NOT_FAKE = `NOT (blob2 IN (${FAKE_SOURCES.map(lit).join(', ')}))`;
 // People use some of these too, so a name is not enough: only a desktop Linux browser that came from nowhere is left out.
 // The records stay, so removing a name brings its visits back.
 export const PROXY_NETWORKS = ['%code200%', '%bright data%', '%egihosting%', '%cloudfanatic%', '%core ip solutions%', '%aviationai%', '%aviation re %', '%subnet digital%', '%wookra%', '%ace data centers%', 'as3257 rcn', 'as4637 rcn'];
-export const NOT_PROXY = `NOT (blob6 = 'Linux' AND blob7 = 'Desktop' AND blob2 = 'Direct / None' AND (${PROXY_NETWORKS.map((n) => `lower(blob19) LIKE '${n}'`).join(' OR ')}))`;
+// A second page of such a visit is "Same site" (docs/adr/0019), so both are left out. That also drops the later pages of a person
+// on one of these networks who did follow a link: one query cannot look at the page before, and the first page still counts.
+const NOWHERE = `blob2 IN (${[NO_SOURCE.source, SAME_SITE.source].map((s) => `'${s}'`).join(', ')})`;
+export const NOT_PROXY = `NOT (blob6 = 'Linux' AND blob7 = 'Desktop' AND ${NOWHERE} AND (${PROXY_NETWORKS.map((n) => `lower(blob19) LIKE '${n}'`).join(' OR ')}))`;
 
 // Bot floods from before network names were stored: a site, and the hours of the flood (UTC). Only desktop visits that came
 // from nowhere are left out, so a person who followed a link or used a phone in those hours still counts.
@@ -96,7 +100,7 @@ export const FLOODS = [
   { site: 'videos.flisk.si', from: '2026-12-23 11:00:00', to: '2026-12-24 14:00:00', os: 'Linux' },
 ];
 // Only for the sites that this query names, so the others' queries do not get longer.
-export const notFlood = (sql) => FLOODS.filter((f) => sql.includes(`'${f.site}'`)).map((f) => ` AND NOT (index1 = ${lit(f.site)} AND blob2 = 'Direct / None' AND blob7 = 'Desktop'${f.os ? ` AND blob6 = ${lit(f.os)}` : ''} AND timestamp >= toDateTime('${f.from}') AND timestamp < toDateTime('${f.to}'))`).join('');
+export const notFlood = (sql) => FLOODS.filter((f) => sql.includes(`'${f.site}'`)).map((f) => ` AND NOT (index1 = ${lit(f.site)} AND ${NOWHERE} AND blob7 = 'Desktop'${f.os ? ` AND blob6 = ${lit(f.os)}` : ''} AND timestamp >= toDateTime('${f.from}') AND timestamp < toDateTime('${f.to}'))`).join('');
 
 export async function runSql(env, sql, fetchImpl = fetch) {
   // The owner's rule goes on last, so it reads first after WHERE.
@@ -232,28 +236,34 @@ const withShare = (list, total) => list.map((x) => ({ ...x, n: total ? `${Math.r
 // One read for the pages, the sources and the totals. The rows are the pairs of both, so the limit is far above what a site has.
 export const ENTRY_ROWS = 2000;
 // A click or an event carries no source, and can be stored in the same second as the page view: it never counts as the first page.
-const FIRST = "IF(blob14 = '', toUnixTimestamp(timestamp), 4294967295)";
+// Time is stored in whole seconds. An app that changes its route at once stores two pages in one, and "Same site" is never the first of them.
+export const FIRST = `IF(blob14 = '', toUnixTimestamp(timestamp) + IF(blob2 = '${SAME_SITE.source}', 1, 0), 4294967295)`;
 async function entries(site, w, sql) {
   const rows = await sql(`SELECT page, source, COUNT() AS visits, SUM(IF(pv = 1, 1, 0)) AS one, SUM(IF(pv = 1 AND acts = 0, 1, 0)) AS quiet FROM (SELECT blob9 AS sid, argMin(blob1, ${FIRST}) AS page, argMin(blob2, ${FIRST}) AS source, SUM(IF(blob14 = '', _sample_interval, 0)) AS pv, SUM(IF(blob14 = '', 0, 1)) AS acts FROM ${DATASET} WHERE index1 = '${site}' AND ${win(w)} AND blob9 != '' GROUP BY sid) WHERE pv > 0 GROUP BY page, source ORDER BY visits DESC LIMIT ${ENTRY_ROWS}`);
   const sum = (into, r) => { into.visits += num(r.visits); into.one += num(r.one); into.quiet += num(r.quiet); return into; };
-  const by = (col) => {
+  const by = (col, list = rows, name = String) => {
     const m = new Map();
-    for (const r of rows) m.set(String(r[col]), sum(m.get(String(r[col])) || { k: String(r[col]), visits: 0, one: 0, quiet: 0 }, r));
+    for (const r of list) { const k = name(r[col]); m.set(k, sum(m.get(k) || { k, visits: 0, one: 0, quiet: 0 }, r)); }
     return [...m.values()].sort((a, b) => b.visits - a.visits).slice(0, 10);
   };
-  return { total: rows.reduce(sum, { visits: 0, one: 0, quiet: 0 }), page: by('page'), source: by('source') };
+  return { total: rows.reduce(sum, { visits: 0, one: 0, quiet: 0 }), page: by('page'), source: by('source', rows, shown), unknown: by('page', rows.filter((r) => shown(r.source) === UNKNOWN)).slice(0, 3) };
 }
 // Counts, not a percentage: "3 of 4 left" shows how little four visits say.
 const entryRows = (list) => list.map((x) => ({ k: x.k, v: x.visits, one: x.one, quiet: x.quiet, n: `${x.one} of ${x.visits} left` }));
+// Unknown says where those people landed: somebody who begins deep in the blog followed a link (docs/adr/0019).
+const arrivalRows = (e) => entryRows(e?.source || []).map((x) => (x.k === UNKNOWN && e.unknown?.length ? { ...x, landed: e.unknown.map((p) => ({ k: p.k, v: p.visits })) } : x));
 
+// Lists of where people came from: a page opened from the same site is no way in, so it is in neither.
+const SOURCED = new Set(['sources', 'channels']);
 async function panel(env, site, w, key, sql) {
   if (key === 'languages') return languages(site, w, sql);
   const col = PANELS[key], kind = KIND[key] || '';
-  const from = `${base(site, win(w), kind)} AND ${col} != ''`, tail = ` ORDER BY v DESC LIMIT ${isOrg(site) ? 40 : 10}`; // the org page has more links than ten
+  const from = `${base(site, win(w), kind)} AND ${col} != ''${SOURCED.has(key) ? ` AND ${col} != '${SAME_SITE.source}'` : ''}`, tail = ` ORDER BY v DESC LIMIT ${isOrg(site) ? 40 : 10}`; // the org page has more links than ten
   const rows = await sql(kind ? `SELECT ${col} AS k, SUM(_sample_interval) AS v ${from} GROUP BY k${tail}` : visitorsSql(from, { k: col }, tail));
   if (key === 'visitorlangs') return withShare(rows.map((r) => ({ k: nameOf(String(r.k)), code: String(r.k), flag: flagOf(String(r.k)), v: num(r.v) })), num((await sql(visitorsSql(base(site, win(w)))))[0]?.v));
   if (key === 'countries') return rows.map((r) => ({ k: String(r.k), flag: countryFlag(r.k), v: num(r.v) }));
-  return rows.map((r) => ({ k: String(r.k), v: num(r.v) }));
+  const name = SOURCED.has(key) ? shown : String;
+  return rows.map((r) => ({ k: name(r.k), v: num(r.v) }));
 }
 
 // The newest events, pageviews, link clicks and custom events together, for the activity log. Looks back at most 7 days.
@@ -263,7 +273,7 @@ export async function siteLogs(env, site, { limit = 50, kind = '' } = {}, { sql 
   const only = kind === 'click' ? "AND blob14 = 'click'" : kind === 'event' ? "AND blob14 = 'event'" : kind === 'pageview' ? "AND blob14 = ''" : '';
   return cached(cache, `${site}/logs/${n}/${kind || 'all'}`, 20, async () => {
     const rows = await sql(`SELECT timestamp AS t, blob14 AS kind, blob1 AS path, blob15 AS target, blob2 AS source, blob4 AS country, blob12 AS city, blob5 AS browser, blob6 AS os, blob7 AS device, blob8 AS visitor, blob19 AS network, blob20 AS referrer FROM ${DATASET} WHERE index1 = '${site}' ${only} AND timestamp > NOW() - INTERVAL '7' DAY ORDER BY t DESC LIMIT ${n}`);
-    return rows.map((r) => ({ t: `${String(r.t).slice(0, 19).replace(' ', 'T')}Z`, kind: r.kind === 'click' || r.kind === 'event' ? r.kind : 'pageview', path: String(r.path || ''), target: String(r.target || ''), source: String(r.source || ''), country: String(r.country || ''), city: String(r.city || ''), browser: String(r.browser || ''), os: String(r.os || ''), device: String(r.device || ''), visitor: String(r.visitor || '').slice(0, 6), network: String(r.network || ''), referrer: String(r.referrer || '') }));
+    return rows.map((r) => ({ t: `${String(r.t).slice(0, 19).replace(' ', 'T')}Z`, kind: r.kind === 'click' || r.kind === 'event' ? r.kind : 'pageview', path: String(r.path || ''), target: String(r.target || ''), source: sourceOf(r), country: String(r.country || ''), city: String(r.city || ''), browser: String(r.browser || ''), os: String(r.os || ''), device: String(r.device || ''), visitor: String(r.visitor || '').slice(0, 6), network: String(r.network || ''), referrer: String(r.referrer || '') }));
   });
 }
 
@@ -280,11 +290,11 @@ export async function searchVisits(env, domains, q, { sql = (x) => runSql(env, x
   // An org page repeats visits already read from the site they opened.
   const list = domains.filter((d) => validDomain(d) && (domains.length === 1 || !isOrg(d))).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   if (!list.length || words.join('').length < 2) return { words, truncated: false, events: [] };
-  const found = words.map((w) => (/^as\d+$/.test(w) ? `(lower(blob19) LIKE '${w} %' OR lower(blob19) = '${w}')` : `(${SEARCHED.map((c) => `lower(${c}) LIKE '%${w}%'`).join(' OR ')})`)).join(' AND ');
+  const found = words.map((w) => (/^as\d+$/.test(w) ? `(lower(blob19) LIKE '${w} %' OR lower(blob19) = '${w}')` : `(${SEARCHED.map((c) => `lower(${c}) LIKE '%${w}%'`).join(' OR ')}${UNKNOWN.toLowerCase() === w ? ` OR (blob14 = '' AND blob2 = '${NO_SOURCE.source}')` : ''})`)).join(' AND ');
   return cached(cache, `search/${encodeURIComponent(words.join(' '))}/${list.join(',')}`, 60, async () => {
     const rows = await sql(`SELECT index1 AS site, timestamp AS t, blob14 AS kind, blob1 AS path, blob15 AS target, blob2 AS source, blob4 AS country, blob12 AS city, blob5 AS browser, blob6 AS os, blob19 AS network FROM ${DATASET} WHERE index1 IN (${list.map((d) => `'${d}'`).join(', ')}) AND ${found} AND timestamp > NOW() - INTERVAL '30' DAY ORDER BY t DESC LIMIT ${SEARCH_ROWS}`);
     const text = (r, keys) => Object.fromEntries(keys.map((k) => [k, String(r[k] || '')]));
-    return { words, truncated: rows.length >= SEARCH_ROWS, events: rows.map((r) => ({ t: `${String(r.t).slice(0, 19).replace(' ', 'T')}Z`, kind: r.kind === 'click' || r.kind === 'event' ? r.kind : 'pageview', ...text(r, ['site', 'path', 'target', 'source', 'country', 'city', 'browser', 'os', 'network']) })) };
+    return { words, truncated: rows.length >= SEARCH_ROWS, events: rows.map((r) => ({ t: `${String(r.t).slice(0, 19).replace(' ', 'T')}Z`, kind: r.kind === 'click' || r.kind === 'event' ? r.kind : 'pageview', ...text(r, ['site', 'path', 'target', 'source', 'country', 'city', 'browser', 'os', 'network']), source: sourceOf(r) })) };
   });
 }
 
@@ -325,7 +335,7 @@ async function busiestClicks(env, site, w, page, cache) {
 
 // Each piece (the overview, then every panel) is cached on its own, so opening another tab costs one query, not seven.
 export async function cached(cache, name, ttl, make) {
-  const key = new Request(`https://stats.invalid/v7/${name}`);
+  const key = new Request(`https://stats.invalid/v8/${name}`);
   const hit = await cache?.match(key);
   if (hit) return hit.json();
   const value = await make();
@@ -351,7 +361,7 @@ export async function siteStats(env, site, range, parts, { sql = (q) => runSql(e
   const asked = new Map();
   // No answer is no list and no totals. The rest of the page does not wait for it to work.
   const entry = () => asked.get('entries') || asked.set('entries', cached(cache, `${site}/${w.key}/entries`, w.ttl, () => entries(site, w, sql)).catch(() => null)).get('entries');
-  const list = (p) => ENTRY[p] ? entry().then((e) => entryRows(e?.[ENTRY[p]] || [])) : asked.get(p) || asked.set(p, cached(cache, `${site}/${w.key}/${p}`, w.ttl, () => panel(env, site, w, p, sql))).get(p);
+  const list = (p) => ENTRY[p] ? entry().then((e) => (p === 'arrivals' ? arrivalRows(e) : entryRows(e?.[ENTRY[p]] || []))) : asked.get(p) || asked.set(p, cached(cache, `${site}/${w.key}/${p}`, w.ttl, () => panel(env, site, w, p, sql))).get(p);
   await Promise.all(want.filter((p) => p !== 'insights').map(async (p) => { out.panels[p] = await list(p); }));
   if (want.some((p) => ENTRY[p]) && !isOrg(site)) out.entries = (await entry())?.total ?? null;
   if (want.includes('insights') && !isOrg(site)) {

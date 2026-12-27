@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { expect, test } from 'bun:test';
 import { fakeCache } from './helpers.js';
-import { fillBuckets, runSql, fillSeries, resolveWindow, siteLogs, sitesOverview, siteStats, validDomain } from '../src/stats.js';
+import { FIRST, fillBuckets, runSql, fillSeries, resolveWindow, siteLogs, sitesOverview, siteStats, validDomain } from '../src/stats.js';
 
 const day = (n, now) => new Date(now - n * 86400e3).toISOString().slice(0, 10) + ' 00:00:00';
 
@@ -191,7 +191,7 @@ test('landings and arrivals: one read gives the first pages, the sources and the
   };
   const out = await siteStats({}, 'flisk.sh', '30d', ['landings', 'arrivals'], { sql, cache: fakeCache() });
   expect(out.panels.landings).toEqual([{ k: '/', v: 10, one: 9, quiet: 6, n: '9 of 10 left' }, { k: '/docs/', v: 3, one: 1, quiet: 1, n: '1 of 3 left' }]);
-  expect(out.panels.arrivals.map((x) => [x.k, x.v, x.one])).toEqual([['GitHub', 9, 6], ['Direct / None', 4, 4]]);
+  expect(out.panels.arrivals.map((x) => [x.k, x.v, x.one])).toEqual([['GitHub', 9, 6], ['Unknown', 4, 4]]);
   expect(out.entries).toEqual({ visits: 13, one: 10, quiet: 7 });
   const asked = seen.filter((q) => q.includes('argMin'));
   expect(asked).toHaveLength(1);
@@ -222,16 +222,15 @@ test('landings: the SQL itself counts first pages, bounces and quiet visits righ
   const db = new Database(':memory:');
   db.exec('CREATE TABLE flisk_analytics (index1, timestamp, blob1, blob2, blob9, blob14, _sample_interval)');
   const add = (sid, t, path, source, kind = '') => db.query('INSERT INTO flisk_analytics VALUES (?,?,?,?,?,?,1)').run('flisk.sh', t, path, source, sid, kind);
-  add('reads-on', 1, '/', 'GitHub'); add('reads-on', 5, '/docs/', 'Direct / None');
+  add('reads-on', 1, '/home', 'Same site'); add('reads-on', 1, '/', 'GitHub'); add('reads-on', 5, '/docs/', 'Direct / None');
   add('clicks-out', 1, '/', 'GitHub'); add('clicks-out', 9, '/', 'Direct / None', 'click');
   add('same-second', 1, '/', 'Direct / None', 'event'); add('same-second', 1, '/', 'Google');
   add('leaves', 1, '/', 'Google');
   add('reloads', 1, '/', 'Direct / None', 'event');
   add('', 1, '/', 'Google');
   // SQLite has no argMin. With one MIN in a query, its bare columns come from that same row, which is what argMin does.
-  const FIRST = "IF(blob14 = '', toUnixTimestamp(timestamp), 4294967295)";
   const sql = async (q) => (q.includes('argMin')
-    ? db.query(q.replaceAll(FIRST, 'FIRST').replace(/argMin\((blob\d+), FIRST\)/g, '$1').replace('SELECT blob9 AS sid,', "SELECT blob9 AS sid, MIN(IF(blob14 = '', timestamp, 4294967295)) AS t0,").replaceAll('IF(', 'IIF(').replace(/ AND timestamp > NOW\(\) - INTERVAL '30' DAY/, '')).all()
+    ? db.query(q.replaceAll(FIRST, 'FIRST').replace(/argMin\((blob\d+), FIRST\)/g, '$1').replace('SELECT blob9 AS sid,', "SELECT blob9 AS sid, MIN(IF(blob14 = '', timestamp + IF(blob2 = 'Same site', 1, 0), 4294967295)) AS t0,").replaceAll('IF(', 'IIF(').replace(/ AND timestamp > NOW\(\) - INTERVAL '30' DAY/, '')).all()
     : []);
   const out = await siteStats({}, 'flisk.sh', '30d', ['landings', 'arrivals'], { sql, cache: fakeCache() });
   expect(out.entries).toEqual({ visits: 4, one: 3, quiet: 1 });

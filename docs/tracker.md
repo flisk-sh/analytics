@@ -7,7 +7,7 @@ The tracker is two files, so the notes live here instead of in them:
 - This Worker is the only place both files are served from, so a change is live when the Deploy run passes ([ADR-0001](adr/0001-one-host-serves-the-tracker.md)).
 
 - Nothing runs for a headless browser, a page opened with `#flisk-preview` (the heatmap preview frame is not a visit) or a browser marked with `#flisk-ignore`.
-- A reload is not counted again. A route change in a single-page app counts once per path.
+- A reload is not counted again. A route change in a single-page app counts once per path, and sends the site itself as the referrer (`r`): only the first page came from somewhere else ([ADR 0019](adr/0019-we-ask-people-where-they-came-from.md)).
 - The theme is `data-flisk-theme`, or `data-theme` when it is not just `light` or `dark`.
 - Events: `window.flisk('name')`, or a click on an element with `data-flisk-event` or `data-cta` (once per name per page load).
 - A tab opened from the GitHub org page (`utm_medium=org-profile`, or `org-members` for the page members see): `h.js` keeps that and the link's `utm_campaign` in `sessionStorage` (`_fo`) and sends them as `om` and `o` with each event, so the org page's numbers say what people did next. It names the link, not the visitor, and goes when the tab closes.
