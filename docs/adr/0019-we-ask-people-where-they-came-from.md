@@ -1,6 +1,6 @@
 # Where visitors come from: fix the count, tag our own links, and ask
 
-Status: proposed, December 27, 2026. Nothing here is built. The owner asked for the decision only.
+Status: accepted, December 27, 2026, by the owner. Nothing here is built yet: each step waits until the owner asks for it.
 
 We want to know which place brings people to Flisk, so that we do more of what works. Today the biggest source is "Direct / None". It sounds like
 people who typed the address. It means that we do not know.
