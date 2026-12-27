@@ -68,7 +68,7 @@ The order is the order of work. Numbers 5, 7, 9 and 10 make us see better more t
 
 ## What we learned while building (December 27, 2026)
 
-The First pages and Arrivals lists are live and work on the real store. They and the code of the sites changed four things in this plan. The table above
+The First pages and Arrivals lists are live and work on the real store. They and the code of the sites changed five things in this plan. The table above
 stays as it was scored.
 
 - **Number 4 is worth more than its score.** Of the 259 visits to Ranker, 170 began on one of three product pages and 158 of those saw no other page. 66 began
@@ -79,3 +79,4 @@ stays as it was scored.
   there are.
 - **Websites sends people to Games on purpose:** 114 visits to Games came from there. Such a visit counts as a bounce on Websites and may be a good one. Read
   its quiet visits as well.
+- **Number 10 (Chat) is already there.** Chat sends the event `owned` for the first answer of a chat, so such a visit is not a quiet one. Nothing to build.
