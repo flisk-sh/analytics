@@ -1,6 +1,6 @@
 # Five points less bounce on ten sites
 
-Status: proposed, December 27, 2026. Waits for the owner to review the scores.
+Status: accepted, December 27, 2026. The owner reviewed the scores and said to go live and start.
 
 The owner's goal: lower the bounce rate by 5 points (91% becomes 86%) on every site, ten sites first. ADR 0020 says what a bounce is.
 
