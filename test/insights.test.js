@@ -85,4 +85,20 @@ describe('insights', () => {
     expect(out.panels.insights).toBeUndefined();
     expect(asked.filter((q) => q.includes('blob1 AS k'))).toHaveLength(1);
   });
+
+  const start = (page, total) => ({ page, source: [], total });
+  test('names the first page that loses more visits than the site as a whole', () => {
+    const r = insights(overview(100), { start: start([{ k: '/', visits: 60, one: 45 }, { k: '/play/a', visits: 40, one: 39 }, { k: '/b', visits: 3, one: 3 }], { visits: 103, one: 87, quiet: 87 }) });
+    expect(r.items[0]).toStartWith('39 of 40 visits that began on /play/a saw no other page');
+  });
+
+  test('names no first page on a site with few visits', () => {
+    const r = insights(overview(30), { start: start([{ k: '/', visits: 19, one: 19 }, { k: '/b', visits: 11, one: 2 }], { visits: 30, one: 21, quiet: 21 }) });
+    expect(r.items).toEqual([]);
+  });
+
+  test('says how many bounces clicked something', () => {
+    const r = insights(overview(100), { start: start([{ k: '/', visits: 100, one: 90 }], { visits: 100, one: 90, quiet: 70 }) });
+    expect(r.items).toEqual(['20 of the 90 visits that count as bounces also opened a link out or sent an event. See Link clicks and Events before you call them lost.']);
+  });
 });

@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite';
 import { expect, test } from 'bun:test';
 import { fakeCache } from './helpers.js';
 import { fillBuckets, runSql, fillSeries, resolveWindow, siteLogs, sitesOverview, siteStats, validDomain } from '../src/stats.js';
@@ -175,4 +176,65 @@ test('the dashboard and the MCP tool say what visit duration is: an average, at 
   const { TOOLS } = await import('../src/mcp.js');
   expect(dashboardPage('me', 'flisk.sh')).toContain('Average, at most 30 min a visit');
   expect(TOOLS.find((t) => t.name === 'site_stats').description).toContain('duration (average seconds a visit, each visit counted at most 30 minutes)');
+});
+
+test('landings and arrivals: one read gives the first pages, the sources and the totals', async () => {
+  const seen = [];
+  const sql = async (q) => {
+    seen.push(q);
+    if (q.includes('argMin')) return [
+      { page: '/', source: 'GitHub', visits: '6', one: '5', quiet: '2' },
+      { page: '/', source: 'Direct / None', visits: '4', one: '4', quiet: '4' },
+      { page: '/docs/', source: 'GitHub', visits: '3', one: '1', quiet: '1' },
+    ];
+    return [];
+  };
+  const out = await siteStats({}, 'flisk.sh', '30d', ['landings', 'arrivals'], { sql, cache: fakeCache() });
+  expect(out.panels.landings).toEqual([{ k: '/', v: 10, one: 9, quiet: 6, n: '9 of 10 left' }, { k: '/docs/', v: 3, one: 1, quiet: 1, n: '1 of 3 left' }]);
+  expect(out.panels.arrivals.map((x) => [x.k, x.v, x.one])).toEqual([['GitHub', 9, 6], ['Direct / None', 4, 4]]);
+  expect(out.entries).toEqual({ visits: 13, one: 10, quiet: 7 });
+  const asked = seen.filter((q) => q.includes('argMin'));
+  expect(asked).toHaveLength(1);
+  // Clicks and events belong to the visit, so this read must not be limited to pageviews. A visit with none (a reload) is no visit.
+  expect(asked[0]).not.toContain("AND blob14 = ''");
+  expect(asked[0]).toContain('WHERE pv > 0');
+});
+
+test('when the store refuses the read for landings, the rest of the page still works', async () => {
+  const sql = async (q) => { if (q.includes('argMin')) throw new Error('nope'); if (q.includes('FROM (SELECT blob9')) return [{ sessions: '4', bounces: '3', dur: '9' }]; return []; };
+  const out = await siteStats({}, 'flisk.sh', '30d', ['landings', 'insights'], { sql, cache: fakeCache() });
+  expect(out.current.bounceRate).toBe(75);
+  expect(out.panels.landings).toEqual([]);
+  expect(out.entries).toBeNull();
+  expect(out.insights).not.toBeNull();
+});
+
+test('the bounce rate still counts one page view and nothing else: a click does not make it lower', async () => {
+  let sub = '';
+  const sql = async (q) => { if (q.includes('AS bounces')) { sub = q; return [{ sessions: '10', bounces: '9', dur: '0' }]; } return []; };
+  const out = await siteStats({}, 'flisk.sh', '30d', [], { sql, cache: fakeCache() });
+  expect(sub).toContain("blob14 = ''");
+  expect(out.current.bounceRate).toBe(90);
+  expect('entries' in out).toBe(false);
+});
+
+test('landings: the SQL itself counts first pages, bounces and quiet visits right', async () => {
+  const db = new Database(':memory:');
+  db.exec('CREATE TABLE flisk_analytics (index1, timestamp, blob1, blob2, blob9, blob14, _sample_interval)');
+  const add = (sid, t, path, source, kind = '') => db.query('INSERT INTO flisk_analytics VALUES (?,?,?,?,?,?,1)').run('flisk.sh', t, path, source, sid, kind);
+  add('reads-on', 1, '/', 'GitHub'); add('reads-on', 5, '/docs/', 'Direct / None');
+  add('clicks-out', 1, '/', 'GitHub'); add('clicks-out', 9, '/', 'Direct / None', 'click');
+  add('same-second', 1, '/', 'Direct / None', 'event'); add('same-second', 1, '/', 'Google');
+  add('leaves', 1, '/', 'Google');
+  add('reloads', 1, '/', 'Direct / None', 'event');
+  add('', 1, '/', 'Google');
+  // SQLite has no argMin. With one MIN in a query, its bare columns come from that same row, which is what argMin does.
+  const FIRST = "IF(blob14 = '', toUnixTimestamp(timestamp), 4294967295)";
+  const sql = async (q) => (q.includes('argMin')
+    ? db.query(q.replaceAll(FIRST, 'FIRST').replace(/argMin\((blob\d+), FIRST\)/g, '$1').replace('SELECT blob9 AS sid,', "SELECT blob9 AS sid, MIN(IF(blob14 = '', timestamp, 4294967295)) AS t0,").replaceAll('IF(', 'IIF(').replace(/ AND timestamp > NOW\(\) - INTERVAL '30' DAY/, '')).all()
+    : []);
+  const out = await siteStats({}, 'flisk.sh', '30d', ['landings', 'arrivals'], { sql, cache: fakeCache() });
+  expect(out.entries).toEqual({ visits: 4, one: 3, quiet: 1 });
+  expect(out.panels.landings.map((x) => [x.k, x.v, x.one, x.quiet])).toEqual([['/', 4, 3, 1]]);
+  expect(out.panels.arrivals.map((x) => [x.k, x.v, x.one, x.quiet])).toEqual([['GitHub', 2, 1, 0], ['Google', 2, 2, 1]]);
 });

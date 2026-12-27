@@ -78,11 +78,13 @@ test('the bot flood on tools.flisk.si is left out; a link, a phone, another hour
   await runSql(fakeEnv(), "SELECT 1 FROM flisk_analytics WHERE index1 = 'tools.flisk.si'", async (_, init) => { sent = init.body; return Response.json({ data: [] }); });
   const cond = notFlood("'tools.flisk.si'");
   expect(sent).toContain(cond);
+  // A flood from one system leaves out that system only.
+  expect(cond).toContain("blob6 = 'Linux' AND timestamp >= toDateTime('2026-12-21 13:00:00')");
   expect(notFlood("'flisk.sh'")).toBe('');
   const db = new Database(':memory:');
-  const flood = ['tools.flisk.si', 'Direct / None', 'Desktop', '2026-12-02 02:10:00'];
-  const kept = [['ranker.flisk.si', ...flood.slice(1)], [flood[0], 'GitHub', ...flood.slice(2)], [...flood.slice(0, 2), 'Mobile', flood[3]], [...flood.slice(0, 3), '2026-12-02 09:00:00']];
-  db.exec('CREATE TABLE v (index1, blob2, blob7, timestamp)');
-  for (const r of [flood, [...flood.slice(0, 3), '2026-12-04 05:00:00'], ...kept]) db.query('INSERT INTO v VALUES (?,?,?,?)').run(...r);
+  const flood = ['tools.flisk.si', 'Direct / None', 'Windows', 'Desktop', '2026-12-02 02:10:00'], from = flood.slice(0, 2);
+  const kept = [['ranker.flisk.si', ...flood.slice(1)], [flood[0], 'GitHub', ...flood.slice(2)], [...from, 'Android', 'Mobile', flood[4]], [...flood.slice(0, 4), '2026-12-02 09:00:00'], [...from, 'Windows', 'Desktop', '2026-12-22 10:00:00']];
+  db.exec('CREATE TABLE v (index1, blob2, blob6, blob7, timestamp)');
+  for (const r of [flood, [...flood.slice(0, 4), '2026-12-04 05:00:00'], [...from, 'Linux', 'Desktop', '2026-12-22 10:00:00'], ...kept]) db.query('INSERT INTO v VALUES (?,?,?,?,?)').run(...r);
   expect(db.query(`SELECT * FROM v WHERE 1 = 1${cond.replace(/toDateTime\(('[^']+')\)/g, '$1')}`).values()).toEqual(kept);
 });

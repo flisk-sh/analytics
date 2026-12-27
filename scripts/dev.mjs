@@ -43,6 +43,7 @@ globalThis.fetch = async (url, init) => {
   if (q.includes('GROUP BY k')) { const col = /(blob\d+) AS k/.exec(q)[1]; return j((LISTS[col] || []).map(([k, v]) => ({ k, v: String(v) }))); }
   if (q.includes("index1 IN")) return j([...sites.keys()].flatMap((s, i) => VALS.map((v, n) => ({ site: s, t: day(29 - n), v: String(Math.round(v / (i + 1))) }))));
   if (q.includes('GROUP BY t')) return j(seriesRows(q));
+  if (q.includes('argMin')) return j([['/', 'Hacker News', 1400, 900, 610], ['/', 'GitHub', 800, 300, 190], ['/docs/quickstart/', 'Google', 900, 160, 90], ['/layers/', 'Direct / None', 410, 80, 70]].map(([page, source, visits, one, quiet]) => ({ page, source, visits, one, quiet })));
   if (q.includes('FROM (SELECT')) return j([{ sessions: '3510', bounces: '1440', dur: '132' }]);
   if (q.includes("INTERVAL '5' MINUTE")) return j([{ v: '3' }]);
   return j([{ pv: q.includes('<=') ? '9000' : '11780', uv: q.includes('<=') ? '2040' : '2404', visits: '3510' }]);
