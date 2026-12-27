@@ -39,11 +39,18 @@ export function cleanSteps(steps) {
   return out;
 }
 
+// Who meets a button that does not work opens the page again and looks around, so those openings are part of that problem and no
+// problem of their own (docs/adr/0018). It counts when both ended within a quarter of an hour.
+const withoutTraces = (list) => {
+  const buttons = list.filter((p) => p.code !== 'page_again' && p.code !== 'looked_for_help');
+  return list.filter((p) => p.code !== 'page_again' || !buttons.some((b) => Math.abs(ms(b.last) - ms(p.last)) <= PAGE_MS));
+};
+
 // One visitor on one site: [{ code, what, path, times }]
 function problems(steps) {
   const found = new Map();
   const add = (code, what, path) => { const k = `${code}|${what}|${path}`; const p = found.get(k) || { code, what, path, times: 0, last: '' }; p.times++; return found.set(k, p).get(k); };
-  const presses = new Map(), opens = new Map();
+  const presses = new Map(), opens = new Map(), opened = new Map();
   steps.forEach((s, i) => {
     const t = ms(s.t), kind = kindOf(s);
     const mark = (p) => { p.last = s.t; };
@@ -63,10 +70,16 @@ function problems(steps) {
       if (isHome(s.path) || isSearch(s.path) || (from && kindOf(from) === 'click')) return;
       const times = [...(opens.get(s.path) || []).filter((x) => t - x <= PAGE_MS), t];
       opens.set(s.path, times);
-      if (times.length >= 4) mark(add('page_again', '', s.path));
+      if (times.length >= 4) {
+        const p = add('page_again', '', s.path), all = opened.get(s.path) || new Set();
+        for (const x of times) all.add(x);
+        opened.set(s.path, all);
+        p.times = all.size; // how often it was opened, not how often it was too much
+        mark(p);
+      }
     }
   });
-  return [...found.values()];
+  return withoutTraces([...found.values()]);
 }
 
 // Strongest first. A weak one is a problem only when it happened to more than one person.
@@ -80,10 +93,10 @@ export const KINDS = {
 
 /**
  * rows: { site, t, kind, path, target, visitor, sid }, where sid is the tab's code and may be missing. `people` counts visitor
- * codes, and a code is one person on one day: who comes back tomorrow counts again. since: `recent` counts the codes from then on.
- * Returns [{ site, code, title, text, what, path, people, times, last }].
+ * codes, and a code is one person on one day: who comes back tomorrow counts again. `most`: how often one visit opened that page. since: `recent` counts the codes from then on.
+ * Returns the first `max` of [{ site, code, title, text, what, path, people, times, last }].
  */
-export function issuesOf(rows, { since } = {}) {
+export function issuesOf(rows, { since, max = MAX_ISSUES } = {}) {
   const by = new Map();
   for (const r of rows) { const k = `${r.site}|${r.visitor}`; (by.get(k) || by.set(k, []).get(k)).push({ ...r, path: String(r.path || '/'), target: String(r.target || '') }); }
   const all = new Map();
@@ -93,6 +106,7 @@ export function issuesOf(rows, { since } = {}) {
       const k = [site, p.code, p.what, p.path].join('|');
       const i = all.get(k) || { site, code: p.code, what: p.what, path: p.path, people: 0, times: 0, last: '', ...(since !== undefined && { recent: 0 }) };
       i.people++; i.times += p.times;
+      if (p.code === 'page_again') i.most = Math.max(i.most ?? 0, p.times);
       const last = `${String(p.last).slice(0, 19).replace(' ', 'T')}Z`;
       if (since !== undefined && ms(p.last) >= since) i.recent++;
       if (last > i.last) i.last = last;
@@ -104,18 +118,30 @@ export function issuesOf(rows, { since } = {}) {
   const nowhere = new Set(list.filter((i) => i.code === 'button_goes_nowhere').map((i) => `${i.site}|${i.what}|${i.path}`));
   return list.filter((i) => i.code !== 'pressed_again' || !nowhere.has(`${i.site}|${i.what}|${i.path}`))
     .sort((a, b) => KINDS[b.code].rank * 10 + Math.min(b.people, 9) * 5 - KINDS[a.code].rank * 10 - Math.min(a.people, 9) * 5 || b.times - a.times)
-    .slice(0, MAX_ISSUES)
+    .slice(0, max)
     .map((i) => ({ id: issueId(i), ...i, title: KINDS[i.code].title, text: KINDS[i.code].say(i) }));
 }
 
 // The public list for GEL, only of Flisk's own sites. An address can hold a name or a private link, so a part of a path that is not plain
 // lower-case words becomes *. A name of a button is ours and has a fixed shape; anything else is left out.
 export const publicPath = (path) => String(path).split('/').map((p) => (p === '' || /^[a-z]+(-[a-z]+)*$/.test(p) ? p : '*')).join('/').slice(0, 120);
-// One person's steps are never public by page alone: a page counts from three people on, a button (its name is ours) from one.
-const PUBLIC_PEOPLE = { page_again: 3, looked_for_help: 3 };
+// A button (its name is ours) goes to GEL from one person on. A page alone needs three visits in a week, or one visit that opened
+// it PAGE_OPENINGS times. One visit is enough only for a page that is nobody's own: `known` says that three people opened it on one day (src/issue-list.js).
+// The owner agreed to exactly these limits (docs/adr/0018).
+export const PAGE_OPENINGS = 7;
+export const PAGE_PEOPLE = 3;
 const OURS = /^([a-z0-9-]+\.)?flisk\.(si|sh)$/;
+const isPage = (i) => i.code === 'page_again' || i.code === 'looked_for_help';
+const many = (i) => (i.recent ?? i.people) >= PAGE_PEOPLE;
+/** Whether it depends on who else opened this page. The path has only plain words then, so it can stand in a query. */
+export const asksKnown = (i) => i.code === 'page_again' && !many(i) && i.most >= PAGE_OPENINGS && OURS.test(i.site) && !isSearch(i.path) && publicPath(i.path) === i.path;
+/** Whether GEL gets this issue, and so everybody can read it. */
+export function goesToGel(i) {
+  if (!OURS.test(i.site) || isSearch(i.path) || isSearch(i.what)) return false;
+  return isPage(i) ? many(i) || (asksKnown(i) && i.known === true) : /^[a-z0-9_-]{1,40}$/.test(i.what);
+}
 const publicWhat = (i) => (i.code === 'looked_for_help' ? publicPath(i.what) : i.what);
 export function publicIssues(issues) {
-  return issues.filter((i) => OURS.test(i.site) && !isSearch(i.path) && !isSearch(i.what) && i.people >= (PUBLIC_PEOPLE[i.code] ?? 1) && (i.code === 'page_again' || i.code === 'looked_for_help' || /^[a-z0-9_-]{1,40}$/.test(i.what)))
-    .map((i) => ({ id: i.id, site: i.site, code: i.code, what: publicWhat(i), path: publicPath(i.path), people: i.people, times: i.times, last: i.last }));
+  // Of a page that fewer visits opened, only the day is public: the time would say when that person was here.
+  return issues.filter(goesToGel).map((i) => ({ id: i.id, site: i.site, code: i.code, what: publicWhat(i), path: publicPath(i.path), people: i.people, times: i.times, last: isPage(i) && !many(i) ? `${i.last.slice(0, 10)}T00:00:00Z` : i.last }));
 }

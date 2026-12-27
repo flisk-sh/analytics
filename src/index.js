@@ -7,7 +7,7 @@ import { DEFAULT_PANELS, searchVisits, siteLogs, siteStats, sitesOverview, valid
 import { snippets, dashboardPage, dataPage, deletedPage, installPage, loginPage, messagePage, ignorePage, ignoredPage, newSitePage, removePage, sitesPage, tokensPage, visitorsPage } from './ui.js';
 import { handleCliCount } from './cli-count.js';
 import { trends } from './trends.js';
-import { GEL_DAYS, issueList } from './issue-list.js';
+import { issueList } from './issue-list.js';
 import { publicIssues } from './issues.js';
 import { KEY, activeVisitors } from './visitors.js';
 import { hidePast, ignoreCookie, isIgnored } from './ignore.js';
@@ -151,7 +151,7 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   if (path === '/api/issues' && method === 'GET') {
     try {
       const own = [...new Set((await Promise.all(String(env.ALLOWED_LOGINS || '').split(',').map((s) => s.trim()).filter(Boolean).map((l) => listDomains(env, l)))).flat())];
-      const { days, lastStored, quietHours, issues } = await issueList(env, own, { days: GEL_DAYS, hours: true }, { ttl: 3600 });
+      const { days, lastStored, quietHours, issues } = await issueList(env, own, { forGel: true }, { ttl: 3600 });
       return json(200, { at: new Date().toISOString(), days, lastStored, quietHours, issues: publicIssues(issues) });
     } catch (e) {
       console.error('issues failed', String(e?.message ?? e).slice(0, 300));

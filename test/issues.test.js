@@ -40,6 +40,14 @@ test('a page counted twice in a moment is one opening', () => {
   expect(issuesOf(twice)).toEqual([]);
   expect(issuesOf(['01', '03', '05', '07'].map((m) => s(`06:${m}:00`))).map((i) => i.code)).toEqual(['page_again']);
 });
+test('December 19: the pages somebody opened around a broken button are part of that problem', () => {
+  const opens = (path, ...times) => times.map((t) => s(t, { path }));
+  const faq = opens('/docs/faq/', '06:20:00', '06:21:00', '06:22:00', '06:23:00'), rest = opens('/docs/quickstart/', '06:27:00', '06:28:00');
+  expect(issuesOf([...faq, ...SAN_MATEO, ...rest]).map((i) => i.code)).toEqual(['button_goes_nowhere']);
+  // Somebody else, or the same person an hour later: a sign of its own.
+  expect(issuesOf([...faq.map((r) => ({ ...r, visitor: 'b' })), ...SAN_MATEO]).map((i) => i.code)).toEqual(['button_goes_nowhere', 'page_again']);
+  expect(issuesOf([...faq.map((r) => ({ ...r, t: r.t.replace(' 06', ' 08') })), ...SAN_MATEO]).map((i) => i.code)).toEqual(['button_goes_nowhere', 'page_again']);
+});
 test('failures come first, more people come before fewer, and one look for help is not enough', () => {
   const help = (v) => [s('06:00:00', { visitor: v }), s('06:01:00', { visitor: v, path: '/docs/faq/' })];
   expect(issuesOf(help('a'))).toEqual([]);
@@ -63,7 +71,9 @@ test('GET /api/issues needs no key, reads only the sites of our own people, once
   await ask();
   expect(sent).toHaveLength(3); // who can have a problem, the hours, and their steps
   expect(sent.join()).not.toContain('theirs.example');
-  expect(sent.every((q) => q.includes("INTERVAL '7' DAY"))).toBe(true);
+  expect(sent.filter((q) => q.includes("INTERVAL '30' DAY"))).toHaveLength(2);
+  // The alarm for a silent store compares with the quiet times of one week (flisk-sh/gel ADR 0070).
+  expect(sent.find((q) => q.includes('toStartOfInterval'))).toContain("INTERVAL '7' DAY");
 });
 test('the longest quiet time is found between any two rows, also over midnight', () => {
   const at = (...times) => storing(times.map((t) => ({ t })));
@@ -101,6 +111,7 @@ test('what a person searched for is never an issue and never public, and a page 
   const searched = ['01', '03', '05', '07'].map((m) => s(`21:${m}:00`, { site: 'videos.flisk.si', path: '/search/private-words/open' }));
   expect(issuesOf(searched)).toEqual([]);
   const i = { id: 'abc', site: 'videos.flisk.si', code: 'page_again', what: '', path: '/watch', people: 3, times: 4, last: 'x' };
+  expect(publicIssues([{ ...i, people: 4, recent: 2 }])).toEqual([]);
   expect(publicIssues([{ ...i, path: '/search/private-words' }, { ...i, code: 'failed', what: 'x_fail', path: '/de/search/private-words' }, { ...i, people: 2 }, i])).toHaveLength(1);
 });
 
@@ -120,14 +131,15 @@ test('the card says when GEL looks at an issue that is not on its list', async (
     await new Promise((resolve) => setTimeout(resolve, 5));
     return /<span class="pill gl">([^<]*)</.exec(box.innerHTML)[1];
   };
-  const sign = 'Only a sign: GEL looks after three visits in a week', soon = 'GEL gets this within the hour';
-  // Two people on a page are not on the public list, so GEL does not get them.
-  expect(await say({ code: 'page_again', people: 1, times: 17 })).toBe(sign);
-  expect(await say({ code: 'page_again', people: 2, times: 17 })).toBe(sign);
-  expect(await say({ code: 'page_again', people: 4, recent: 2, times: 17 })).toBe(sign);
-  // GEL's list has seven days: nobody should wait for it to fix what is older.
-  expect(await say({ code: 'failed', people: 4, recent: 0, times: 17 })).toBe('GEL looks if it happens again');
-  expect(await say({ code: 'looked_for_help', people: 3, times: 3 })).toBe(soon);
+  const sign = 'Only a sign: GEL looks after three visits in a week', page = 'Only a sign: GEL looks from 7 openings in one visit or three visits in a week', soon = 'GEL gets this within the hour';
+  expect(await say({ code: 'page_again', most: 4, gel: false })).toBe(page);
+  expect(await say({ code: 'page_again', most: 17, gel: false })).toBe('Only a sign: too few people open this page');
+  expect(await say({ code: 'looked_for_help', gel: false })).toBe(sign);
+  expect(await say({ code: 'failed', gel: false })).toBe('GEL does not get this one');
+  expect(await say({ code: 'looked_for_help', gel: true })).toBe(soon);
+  // An old issue is on GEL's list too, and says how it ended.
+  expect(await say({ code: 'failed', gel: true, recent: 0 })).toBe(soon);
+  expect(await say({ code: 'button_goes_nowhere', gel: true, recent: 0 }, { issues: [{ id: 'abc', status: 'looked', verdict: 'works' }] })).toBe('GEL checked: it works now');
   expect(await say({ code: 'button_goes_nowhere', people: 1, times: 1 })).toBe(soon);
   expect(await say({ code: 'button_goes_nowhere', people: 1, times: 3 })).toBe(soon);
   expect(await say({ code: 'failed', people: 1, times: 1 })).toBe(soon);
