@@ -240,7 +240,7 @@ test('signed-in pages expose only the login in data-flisk-login for the org bar,
   for (const p of ['/', '/new', '/tokens']) {
     const res = await as(env, 'odykyi', p);
     expect(res.headers.get('cache-control')).toContain('no-store');
-    expect(await res.text()).toMatch(/<span class="m" data-flisk-login>odykyi<\/span>/);
+    expect(await res.text()).toMatch(/<span class="m" data-flisk-login data-flisk-as="\d+">odykyi<\/span>/);
   }
   const out = await handle(new Request('https://analytics.flisk.si/'), env);
   expect(await out.text()).not.toContain('data-flisk-login');
