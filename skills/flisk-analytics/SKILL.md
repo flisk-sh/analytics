@@ -23,7 +23,7 @@ Never print or store the key anywhere else. If the tools below are missing, ask 
 - `add_site {domain}`: register a bare domain such as `flisk.sh` (a URL is cleaned to the domain). Safe to repeat.
 - `install_snippet {site}`: the script tag plus the Jekyll, React (Vite), Next.js and Worker variants, and how to send a custom event.
 - `stuck_visitors {site?, days?}`: visitors who look stuck, with named signs and their steps. Ask it first when the question is what is breaking; with no `site` it covers every site.
-- `site_stats {site, range, panels}`: `range` is `today`, `7d`, `30d` or `12m`; `panels` picks the top lists (`channels`, `sources`, `campaigns`, `themes`, `pages`, `countries`, `regions`, `cities`, `browsers`, `os`, `devices`).
+- `site_stats {site, range, panels}`: `range` is `today`, `7d`, `30d` or `12m`; `panels` picks the top lists (`channels`, `sources`, `campaigns`, `themes`, `pages`, `countries`, `regions`, `cities`, `browsers`, `os`, `devices`, `landings`, `arrivals`). `landings` and `arrivals` show where a bounce rate comes from: visits by first page and by source, with `one` (one page view) and `quiet` (one page view, no link out opened and no event).
 - `click_heatmap {site, page, dev, days, limit}`: one page's clicks as data. `sections` and `elements` sum the clicks by section id (`#pricing`) and by element (label, tag, link target, data-cta name); `dead_spots` are clicks on nothing clickable; `scroll.reached` is the share of views that got to each tenth of the page; `summary` says what stands out. `limit: 0` leaves out the raw clicks. Fields: https://github.com/flisk-sh/analytics/blob/main/docs/heatmap-api.md
 
 ## Read a heatmap

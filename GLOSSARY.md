@@ -44,3 +44,11 @@ _Avoid_: tracking cookie, analytics cookie
 **Tab id**:
 A random value the tracker keeps in one browser tab to join its pageviews into a visit. It is gone when the tab closes and names no person.
 _Avoid_: session cookie, visitor id
+
+**Bounce**:
+A visit with one page view. The bounce rate is the share of visits that are bounces. It does not say that the person was unhappy.
+_Avoid_: exit, lost visitor
+
+**Quiet visit**:
+A bounce with no click on a link out and no event. Reading, scrolling and other clicks are not seen here, so a quiet visit can still be a good one.
+_Avoid_: dead visit, real bounce

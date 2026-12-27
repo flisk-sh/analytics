@@ -1,5 +1,5 @@
 // Plain sentences about the numbers, so the dashboard says what to look at, not only draws it.
-// Pure: everything comes from the overview, three top lists and the busiest page's click counts, all already cached.
+// Pure: everything comes from the overview, three top lists, how visits begin and the busiest page's click counts, all already cached.
 export const MIN_VISITORS = 30;
 export const MIN_CLICKS = 30;
 const DEAD_SHARE = 0.5;
@@ -58,13 +58,30 @@ function deadClicks({ clicks }) {
   return `On ${clicks.page}, ${fmt(worst.dead)} of ${fmt(worst.n)} ${worst.dev} clicks${when} (${Math.round((worst.dead / worst.n) * 100)}%) hit nothing clickable. Open the click heatmap and see what people expect to work.`;
 }
 
+// The first page that loses the most visits, when it loses more than the site as a whole: that page is where to begin.
+// A small site has no such page, because a few visits say nothing.
+const MIN_LANDINGS = 20;
+function worstStart({ start }) {
+  if (!start?.total.visits) return null;
+  const all = start.total.one / start.total.visits;
+  const worst = start.page.filter((p) => p.visits >= MIN_LANDINGS && p.one / p.visits > all).sort((a, b) => b.one - a.one)[0];
+  return worst ? `${fmt(worst.one)} of ${fmt(worst.visits)} visits that began on ${worst.k} saw no other page, more than on the rest of the site. Begin there to lower the bounce rate.` : null;
+}
+
+// Visits that count as bounces although something else was recorded. An event can also come from code, so this does not say that
+// the person was happy.
+function busyBounces({ start }) {
+  const one = start?.total.one || 0, acted = one - (start?.total.quiet || 0);
+  return one >= MIN_LANDINGS && acted >= one * 0.1 ? `${fmt(acted)} of the ${fmt(one)} visits that count as bounces also opened a link out or sent an event. See Link clicks and Events before you call them lost.` : null;
+}
+
 export function insights(overview, lists) {
   const visitors = overview.current?.visitors || 0;
   if (visitors < MIN_VISITORS) return { items: [], note: `Not enough data yet: insights start at ${MIN_VISITORS} visitors.` };
   const bots = botBuckets(overview.series);
   const spoiled = bots.length > 0 && sum(bots) >= sum(overview.series) * BOT_SHARE;
   const all = { ...lists, visitors, bots, spoiled };
-  const rules = spoiled ? [spike, deadClicks] : [spike, deadClicks, homeStop, topSource, topExit];
+  const rules = spoiled ? [spike, deadClicks] : [spike, deadClicks, worstStart, busyBounces, homeStop, topSource, topExit];
   const items = rules.map((rule) => rule(all)).filter(Boolean).slice(0, MAX);
   return { items, note: items.length ? '' : 'Nothing stands out in this period.' };
 }

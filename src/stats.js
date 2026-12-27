@@ -39,7 +39,9 @@ export const PANELS = {
 const KIND = { links: 'click', events: 'event' };
 // `languages` has no column of its own: it is worked out from the countries and the pages.
 // `insights` is worked out from the overview and the pages, sources and links lists.
-export const DERIVED = ['languages', 'insights'];
+// `landings` (the first page of a visit) and `arrivals` (the source of that page) come from one read, see entries().
+const ENTRY = { landings: 'page', arrivals: 'source' };
+export const DERIVED = ['languages', 'insights', ...Object.keys(ENTRY)];
 export const DEFAULT_PANELS = ['channels', 'pages', 'countries', 'browsers'];
 const SITE_RE = /^[a-z0-9]([a-z0-9.-]{0,98}[a-z0-9])?$/;
 export const validDomain = (d) => SITE_RE.test(String(d || '')) && d.includes('.');
@@ -88,9 +90,13 @@ export const NOT_PROXY = `NOT (blob6 = 'Linux' AND blob7 = 'Desktop' AND blob2 =
 export const FLOODS = [
   { site: 'tools.flisk.si', from: '2026-12-02 00:00:00', to: '2026-12-02 09:00:00' },
   { site: 'tools.flisk.si', from: '2026-12-03 23:00:00', to: '2026-12-04 11:00:00' },
+  // Chrome on Linux only, one page each, from home connections in no pattern a network name could catch: 279 of tools' 292 visits
+  // in four days, and on videos the page /watch without a video, which no link opens (docs/adr/0020).
+  { site: 'tools.flisk.si', from: '2026-12-21 13:00:00', to: '2026-12-25 00:00:00', os: 'Linux' },
+  { site: 'videos.flisk.si', from: '2026-12-23 11:00:00', to: '2026-12-24 14:00:00', os: 'Linux' },
 ];
 // Only for the sites that this query names, so the others' queries do not get longer.
-export const notFlood = (sql) => FLOODS.filter((f) => sql.includes(`'${f.site}'`)).map((f) => ` AND NOT (index1 = ${lit(f.site)} AND blob2 = 'Direct / None' AND blob7 = 'Desktop' AND timestamp >= toDateTime('${f.from}') AND timestamp < toDateTime('${f.to}'))`).join('');
+export const notFlood = (sql) => FLOODS.filter((f) => sql.includes(`'${f.site}'`)).map((f) => ` AND NOT (index1 = ${lit(f.site)} AND blob2 = 'Direct / None' AND blob7 = 'Desktop'${f.os ? ` AND blob6 = ${lit(f.os)}` : ''} AND timestamp >= toDateTime('${f.from}') AND timestamp < toDateTime('${f.to}'))`).join('');
 
 export async function runSql(env, sql, fetchImpl = fetch) {
   // The owner's rule goes on last, so it reads first after WHERE.
@@ -220,6 +226,26 @@ async function languages(site, w, sql) {
 // Share of all visitors in the window, as a whole percent. A visitor with no language sent is in the total but in no row.
 const withShare = (list, total) => list.map((x) => ({ ...x, n: total ? `${Math.round((x.v / total) * 100)}%` : '' }));
 
+// How visits begin and whether they go on (docs/adr/0020). A visit is one tab id. `one`: it had one page view, which is what
+// the bounce rate counts. `quiet`: one page view, and no link out and no event either. Someone who opens a listed site
+// from a list has done what the list is for, so `one` alone would call that visit a failure.
+// One read for the pages, the sources and the totals. The rows are the pairs of both, so the limit is far above what a site has.
+export const ENTRY_ROWS = 2000;
+// A click or an event carries no source, and can be stored in the same second as the page view: it never counts as the first page.
+const FIRST = "IF(blob14 = '', toUnixTimestamp(timestamp), 4294967295)";
+async function entries(site, w, sql) {
+  const rows = await sql(`SELECT page, source, COUNT() AS visits, SUM(IF(pv = 1, 1, 0)) AS one, SUM(IF(pv = 1 AND acts = 0, 1, 0)) AS quiet FROM (SELECT blob9 AS sid, argMin(blob1, ${FIRST}) AS page, argMin(blob2, ${FIRST}) AS source, SUM(IF(blob14 = '', _sample_interval, 0)) AS pv, SUM(IF(blob14 = '', 0, 1)) AS acts FROM ${DATASET} WHERE index1 = '${site}' AND ${win(w)} AND blob9 != '' GROUP BY sid) WHERE pv > 0 GROUP BY page, source ORDER BY visits DESC LIMIT ${ENTRY_ROWS}`);
+  const sum = (into, r) => { into.visits += num(r.visits); into.one += num(r.one); into.quiet += num(r.quiet); return into; };
+  const by = (col) => {
+    const m = new Map();
+    for (const r of rows) m.set(String(r[col]), sum(m.get(String(r[col])) || { k: String(r[col]), visits: 0, one: 0, quiet: 0 }, r));
+    return [...m.values()].sort((a, b) => b.visits - a.visits).slice(0, 10);
+  };
+  return { total: rows.reduce(sum, { visits: 0, one: 0, quiet: 0 }), page: by('page'), source: by('source') };
+}
+// Counts, not a percentage: "3 of 4 left" shows how little four visits say.
+const entryRows = (list) => list.map((x) => ({ k: x.k, v: x.visits, one: x.one, quiet: x.quiet, n: `${x.one} of ${x.visits} left` }));
+
 async function panel(env, site, w, key, sql) {
   if (key === 'languages') return languages(site, w, sql);
   const col = PANELS[key], kind = KIND[key] || '';
@@ -323,12 +349,15 @@ export async function siteStats(env, site, range, parts, { sql = (q) => runSql(e
   const out = { site, range: w.from != null ? 'custom' : range, ...main, live, panels: {} };
   // One read per list even when the page and the insights both want it.
   const asked = new Map();
-  const list = (p) => asked.get(p) || asked.set(p, cached(cache, `${site}/${w.key}/${p}`, w.ttl, () => panel(env, site, w, p, sql))).get(p);
+  // No answer is no list and no totals. The rest of the page does not wait for it to work.
+  const entry = () => asked.get('entries') || asked.set('entries', cached(cache, `${site}/${w.key}/entries`, w.ttl, () => entries(site, w, sql)).catch(() => null)).get('entries');
+  const list = (p) => ENTRY[p] ? entry().then((e) => entryRows(e?.[ENTRY[p]] || [])) : asked.get(p) || asked.set(p, cached(cache, `${site}/${w.key}/${p}`, w.ttl, () => panel(env, site, w, p, sql))).get(p);
   await Promise.all(want.filter((p) => p !== 'insights').map(async (p) => { out.panels[p] = await list(p); }));
+  if (want.some((p) => ENTRY[p]) && !isOrg(site)) out.entries = (await entry())?.total ?? null;
   if (want.includes('insights') && !isOrg(site)) {
     // Extra: if a list cannot be read, the numbers still show without the sentences.
-    out.insights = await Promise.all(['pages', 'sources', 'links'].map(list))
-      .then(async ([pages, sources, links]) => insights(main, { pages, sources, links, clicks: await busiestClicks(env, site, w, pages[0]?.k, cache) }))
+    out.insights = await Promise.all([...['pages', 'sources', 'links'].map(list), entry()])
+      .then(async ([pages, sources, links, start]) => insights(main, { pages, sources, links, start, clicks: await busiestClicks(env, site, w, pages[0]?.k, cache) }))
       .catch(() => null);
   }
   return out;

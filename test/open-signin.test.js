@@ -337,7 +337,7 @@ describe('daily limit of reads', () => {
     globalThis.fetch = async (url, init) => Response.json({ data: /blob1 AS k/.test(init.body) ? [{ k: '/', v: 1 }] : [] });
     env.DB.db.query("INSERT INTO clicks (site, day, page, dev, x, y, kind) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000) SELECT 'a.example', ?, '/', 'mobile', 1, 1, 'ctl' FROM n").run(new Date().toISOString().slice(0, 10));
     await as(env, 'ada', '/api/stats?site=a.example&parts=insights');
-    expect(used()).toBe(10 + 10); // ten SQL reads, and 5,000 rows
+    expect(used()).toBe(11 + 10); // eleven SQL reads, and 5,000 rows
   });
   test('the heatmap of both devices reads only the days it was asked for', async () => {
     const env = mine();
