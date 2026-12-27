@@ -1,0 +1,48 @@
+// POST /cli: the weekly count of the Flisk CLI (docs/adr/0017). It comes only from people who said yes to `flisk telemetry`, as
+// {"week":"2026-W52","healthyStacks":2}. Stored: that week and that number. Nothing of the request itself is read into the record:
+// no address, network, place, user agent or visitor code. That is why it does not go through /e.
+import { spend } from './limits.js';
+
+// The records are stored under this name. It has no dot, so it can never be a site, and every query names its sites (ADR 0014).
+export const CLI_INDEX = 'cli-weekly';
+const MOST_STACKS = 100; // project folders with a healthy stack on one computer in one week
+const WEEKS_BACK = 12; // a week is sent by the first healthy stack after it, which can be much later
+const MOST_BYTES = 200;
+const WEEK_MS = 7 * 86400_000;
+
+/** The ISO 8601 week in UTC, as the CLI writes it: "2026-W52". Week 1 holds the first Thursday of the year. */
+export function isoWeek(now) {
+  const d = new Date(now);
+  const thursday = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 4 - (d.getUTCDay() || 7)));
+  const year = thursday.getUTCFullYear();
+  return `${year}-W${String(Math.ceil(((thursday - Date.UTC(year, 0, 1)) / 86400_000 + 1) / 7)).padStart(2, '0')}`;
+}
+
+// This week too: a computer whose clock is a little fast sends the last week just before it ends here.
+const isRecent = (week, now) => Array.from({ length: WEEKS_BACK + 1 }, (_, i) => isoWeek(now - i * WEEK_MS)).includes(week);
+
+/** The report, or null when it is anything but a recent week and a small whole number. A field we do not know is refused, not dropped. */
+export function cleanReport(text, now) {
+  if (text.length > MOST_BYTES) return null;
+  let b;
+  try { b = JSON.parse(text); } catch { return null; }
+  if (!b || typeof b !== 'object' || Object.keys(b).sort().join() !== 'healthyStacks,week') return null;
+  const { week, healthyStacks } = b;
+  return isRecent(week, now) && Number.isInteger(healthyStacks) && healthyStacks >= 1 && healthyStacks <= MOST_STACKS ? { week, healthyStacks } : null;
+}
+
+const answer = (status, headers = {}) => new Response(null, { status, headers: { 'cache-control': 'no-store', ...headers } });
+
+// The CLI does not read the answer: it tries once and goes on. The status is for a person who looks.
+export async function handleCliCount(request, env, now = Date.now()) {
+  if (request.method !== 'POST') return answer(405, { allow: 'POST' });
+  // A web page of somebody else cannot send this type here without asking first, and this address never says yes.
+  if (!/^application\/json\b/i.test(request.headers.get('content-type') || '')) return answer(415);
+  if (Number(request.headers.get('content-length')) > MOST_BYTES) return answer(413);
+  const report = cleanReport(await request.text(), now);
+  if (!report) return answer(400);
+  // Its own daily cap, so that a flood here takes nothing from the visits.
+  if (!(await spend('cli', Number(env.CLI_PER_DAY ?? 5000), 1, now))) return answer(429);
+  env.EVENTS.writeDataPoint({ indexes: [CLI_INDEX], blobs: [report.week], doubles: [report.healthyStacks] });
+  return answer(204);
+}

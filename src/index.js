@@ -4,6 +4,7 @@ import { isOrg } from './org.js';
 import { CORS, handleBeacon, markOwner, resetSitesCache } from './ingest.js';
 import { DEFAULT_PANELS, searchVisits, siteLogs, siteStats, sitesOverview, validDomain, stuckVisitors } from './stats.js';
 import { snippets, dashboardPage, dataPage, deletedPage, installPage, loginPage, messagePage, ignorePage, ignoredPage, newSitePage, removePage, sitesPage, tokensPage, visitorsPage } from './ui.js';
+import { handleCliCount } from './cli-count.js';
 import { trends } from './trends.js';
 import { GEL_DAYS, issueList } from './issue-list.js';
 import { publicIssues } from './issues.js';
@@ -118,6 +119,8 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
     if (method === 'POST' || method === 'OPTIONS') return handleBeacon(request, env);
     return new Response(null, { status: 405, headers: CORS });
   }
+  // The weekly count of the Flisk CLI, from people who said yes (docs/adr/0017).
+  if (path === '/cli') return handleCliCount(request, env);
   if (path === '/health') {
     // The deploy asks /health, so the fill starts with no one signing in.
     fillSoon(env, waitUntil);

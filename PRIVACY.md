@@ -4,10 +4,11 @@ This page says what this app stores and who it talks to. GEL first wrote it from
 
 ## Who this is about
 
-Anyone with a GitHub account can sign in and count visits to a website of their own. So this page is about two kinds of people:
+Anyone with a GitHub account can sign in and count visits to a website of their own. So this page is about three kinds of people:
 
 - **Visitors** of a website that uses Flisk Analytics. The person who added that website picked this service and sees its numbers. Ask them about their website, or us about this service.
 - **Owners**: people who sign in here.
+- **People who use the Flisk CLI** and said yes to sharing one number a week (below).
 
 What an owner can see about visitors: the numbers, and a list of the newest visits, each with its time, page or event, source, the page on another site that it came from, network name, country, city, browser, system and kind of device, and the first six characters of the visitor code (below). For a visitor who looks stuck, the owner sees the pages and buttons of that visitor on one day, in order. Never an IP address or a name. An owner sees only websites they added. Flisk runs the service and can read everything that is stored.
 
@@ -98,6 +99,16 @@ Another browser where you are signed in stays signed in for up to 7 days. If you
 
 A Cloudflare Durable Object holds a count of MCP tool calls: for each tool, its name and a number. Nothing about the call is stored: no key, login, site, IP address, arguments or result. Calls with GEL's own user agent are not counted. The total is public at /api/count.
 
+### The weekly number of the Flisk CLI
+
+Only from people who said yes when the Flisk CLI asked, or who ran `flisk telemetry on`. It is off until then. Once a week the CLI sends the week and how many projects had a healthy stack on that computer, such as `2026-W52` and `2`. One record in Cloudflare Analytics Engine holds:
+
+- the week
+- the number
+- the time it arrived
+
+Nothing else is stored: no IP address, network, place, user agent, name, project or id. Cloudflare, which runs this service, sees the IP address while it handles the request. Cloudflare keeps these records for three months. We cannot find or delete the record of one person, because nothing in it says whose it is. `flisk telemetry off` stops it ([ADR 0017](docs/adr/0017-the-cli-sends-one-number-a-week.md)).
+
 ## Cookies
 
 Visitors of a site that uses Flisk Analytics get no cookies from it. That is what "cookieless" means here.
@@ -149,4 +160,4 @@ Sign-in goes through login.flisk.si, which uses github.com (GitHub). The service
 
 Questions, or a request about your data that the button above does not cover: write to hello@flisk.sh, or open an issue at https://github.com/flisk-sh/analytics/issues. An issue is public.
 
-Last updated: 2026-12-26
+Last updated: 2026-12-27
