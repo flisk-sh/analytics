@@ -6,6 +6,7 @@ import { CORS, handleBeacon, markOwner, resetSitesCache } from './ingest.js';
 import { DEFAULT_PANELS, searchVisits, siteLogs, siteStats, sitesOverview, validDomain, stuckVisitors } from './stats.js';
 import { snippets, dashboardPage, dataPage, deletedPage, installPage, loginPage, messagePage, ignorePage, ignoredPage, newSitePage, removePage, sitesPage, tokensPage, visitorsPage } from './ui.js';
 import { handleCliCount } from './cli-count.js';
+import { cliWeeks, cliWeeksPage } from './cli-weeks.js';
 import { trends } from './trends.js';
 import { issueList } from './issue-list.js';
 import { publicIssues } from './issues.js';
@@ -70,7 +71,7 @@ async function landingPage(request, open) {
 }
 
 const FRESH = 'fa_fresh';
-const PAGES = /^\/(new|ignore|tokens|data|sites|site\/[^/]+(\/(install|remove))?)?$/;
+const PAGES = /^\/(new|ignore|tokens|data|sites|cli-weeks|site\/[^/]+(\/(install|remove))?)?$/;
 // Where to go after a sign-in: a cabinet page, without its query. Only the domain that /new?domain= fills in comes along, cleaned.
 export function pageAfter(want) {
   const [path, query] = String(want || '').split('?');
@@ -79,7 +80,7 @@ export function pageAfter(want) {
   return domain ? `/new?domain=${domain}` : path;
 }
 // Pages that only ever read. `/sites` and `/tokens` also take a POST.
-const READ_ONLY_PAGES = /^\/(new|site\/[^/]+(\/install)?)?$/;
+const READ_ONLY_PAGES = /^\/(new|cli-weeks|site\/[^/]+(\/install)?)?$/;
 const cookieOf = (request, name) => new RegExp(`(?:^|;\\s*)${name}=([^;]+)`).exec(request.headers.get('cookie') || '')?.[1] || '';
 
 // reads: whose numbers were read, and how many queries it took. Counted when the answer is ready (src/limits.js).
@@ -131,7 +132,7 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
     return new Response(null, { status: 405, headers: CORS });
   }
   // The weekly count of the Flisk CLI, from people who said yes (docs/adr/0017).
-  if (path === '/cli') return handleCliCount(request, env);
+  if (path === '/cli') return handleCliCount(request, env, Date.now(), waitUntil);
   if (path === '/health') {
     // The deploy asks /health, so the fill starts with no one signing in.
     fillSoon(env, waitUntil);
@@ -472,6 +473,7 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
     }
   }
   // Who used the sites a lot, and what one of them did. Only for Flisk's own people (docs/adr/0009).
+  if (path === '/cli-weeks' && method === 'GET' && free && session) return html(cliWeeksPage(login, await cliWeeks(env).catch((e) => { console.error('cli weeks failed', String(e?.message ?? e).slice(0, 200)); return null; })));
   if (path === '/visitors' && method === 'GET' && free && session) return html(visitorsPage(login));
   if (path === '/api/visitors' && method === 'GET') {
     if (!free || !session) return apiError(403, { code: 'not_open', error: 'this view is not open to you', hint: 'It is only for the people who run Flisk, signed in with a browser.' });

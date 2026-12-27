@@ -109,6 +109,10 @@ Only from people who said yes when the Flisk CLI asked, or who ran `flisk teleme
 
 Nothing else is stored: no IP address, network, place, user agent, name, project or id. Cloudflare, which runs this service, sees the IP address while it handles the request. Cloudflare keeps these records for three months. We cannot find or delete the record of one person, because nothing in it says whose it is. `flisk telemetry off` stops it ([ADR 0017](docs/adr/0017-the-cli-sends-one-number-a-week.md)).
 
+The same numbers are added up in our database, and these sums are kept:
+
+- `cli_weeks`: for each week, the healthy stacks of everybody together and how many computers sent a number. Only the people who run Flisk see it ([ADR 0023](docs/adr/0023-the-weekly-totals-of-the-cli-are-kept.md))
+
 ## Cookies
 
 Visitors of a site that uses Flisk Analytics get no cookies from it. That is what "cookieless" means here.
