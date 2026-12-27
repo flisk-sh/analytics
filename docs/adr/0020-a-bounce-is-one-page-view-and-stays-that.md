@@ -1,6 +1,6 @@
 # A bounce is one page view, and stays that
 
-Status: accepted, December 27, 2026. Waits for the owner.
+Status: accepted, December 27, 2026, by the owner.
 
 The owner wants a lower bounce rate on Flisk's sites (ADR 0021). A bounce rate falls in two ways: people stay, or we count differently. This record keeps
 the two apart, and adds what was missing to see why people leave.
