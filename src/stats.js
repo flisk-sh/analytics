@@ -83,7 +83,8 @@ const NOT_FAKE = `NOT (blob2 IN (${FAKE_SOURCES.map(lit).join(', ')}))`;
 // People use some of these too, so a name is not enough: only a desktop Linux browser that came from nowhere is left out.
 // The records stay, so removing a name brings its visits back.
 export const PROXY_NETWORKS = ['%code200%', '%bright data%', '%egihosting%', '%cloudfanatic%', '%core ip solutions%', '%aviationai%', '%aviation re %', '%subnet digital%', '%wookra%', '%ace data centers%', 'as3257 rcn', 'as4637 rcn'];
-// A second page of such a visit is "Same site" (docs/adr/0019), so both are left out.
+// A second page of such a visit is "Same site" (docs/adr/0019), so both are left out. That also drops the later pages of a person
+// on one of these networks who did follow a link: one query cannot look at the page before, and the first page still counts.
 const NOWHERE = `blob2 IN (${[NO_SOURCE.source, SAME_SITE.source].map((s) => `'${s}'`).join(', ')})`;
 export const NOT_PROXY = `NOT (blob6 = 'Linux' AND blob7 = 'Desktop' AND ${NOWHERE} AND (${PROXY_NETWORKS.map((n) => `lower(blob19) LIKE '${n}'`).join(' OR ')}))`;
 
@@ -235,7 +236,8 @@ const withShare = (list, total) => list.map((x) => ({ ...x, n: total ? `${Math.r
 // One read for the pages, the sources and the totals. The rows are the pairs of both, so the limit is far above what a site has.
 export const ENTRY_ROWS = 2000;
 // A click or an event carries no source, and can be stored in the same second as the page view: it never counts as the first page.
-const FIRST = "IF(blob14 = '', toUnixTimestamp(timestamp), 4294967295)";
+// Time is stored in whole seconds. An app that changes its route at once stores two pages in one, and "Same site" is never the first of them.
+export const FIRST = `IF(blob14 = '', toUnixTimestamp(timestamp) + IF(blob2 = '${SAME_SITE.source}', 1, 0), 4294967295)`;
 async function entries(site, w, sql) {
   const rows = await sql(`SELECT page, source, COUNT() AS visits, SUM(IF(pv = 1, 1, 0)) AS one, SUM(IF(pv = 1 AND acts = 0, 1, 0)) AS quiet FROM (SELECT blob9 AS sid, argMin(blob1, ${FIRST}) AS page, argMin(blob2, ${FIRST}) AS source, SUM(IF(blob14 = '', _sample_interval, 0)) AS pv, SUM(IF(blob14 = '', 0, 1)) AS acts FROM ${DATASET} WHERE index1 = '${site}' AND ${win(w)} AND blob9 != '' GROUP BY sid) WHERE pv > 0 GROUP BY page, source ORDER BY visits DESC LIMIT ${ENTRY_ROWS}`);
   const sum = (into, r) => { into.visits += num(r.visits); into.one += num(r.one); into.quiet += num(r.quiet); return into; };

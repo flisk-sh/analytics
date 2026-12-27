@@ -24,6 +24,12 @@ test('another tracked site is a source, also when it is a subdomain', async () =
   expect(env.points[0].blobs.slice(1, 3)).toEqual(['chat.flisk.si', 'Referral']);
   expect(env.points[0].blobs[19]).toBe('chat.flisk.si/c/1');
   expect(referrerPage('https://chat.flisk.si/', 'flisk.si')).toBe('');
+  // A page of chat that counts for flisk.si too, and a subdomain that somebody else added: neither is another site.
+  await handleBeacon(beacon({ d: 'flisk.si', p: '/b', r: 'https://chat.flisk.si' }, { origin: 'https://chat.flisk.si' }), env);
+  env.sites.set('ada.flisk.si', 'ada');
+  resetSitesCache();
+  await handleBeacon(beacon({ d: 'flisk.si', p: '/', r: 'https://ada.flisk.si/' }, { origin: 'https://flisk.si' }), env);
+  expect(env.points.slice(1).map((p) => p.blobs[1])).toEqual(['Same site', 'Same site']);
 });
 
 test('a tag wins over the same site, and with no medium it is a referral', async () => {
@@ -83,8 +89,9 @@ test('the same site is never named as where a person came from', () => {
   expect(groupVisitors([r(1, 'Direct / None'), r(2, 'Same site')])[0].source).toBe('');
   expect(groupVisitors([r(1, 'Same site'), r(2, 'GitHub')])[0].source).toBe('GitHub');
   const zero = { visitors: 100, visits: 0, pageviews: 0 };
-  const said = JSON.stringify(insights({ current: zero, previous: zero, series: [] }, { sources: [{ k: 'Unknown', v: 90 }, { k: 'GitHub', v: 50 }] }));
+  const said = JSON.stringify(insights({ current: zero, previous: zero, series: [] }, { sources: [{ k: 'Unknown', v: 90 }, { k: 'direct', v: 60 }, { k: 'GitHub', v: 50 }] }));
   expect(said).not.toContain('Unknown sent');
+  expect(said).not.toContain('direct sent');
   expect(said).toContain('GitHub sent 50');
 });
 
