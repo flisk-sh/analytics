@@ -45,6 +45,8 @@ test('a page view is marked only when the browser did not ask to be left alone',
   expect(await mark({}, { dnt: '1' })).toBe(0);
   expect(await mark({}, { 'sec-gpc': '1' })).toBe(0);
   expect(await mark({ e: 'event', n: 'signup' })).toBe(0);
+  expect(await mark({ e: 'event', n: 'play' })).toBe(1);
+  expect(await mark({ e: 'event', n: 'play' }, { dnt: '1' })).toBe(0);
 });
 
 test('a record has no more fields than Analytics Engine takes', () => {
@@ -56,8 +58,8 @@ test('a record has no more fields than Analytics Engine takes', () => {
 // The queries themselves, run on SQLite: only the names of the date functions differ from Analytics Engine.
 function store(visits) {
   const db = new Database(':memory:');
-  db.exec('CREATE TABLE flisk_analytics (timestamp TEXT, index1, blob1, blob4, blob5, blob6, blob7, blob8, blob12, blob14, blob19, double2)');
-  for (const v of visits) db.query('INSERT INTO flisk_analytics VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(v.day ?? '2026-12-26', v.site ?? games, v.path ?? '/play/koi-pond', 'Poland', 'Firefox', 'Windows', 'Desktop', v.who, 'Warsaw', v.kind ?? '', 'AS1 Net', v.mark ?? 1);
+  db.exec('CREATE TABLE flisk_analytics (timestamp TEXT, index1, blob1, blob4, blob5, blob6, blob7, blob8, blob12, blob14, blob15, blob19, double2)');
+  for (const v of visits) db.query('INSERT INTO flisk_analytics VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').run(v.day ?? '2026-12-26', v.site ?? games, v.path ?? '/play/koi-pond', 'Poland', 'Firefox', 'Windows', 'Desktop', v.who, 'Warsaw', v.kind ?? '', v.target ?? '', 'AS1 Net', v.mark ?? 1);
   return async (q) => db.query(q.replaceAll("toStartOfInterval(timestamp, INTERVAL '1' DAY)", 'date(timestamp)').replaceAll("toStartOfInterval(timestamp, INTERVAL '1' HOUR)", "strftime('%Y-%m-%d %H:00:00', timestamp)").replaceAll(/ AND timestamp >= NOW\(\) - INTERVAL '\d+' DAY/g, '').replaceAll('CEIL(COUNT(DISTINCT blob8) /', 'CEIL(COUNT(DISTINCT blob8) * 1.0 /')).all();
 }
 const people = (n, over = {}) => Array.from({ length: n }, (_, i) => ({ who: `p${i}`, ...over }));
@@ -69,7 +71,7 @@ test('counts people and not presses, without marked-off visits, and drops what i
     ...people(9, { path: '/play/pressed', kind: 'event' }),
     ...people(20, { site: videos, path: '/search/secret+words' }),
   ]);
-  expect(await trends({}, { sql, cache: fakeCache() })).toEqual({ days: 7, min: 5, items: [{ site: games, kind: 'play', id: 'koi-pond', people: 6 }], totals: [{ site: games, kind: 'play', people: 6 }],
+  expect(await trends({}, { sql, cache: fakeCache() })).toEqual({ days: 7, min: 5, items: [{ site: games, kind: 'play', id: 'koi-pond', people: 6 }], plays: [], totals: [{ site: games, kind: 'play', people: 6 }],
     byHour: [{ site: games, id: '', at: '2026-12-26T00', people: 6 }, { site: games, id: 'koi-pond', at: '2026-12-26T00', people: 6 }],
     byDay: [{ site: games, id: '', at: '2026-12-26', people: 6 }, { site: games, id: 'koi-pond', at: '2026-12-26', people: 6 }] });
 });
@@ -90,4 +92,16 @@ test('GET /api/trends needs no key and says so when the numbers cannot be read',
   const res = await handle(new Request('https://analytics.flisk.si/api/trends'), fakeEnv());
   expect([200, 502]).toContain(res.status);
   expect(res.status === 200 ? (await res.json()).min : (await res.json()).code).toBe(res.status === 200 ? 5 : 'trends_unavailable');
+});
+
+test('a play is counted by people, from five on, and only as a code', async () => {
+  const path = '/watch/youtube/a-title/8DEN90VhnRo';
+  const play = (n, over) => people(n, { site: videos, path, kind: 'event', target: 'play', ...over });
+  const sql = store([
+    ...play(5), ...play(5),
+    ...play(4, { path: '/watch/vimeo/x/123' }),
+    ...play(9, { path: '/watch/ccc/quiet/talk-1', target: 'hover_open' }),
+    ...play(9, { path: '/search/secret+words' }),
+  ]);
+  expect((await trends({}, { sql, cache: fakeCache() })).plays).toEqual([{ site: videos, id: codeOf(videos, 'youtube/8DEN90VhnRo'), people: 5 }]);
 });

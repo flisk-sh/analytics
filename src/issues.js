@@ -6,7 +6,7 @@ const AGAIN_MS = 2 * 60_000;
 const DOUBLE_MS = 2_000; // one page twice this fast is one opening counted twice
 const PAGE_MS = 15 * 60_000;
 // Events that code sends by itself. Nobody pressed them.
-export const NOT_PRESSED_NAMES = ['owned', 'key_created', 'loaded', 'ready'];
+export const NOT_PRESSED_NAMES = ['owned', 'key_created', 'loaded', 'ready', 'play', 'hover_open'];
 const NOT_PRESSED = new RegExp(`^(${NOT_PRESSED_NAMES.join('|')})$`);
 const FAILED = /stuck|_fail|error/;
 const HELP = /\/(faq|troubleshooting)(\/|$)/;
