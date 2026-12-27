@@ -15,6 +15,7 @@ test('every form names the account of the page, its calls send it, and Switch ac
     const html = await (await handle(new Request(O + path, { headers: { cookie } }), e)).text();
     for (const f of html.match(/<form\b[^>]*method="post"[^>]*>/g)) expect(f).toMatch(/action="[^"?#]+\?as=1"/);
     expect(html).toContain("h.set('x-flisk-account','1')");
+    expect(html).toContain('<span class="m" data-flisk-login data-flisk-as="1">ada</span>'); // the org bar's Log out sends it as ?as=
     expect(html).toContain('href="/auth/login?switch=1"');
   }
 });
