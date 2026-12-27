@@ -25,7 +25,7 @@ const isRecent = (week, now) => Array.from({ length: WEEKS_BACK + 1 }, (_, i) =>
 export function cleanReport(text, now) {
   let b;
   try { b = JSON.parse(text); } catch { return null; }
-  if (!b || typeof b !== 'object' || Object.keys(b).sort().join() !== 'healthyStacks,week') return null;
+  if (!b || typeof b !== 'object' || Object.keys(b).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join() !== 'healthyStacks,week') return null;
   const { week, healthyStacks } = b;
   return isRecent(week, now) && Number.isInteger(healthyStacks) && healthyStacks >= 1 && healthyStacks <= MOST_STACKS ? { week, healthyStacks } : null;
 }
