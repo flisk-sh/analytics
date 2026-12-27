@@ -1,5 +1,6 @@
 // POST /cli: the weekly count of the Flisk CLI (docs/adr/0017). It comes only from people who said yes to `flisk telemetry`, as
-// {"week":"2026-W52","healthyStacks":2}. Stored: that week and that number. Nothing of the request itself is read into the record:
+// {"week":"2026-W52","healthyStacks":2}. Stored: that week and that number, and the sums per week
+// that /cli-weeks shows (src/cli-weeks.js). Nothing of the request itself is read into the record:
 // no address, network, place, user agent or visitor code. That is why it does not go through /e.
 import { spend } from './limits.js';
 
@@ -57,5 +58,10 @@ export async function handleCliCount(request, env, now = Date.now()) {
   // Its own daily cap, so that a flood here takes nothing from the visits.
   if (!(await spend('cli', Number(env.CLI_PER_DAY ?? 5000), 1, now))) return answer(429);
   env.EVENTS.writeDataPoint({ indexes: [CLI_INDEX], blobs: [report.week], doubles: [report.healthyStacks] });
+  // The totals are kept for good (docs/adr/0023); the record above goes after three months. When D1 is out of its daily limit the
+  // record is still there, and the CLI does not try again, so this is no reason to refuse.
+  try {
+    await env.DB.prepare('INSERT INTO cli_weeks (week, stacks, computers) VALUES (?, ?, 1) ON CONFLICT (week) DO UPDATE SET stacks = stacks + excluded.stacks, computers = computers + 1').bind(report.week, report.healthyStacks).run();
+  } catch (e) { console.error('cli week not added to its total:', String(e?.message ?? e).slice(0, 200)); }
   return answer(204);
 }

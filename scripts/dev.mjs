@@ -2,6 +2,7 @@
 // http://localhost:8815/dev-login signs you in as odykyi, one of Flisk's own people; /dev-login?as=ada as a person with limits.
 import { handle } from '../src/index.js';
 import { auth } from '../src/auth.js';
+import { isoWeek } from '../src/cli-count.js';
 import { sqliteD1 } from '../test/helpers.js';
 
 const PORT = Number(process.env.PORT) || 8815;
@@ -12,6 +13,9 @@ const env = {
   EVENTS: { writeDataPoint: (p) => { points.push(p); console.log('point', JSON.stringify(p)); } },
   DB: sqliteD1(Object.fromEntries(sites)), // in memory, with the real schema.sql
 };
+
+// Weekly counts of the Flisk CLI, with one week that nobody sent. /cli-weeks shows them.
+for (let i = 1; i <= 14; i++) if (i !== 9) env.DB.db.query('INSERT INTO cli_weeks VALUES (?, ?, ?)').run(isoWeek(Date.now() - i * 7 * 864e5), Math.round(60 - i * 3.4 + (i % 3) * 5), Math.round(34 - i * 2 + (i % 2) * 3));
 
 // Synthetic Analytics Engine answers, so the pages have something to draw.
 const VALS = [38,44,41,52,60,47,39,55,63,71,68,59,64,82,91,77,70,66,88,97,104,93,85,99,112,128,121,109,134,147];

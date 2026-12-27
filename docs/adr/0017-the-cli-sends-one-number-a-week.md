@@ -1,6 +1,6 @@
 # The Flisk CLI sends one number a week, to an address of its own
 
-Status: accepted, December 27, 2026, by the owner. Belongs to
+Status: accepted, December 27, 2026, by the owner. Changed by [ADR 0023](0023-the-weekly-totals-of-the-cli-are-kept.md): the weekly totals are kept in D1. Belongs to
 [flisk-cli#1434](https://github.com/flisk-sh/flisk-cli/pull/1434), which asks people once whether they want to share the number.
 
 Flisk wants to know how many projects have a healthy stack each week. The CLI has never sent anything. People who say yes to its question send one request a week, for example
@@ -33,7 +33,7 @@ $0. Each person who said yes costs one Worker request and one record a week. A t
 ## Consequences
 
 - Anyone can send a false number. It shows a direction and does not prove anything.
-- There is no page for it yet. It is read with one query on Analytics Engine:
+- The page is `/cli-weeks` (ADR 0023). The records can be read with one query on Analytics Engine:
   `SELECT blob1 AS week, SUM(_sample_interval * double1) AS stacks, SUM(_sample_interval) AS computers FROM flisk_analytics WHERE index1 = 'cli-weekly' GROUP BY week ORDER BY week`
-- Cloudflare keeps the records for three months, so weekly totals that we want for longer have to be saved elsewhere.
+- Cloudflare keeps the records for three months, so ADR 0023 keeps the weekly totals.
 - One person's record cannot be found again, so it cannot be deleted on request either. The privacy page says so.
