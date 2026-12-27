@@ -224,15 +224,17 @@ test('landings: the SQL itself counts first pages, bounces and quiet visits righ
   const add = (sid, t, path, source, kind = '') => db.query('INSERT INTO flisk_analytics VALUES (?,?,?,?,?,?,1)').run('flisk.sh', t, path, source, sid, kind);
   add('reads-on', 1, '/', 'GitHub'); add('reads-on', 5, '/docs/', 'Direct / None');
   add('clicks-out', 1, '/', 'GitHub'); add('clicks-out', 9, '/', 'Direct / None', 'click');
+  add('same-second', 1, '/', 'Direct / None', 'event'); add('same-second', 1, '/', 'Google');
   add('leaves', 1, '/', 'Google');
   add('reloads', 1, '/', 'Direct / None', 'event');
   add('', 1, '/', 'Google');
   // SQLite has no argMin. With one MIN in a query, its bare columns come from that same row, which is what argMin does.
+  const FIRST = "IF(blob14 = '', toUnixTimestamp(timestamp), 4294967295)";
   const sql = async (q) => (q.includes('argMin')
-    ? db.query(q.replace(/argMin\((blob\d+), timestamp\)/g, '$1').replace('SELECT blob9 AS sid,', 'SELECT blob9 AS sid, MIN(timestamp) AS t0,').replaceAll('IF(', 'IIF(').replace(/ AND timestamp > NOW\(\) - INTERVAL '30' DAY/, '')).all()
+    ? db.query(q.replaceAll(FIRST, 'FIRST').replace(/argMin\((blob\d+), FIRST\)/g, '$1').replace('SELECT blob9 AS sid,', "SELECT blob9 AS sid, MIN(IF(blob14 = '', timestamp, 4294967295)) AS t0,").replaceAll('IF(', 'IIF(').replace(/ AND timestamp > NOW\(\) - INTERVAL '30' DAY/, '')).all()
     : []);
   const out = await siteStats({}, 'flisk.sh', '30d', ['landings', 'arrivals'], { sql, cache: fakeCache() });
-  expect(out.entries).toEqual({ visits: 3, one: 2, quiet: 1 });
-  expect(out.panels.landings.map((x) => [x.k, x.v, x.one, x.quiet])).toEqual([['/', 3, 2, 1]]);
-  expect(out.panels.arrivals.map((x) => [x.k, x.v, x.one, x.quiet])).toEqual([['GitHub', 2, 1, 0], ['Google', 1, 1, 1]]);
+  expect(out.entries).toEqual({ visits: 4, one: 3, quiet: 1 });
+  expect(out.panels.landings.map((x) => [x.k, x.v, x.one, x.quiet])).toEqual([['/', 4, 3, 1]]);
+  expect(out.panels.arrivals.map((x) => [x.k, x.v, x.one, x.quiet])).toEqual([['GitHub', 2, 1, 0], ['Google', 2, 2, 1]]);
 });

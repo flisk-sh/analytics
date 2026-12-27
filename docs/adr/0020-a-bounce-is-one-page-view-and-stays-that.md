@@ -20,11 +20,11 @@ Our own numbers, 30 days to December 27, 2026.
 ## Decision
 
 1. **The bounce rate keeps its meaning.** It is the share of visits with one page view. We do not make it look better with a new definition.
-2. **Next to it stands a second number, the quiet visits**: one page view, and no click on a link out or a tagged button either. It comes from
+2. **Next to it stands a second number, the quiet visits**: one page view, and no click on a link out and no event either. It comes from
    records that we have already, so it also covers the past.
 3. **Two new lists**: First pages and Arrivals (the source of the first page). Each row says how many visits began there and how many left, as
    "44 of 50 left". A count and not a percentage, because "100%" of two visits says nothing.
-4. **Two new insights**: the first page that loses the most visits, from 20 visits on, and how many bounces did click something.
+4. **Two new insights**: the first page that loses the most visits, from 20 visits on, and how many bounces did open a link or send an event.
 5. **The two floods are left out** in `FLOODS`, only desktop Linux with no source in those hours. The records stay.
 
 `a.js` and `h.js` do not change. Nothing new is stored about a visitor.
@@ -47,5 +47,5 @@ sites in ADR 0021. No other site's bounce rate changes.
 
 - One more read of Analytics Engine for each site page that is opened and not in the cache.
 - A quiet visit can still be a good one: somebody read the page to the end. The word is explained in `GLOSSARY.md`.
-- A plain button without `data-flisk-event` or `data-cta` is not seen here. Sites have to tag the button that matters.
+- A plain button without `data-flisk-event` or `data-cta` is not seen here. Sites have to tag the button that matters. An event can also be sent by code, with no press.
 - If Analytics Engine refuses the new query, the two lists are empty and the rest of the page works.

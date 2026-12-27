@@ -55,7 +55,7 @@ The order is the order of work. Numbers 5, 7, 9 and 10 make us see better more t
 ## How we know that it worked
 
 - **The ten together are the test.** To tell 87% from 82% with some certainty takes about 800 visits before and 800 after. The ten have 1,600 a month.
-- **One site alone is a sign, not a proof.** Five points need about 650 to 1,300 visits before and after. No site has them in a month: on Inference, five points
+- **One site alone is a sign, not a proof.** Five points need about 500 to 1,300 visits before and after. No site has them in a month: on Inference, five points
   are two people.
 - Look on the 14th and the 30th day after a change is live, with the same length of time before it, and write the result in that site's ADR. A change that did
   nothing in 30 days is taken back or replaced.
