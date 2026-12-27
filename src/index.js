@@ -1,3 +1,4 @@
+import { forAccount, isOldTab } from './old-tab.js';
 import { allowed, auth, isOpen, onList, siteOf } from './auth.js';
 import { addReads, checkReads, limit, LimitError } from './limits.js';
 import { isOrg } from './org.js';
@@ -81,9 +82,19 @@ const READ_ONLY_PAGES = /^\/(new|site\/[^/]+(\/install)?)?$/;
 const cookieOf = (request, name) => new RegExp(`(?:^|;\\s*)${name}=([^;]+)`).exec(request.headers.get('cookie') || '')?.[1] || '';
 
 // reads: whose numbers were read, and how many queries it took. Counted when the answer is ready (src/limits.js).
+async function forOneAccount(request, env, answer) {
+  const session = await auth.read(request, siteOf(env, request)).catch(() => null);
+  if (isOldTab(request, session)) {
+    if (new URL(request.url).pathname.startsWith('/api/')) return apiError(409, { code: 'other_account_now', error: 'You switched to another account in another tab. Nothing was changed. Reload this page.', hint: 'Reload the page.' });
+    return html(messagePage('You switched account', `You switched to another account in another tab. Nothing was changed. You are signed in as ${session.login}.`), 409);
+  }
+  const res = await answer();
+  if (!session || !(res.headers.get('content-type') || '').startsWith('text/html') || res.headers.get('cache-control') !== 'no-store' || !res.body) return res;
+  return new Response(forAccount(await res.text(), session.id), res);
+}
 export async function handle(request, env, opts = {}) {
   const reads = { login: '', n: 0 };
-  const res = withSecurityHeaders(await route(request, { ...env, onRead: (n = 1) => { reads.n += n; } }, { ...opts, reads }));
+  const res = withSecurityHeaders(await forOneAccount(request, env, () => route(request, { ...env, onRead: (n = 1) => { reads.n += n; } }, { ...opts, reads })));
   await addReads(env, reads.login, reads.n);
   return res;
 }
