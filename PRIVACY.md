@@ -113,6 +113,10 @@ The same numbers are added up in our database, and these sums are kept:
 
 - `cli_weeks`: for each week, the healthy stacks of everybody together and how many computers sent a number. Only the people who run Flisk see it ([ADR 0023](docs/adr/0023-the-weekly-totals-of-the-cli-are-kept.md))
 
+### The stage of Flisk's own products
+
+- `stage_days`: for each of Flisk's own websites and each day, its stage, how many people came in the 30 days before and on how many days, and if the site works. These are sums, with nothing about any visitor. They are kept, and only the people who run Flisk see them ([ADR 0026](docs/adr/0026-the-stage-of-each-day-is-kept.md))
+
 ## Cookies
 
 Visitors of a site that uses Flisk Analytics get no cookies from it. That is what "cookieless" means here.
@@ -164,4 +168,4 @@ Sign-in goes through login.flisk.si, which uses github.com (GitHub). The service
 
 Questions, or a request about your data that the button above does not cover: write to hello@flisk.sh, or open an issue at https://github.com/flisk-sh/analytics/issues. An issue is public.
 
-Last updated: 2026-12-27
+Last updated: 2026-12-28

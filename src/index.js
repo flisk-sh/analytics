@@ -7,7 +7,8 @@ import { DEFAULT_PANELS, searchVisits, siteLogs, siteStats, sitesOverview, valid
 import { snippets, dashboardPage, dataPage, deletedPage, installPage, loginPage, messagePage, ignorePage, ignoredPage, newSitePage, removePage, sitesPage, tokensPage, visitorsPage } from './ui.js';
 import { handleCliCount } from './cli-count.js';
 import { cliWeeks, cliWeeksPage } from './cli-weeks.js';
-import { levels, levelsPage } from './levels.js';
+import { keepStages, stageMoves } from './stage-days.js';
+import { productStages, stagesPage } from './stages.js';
 import { trends } from './trends.js';
 import { issueList } from './issue-list.js';
 import { publicIssues } from './issues.js';
@@ -72,7 +73,7 @@ async function landingPage(request, open) {
 }
 
 const FRESH = 'fa_fresh';
-const PAGES = /^\/(new|ignore|tokens|data|sites|cli-weeks|levels|site\/[^/]+(\/(install|remove))?)?$/;
+const PAGES = /^\/(new|ignore|tokens|data|sites|cli-weeks|stages|site\/[^/]+(\/(install|remove))?)?$/;
 // Where to go after a sign-in: a cabinet page, without its query. Only the domain that /new?domain= fills in comes along, cleaned.
 export function pageAfter(want) {
   const [path, query] = String(want || '').split('?');
@@ -81,7 +82,7 @@ export function pageAfter(want) {
   return domain ? `/new?domain=${domain}` : path;
 }
 // Pages that only ever read. `/sites` and `/tokens` also take a POST.
-const READ_ONLY_PAGES = /^\/(new|cli-weeks|levels|site\/[^/]+(\/install)?)?$/;
+const READ_ONLY_PAGES = /^\/(new|cli-weeks|stages|site\/[^/]+(\/install)?)?$/;
 const cookieOf = (request, name) => new RegExp(`(?:^|;\\s*)${name}=([^;]+)`).exec(request.headers.get('cookie') || '')?.[1] || '';
 
 // reads: whose numbers were read, and how many queries it took. Counted when the answer is ready (src/limits.js).
@@ -109,6 +110,12 @@ function limited(e, asked) {
 }
 // Answers that read numbers. /api/sites is not here: past the limit it still lists the sites, without numbers.
 const READS = new Set(['/api/stats', '/api/clicks', '/api/heatmap', '/api/endowment', '/api/stuck', '/api/logs', '/api/search', '/api/visitors']);
+
+// The stages of today and what moved before. Without the saved days there is still a stage.
+async function withMoves(env, login) {
+  const [now, past] = await Promise.all([listDomains(env, login).then((domains) => productStages(env, domains)), stageMoves(env).catch((e) => { console.error('moves failed', String(e?.message ?? e).slice(0, 200)); return { since: null, moves: [] }; })]);
+  return { ...now, ...past };
+}
 
 async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   const url = new URL(request.url);
@@ -156,7 +163,9 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   // What goes wrong on Flisk's own sites, for GEL: site, page, button and how many people. Nothing about a visitor (docs/adr/0012).
   if (path === '/api/issues' && method === 'GET') {
     try {
+      // GEL asks this several times a day, so the first time each day also saves the stages: no cron trigger (docs/adr/0026).
       const own = [...new Set((await Promise.all(String(env.ALLOWED_LOGINS || '').split(',').map((s) => s.trim()).filter(Boolean).map((l) => listDomains(env, l)))).flat())];
+      waitUntil?.(keepStages(env, () => productStages(env, own)).catch((e) => console.error('stages not saved', String(e?.message ?? e).slice(0, 200))));
       const { days, lastStored, quietHours, issues } = await issueList(env, own, { forGel: true }, { ttl: 3600 });
       return json(200, { at: new Date().toISOString(), days, lastStored, quietHours, issues: publicIssues(issues) });
     } catch (e) {
@@ -480,7 +489,17 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   }
   // Who used the sites a lot, and what one of them did. Only for Flisk's own people (docs/adr/0009).
   if (path === '/cli-weeks' && method === 'GET' && free && session) return html(cliWeeksPage(login, await cliWeeks(env).catch((e) => { console.error('cli weeks failed', String(e?.message ?? e).slice(0, 200)); return null; })));
-  if (path === '/levels' && method === 'GET' && free && session) return html(levelsPage(login, await levels(env, await listDomains(env, login)).catch((e) => { console.error('levels failed', String(e?.message ?? e).slice(0, 200)); return null; })));
+  if (path === '/levels' && method === 'GET' && free && session) return new Response(null, { status: 301, headers: { location: '/stages' } }); // its name until December 28, 2026
+  if (path === '/stages' && method === 'GET' && free && session) return html(stagesPage(login, await withMoves(env, login).catch((e) => { console.error('stages failed', String(e?.message ?? e).slice(0, 200)); return null; })));
+  if (path === '/api/stages' && method === 'GET') {
+    if (!free) return apiError(403, { code: 'not_open', error: 'this view is not open to you', hint: 'It is only for the people who run Flisk.' });
+    try {
+      return json(200, await withMoves(env, login));
+    } catch (e) {
+      console.error('stages failed', String(e?.message ?? e).slice(0, 200));
+      return apiError(502, { code: 'stages_unavailable', error: 'stages unavailable', hint: 'Analytics Engine or the health file of GEL did not answer. Try again in a minute.' });
+    }
+  }
   if (path === '/visitors' && method === 'GET' && free && session) return html(visitorsPage(login));
   if (path === '/api/visitors' && method === 'GET') {
     if (!free || !session) return apiError(403, { code: 'not_open', error: 'this view is not open to you', hint: 'It is only for the people who run Flisk, signed in with a browser.' });

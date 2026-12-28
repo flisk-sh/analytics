@@ -43,3 +43,5 @@ CREATE TABLE IF NOT EXISTS topic_people (day TEXT NOT NULL, site TEXT NOT NULL, 
 CREATE TABLE IF NOT EXISTS topic_days (day TEXT NOT NULL, site TEXT NOT NULL, topic TEXT NOT NULL, people INTEGER NOT NULL, PRIMARY KEY (day, site, topic)) WITHOUT ROWID;
 -- The weekly totals of the Flisk CLI (src/cli-count.js, docs/adr/0023): one row a week, kept. Two sums, nothing about a sender.
 CREATE TABLE IF NOT EXISTS cli_weeks (week TEXT PRIMARY KEY, stacks INTEGER NOT NULL, computers INTEGER NOT NULL) WITHOUT ROWID;
+-- The stage of every product (src/stage-days.js, docs/adr/0026): one row for a product and a day, kept. Sums only, nothing about a visitor.
+CREATE TABLE IF NOT EXISTS stage_days (day TEXT NOT NULL, site TEXT NOT NULL, stage TEXT NOT NULL, people INTEGER, days INTEGER, holds INTEGER NOT NULL, PRIMARY KEY (day, site)) WITHOUT ROWID;
