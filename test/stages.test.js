@@ -159,6 +159,12 @@ test('when who comes back cannot be counted, the other numbers still show', asyn
   expect(data.products.find((p) => p.site === 'maps.flisk.si')).toMatchObject({ people: 30, returning: null });
 });
 
+test('a site behind a bot check holds up when people were on it this week', async () => {
+  const hidden = { ...good, holds: null, held: null, behind: true };
+  const data = await read({ at, stages, sites: { 'maps.flisk.si': hidden, 'ship.flisk.si': hidden, 'os.flisk.si': { ...hidden, behind: undefined } } });
+  expect(Object.fromEntries(data.products.map((r) => [r.site, r.holds]))).toEqual({ 'maps.flisk.si': true, 'os.flisk.si': false, 'ship.flisk.si': false });
+});
+
 test('an old or missing file gives no stages instead of wrong ones', async () => {
   await expect(read({ ...file, at: days(3) })).rejects.toThrow('is from');
   await expect(read({}, 404)).rejects.toThrow('answered 404');
