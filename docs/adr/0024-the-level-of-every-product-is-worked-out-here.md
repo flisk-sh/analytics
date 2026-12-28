@@ -1,6 +1,6 @@
 # The level of every product is worked out here
 
-Status: accepted, December 28, 2026. The names of the levels and the API changed the same day: [ADR 0025](0025-the-chart-of-levels-is-drawn-from-one-answer.md). The owner asked which products are gold and which are not, and accepted the levels in
+Status: accepted, December 28, 2026. The names of the levels and the API changed the same day: [ADR 0025](0025-the-chart-of-stages-is-drawn-from-one-answer.md). The owner asked which products are gold and which are not, and accepted the levels in
 [GEL ADR 0102](https://github.com/flisk-sh/gel/blob/main/docs/adr/0102-a-level-is-earned-and-a-mistake-seen-twice-becomes-a-rule.md).
 
 A level needs who uses a product and whether it holds up. Visitor numbers are private, so they can't go to GEL, which is public. So the public
@@ -27,7 +27,7 @@ $0. Sixteen queries for all sites together, at most once an hour in each data ce
 ## Considered options
 
 - **GEL works it out and publishes the list.** Rejected: its files and run logs are public.
-- **Store the level every night.** Not now: it needs a timer and a table, and everything can be counted again for three months back. Changed by [ADR 0026](0026-the-level-of-each-day-is-kept.md).
+- **Store the level every night.** Not now: it needs a timer and a table, and everything can be counted again for three months back. Changed by [ADR 0026](0026-the-stage-of-each-day-is-kept.md).
 
 ## Consequences
 
