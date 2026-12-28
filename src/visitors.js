@@ -10,6 +10,8 @@ export const DAYS = 30;
 export const ROWS = 2000; // the newest rows read for the details
 export const TOP = 15; // groups looked at for the list, busiest first
 export const MIN_ACTIONS = 5;
+// Sites in one query. Analytics Engine refuses a query over 10,000 characters, and everybody's sites together can be longer than that.
+export const SITES_PER_QUERY = 20;
 // Time counts between two actions at most this far apart. The tracker sees no reading, so a longer gap may be an empty chair.
 export const GAP = 10 * 60_000;
 export const LEAD_MINUTES = 10;
@@ -59,15 +61,24 @@ export async function activeVisitors(env, domains, who = {}, { sql = (q) => runS
   const all = !Object.keys(picked).length;
   if (!list.length) return { days: DAYS, truncated: false, visitors: [] };
   return cached(cache, `visitors/${encodeURIComponent(JSON.stringify(picked))}/${list.join(',')}`, all ? 600 : 60, async () => {
-    const from = `FROM ${DATASET} WHERE index1 IN (${list.map((d) => `'${d}'`).join(', ')}) AND timestamp > NOW() - INTERVAL '${DAYS}' DAY`;
+    const parts = [];
+    for (let i = 0; i < list.length; i += SITES_PER_QUERY) parts.push(list.slice(i, i + SITES_PER_QUERY));
+    // The same question to each part of the sites.
+    const ask = async (query) => (await Promise.all(parts.map((part) => sql(query(`FROM ${DATASET} WHERE index1 IN (${part.map((d) => `'${d}'`).join(', ')}) AND timestamp > NOW() - INTERVAL '${DAYS}' DAY`))))).flat();
     const cols = Object.entries(KEY).map(([k, c]) => `${c} AS ${k}`).join(', ');
     let where = same(picked);
     if (all) {
-      const top = (await sql(`SELECT ${cols}, COUNT() AS n ${from} AND blob12 != '' GROUP BY ${Object.keys(KEY).join(', ')} ORDER BY n DESC LIMIT ${TOP}`)).filter((r) => Number(r.n) >= MIN_ACTIONS);
+      const counted = new Map();
+      for (const r of await ask((from) => `SELECT ${cols}, COUNT() AS n ${from} AND blob12 != '' GROUP BY ${Object.keys(KEY).join(', ')} ORDER BY n DESC LIMIT ${parts.length > 1 ? ROWS : TOP}`)) {
+        const k = keyOf(r);
+        counted.set(k, { ...r, n: Number(r.n) + (counted.get(k)?.n ?? 0) });
+      }
+      const top = [...counted.values()].sort((a, b) => b.n - a.n).slice(0, TOP).filter((r) => r.n >= MIN_ACTIONS);
       if (!top.length) return { days: DAYS, truncated: false, visitors: [] };
       where = `(${top.map((r) => `(${same(Object.fromEntries(Object.keys(KEY).map((k) => [k, r[k] || ''])))})`).join(' OR ')})`;
     }
-    const rows = await sql(`SELECT index1 AS site, timestamp AS t, blob14 AS kind, blob1 AS path, blob15 AS target, blob2 AS source, blob8 AS visitor, ${cols} ${from} AND ${where} ORDER BY t DESC LIMIT ${ROWS}`);
+    const rows = (await ask((from) => `SELECT index1 AS site, timestamp AS t, blob14 AS kind, blob1 AS path, blob15 AS target, blob2 AS source, blob8 AS visitor, ${cols} ${from} AND ${where} ORDER BY t DESC LIMIT ${ROWS}`))
+      .sort((a, b) => ms(b.t) - ms(a.t)).slice(0, ROWS);
     const visitors = groupVisitors(rows);
     if (all) visitors.sort((a, b) => b.lead.length - a.lead.length || b.minutes - a.minutes || b.actions - a.actions);
     return { days: DAYS, truncated: rows.length >= ROWS, visitors };

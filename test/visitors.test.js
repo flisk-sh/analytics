@@ -64,3 +64,19 @@ test('the links are only on the pages of our own people', () => {
   expect(dashboardPage('a', 'flisk.sh', true)).toContain('window.__OWN=1');
   expect(dashboardPage('a', 'flisk.sh')).not.toContain('window.__OWN=1');
 });
+
+test('with many sites and hidden visits every query stays under the 10,000 characters Analytics Engine takes', async () => {
+  const domains = Array.from({ length: 120 }, (_, i) => `a-rather-long-site-name-${i}.flisk.si`);
+  const rules = Array.from({ length: 12 }, (_, i) => ({ owner: 'o', country: 'NL', city: `Town ${i}`, os: 'macOS', before: Date.UTC(2026, 11, 1) }));
+  const DB = { prepare: (q) => ({ all: async () => ({ results: q.includes('hidden_visits') ? rules : domains.map((domain) => ({ domain, owner: 'o' })) }) }) };
+  const sent = [];
+  globalThis.fetch = async (_, init) => {
+    sent.push(init.body);
+    const long = 'x'.repeat(100);
+    return Response.json({ data: init.body.includes('COUNT()') ? Array.from({ length: 15 }, (_, i) => ({ net: long, country: 'NL', city: `City ${i}`, browser: 'Safari', os: 'macOS', device: 'Desktop', n: '9' })) : [] });
+  };
+  await activeVisitors({ DB }, domains, {}, { cache: null });
+  expect(sent.length).toBe(12);
+  expect(Math.max(...sent.map((q) => q.length))).toBeLessThan(10_000);
+  expect(sent.every((q) => q.includes('NOT (index1 IN ('))).toBe(true);
+});
