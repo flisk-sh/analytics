@@ -130,13 +130,13 @@ const row = (r) => `<tr id="${esc(r.site)}"><th scope="row"><a href="https://${e
 
 export function levelsPage(login, data) {
   const of = (key) => data.products.filter((r) => r.level === key);
-  const part = ({ key, name, means }, i, down) => {
-    const rows = of(key), next = down[i - 1]?.name; // the ladder from the top: the rung before is the one to chase
+  const part = ({ key, name, means }, next) => {
+    const rows = of(key);
     return `<section class="logs"><header class="tabs ltabs"><h2 class="ht">${esc(name)}</h2><span class="hl m">${esc(means)}</span></header>${rows.length ? `<div class="lvw"><table class="lvt"><thead><tr><th scope="col">Product</th><th scope="col" class="n">People, 30 days</th><th scope="col" class="n">Last 7 days</th><th scope="col">${next ? `Chases ${esc(next.toLowerCase())}. Still missing` : 'Nothing is missing'}</th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>` : '<div class="empty">None yet.</div>'}</section>`;
   };
   const down = data ? [...data.ladder].reverse() : [];
   const numbers = !data ? '<section class="logs"><div class="empty">Could not load the levels. Reload in a minute.</div></section>'
-    : `<section class="logs"><header class="tabs ltabs"><h2 class="ht">All ${data.products.length} live products</h2></header><div class="lvk">${down.map((l) => `<p><b>${of(l.key).length}</b><span>${esc(l.name)}</span></p>`).join('')}</div>${levelsChart(data)}</section>${down.map(part).join('')}`;
+    : `<section class="logs"><header class="tabs ltabs"><h2 class="ht">All ${data.products.length} live products</h2></header><div class="lvk">${down.map((l) => `<p><b>${of(l.key).length}</b><span>${esc(l.name)}</span></p>`).join('')}</div>${levelsChart(data)}</section>${down.map((l, i) => part(l, down[i - 1]?.name)).join('')}`; // from the top: the rung before is the one to chase
   const inner = `<div class="ph"><div><div class="m" style="color:var(--dim);margin-bottom:10px">Growth / Analytics</div><h1>Levels</h1><p class="sub">Where every product stands, and what it chases next. A level is earned by numbers, and nobody types it in.</p></div></div>${numbers}<p class="lvn">It holds up when the site works, the default branch is green, and at most 10% of the commits had a red run. A level falls after two weeks below its line. A product below silver has 60 days; to try longer, set "ends" in its docs/gel.json to a day at most 60 days away. An agent reads the same data at GET /api/levels.</p>`;
   return layout('Levels · Flisk Analytics', shell(login, '', inner, '/levels', { own: true }), '', CSS);
 }
