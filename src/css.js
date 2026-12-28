@@ -96,6 +96,8 @@ body{background:radial-gradient(1100px 600px at 65% -260px,rgba(158,36,20,.30),t
 .frame{border:0;padding:0 20px 40px;max-width:1320px}
 .app{display:grid;grid-template-columns:64px minmax(0,1fr);gap:18px;max-width:1480px;padding:14px 18px 0}
 .mainw{min-width:0}
+/* The Flisk side menu says this while it stands beside the page: then it has these links, and the narrow column here goes. */
+[data-flisk-side=column] .app{grid-template-columns:minmax(0,1fr)}[data-flisk-side=column] .rail{display:none}
 .rail{position:sticky;top:14px;height:calc(100vh - 28px);display:flex;flex-direction:column;align-items:center;gap:12px;z-index:20}
 .rmk{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:linear-gradient(140deg,#ff7a4f,var(--acc) 45%,#c8301a);color:#fff;box-shadow:0 8px 26px -6px rgba(255,90,54,.7),inset 0 1px 0 rgba(255,255,255,.35)}
 .rgp{display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px;border-radius:999px;background:var(--panel);border:1px solid var(--line)}
