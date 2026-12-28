@@ -14,6 +14,8 @@ half comes here.
 - **A level falls after 14 days below its line.** Nothing is stored for that: the numbers of two weeks ago are counted again, and GEL's file keeps the
   last day a product held up.
 - **A product whose visitors nobody counts is an experiment.** Not proven is not the same as bad, and the page says why.
+- **An experiment shows its last day**, `ends` in GEL's file ([GEL ADR 0109](https://github.com/flisk-sh/gel/blob/main/docs/adr/0109-an-experiment-has-an-end-date.md)). After that day the
+  page asks "keep it or retire it?". Nothing is taken down by itself. Until GEL writes the day, the page shows none.
 - **Gold is empty for now.** It also needs people who finish what they came for, and no product counts that yet (step 2 of GEL's decision). Who has the
   people and the health already is "near gold".
 

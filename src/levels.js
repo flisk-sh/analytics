@@ -21,7 +21,7 @@ const midnight = (now) => Math.floor(now / DAY) * DAY;
 export async function use(domains, now, sql) {
   const end = midnight(now), list = domains.filter((d) => validDomain(d) && !isOrg(d));
   const out = new Map(list.map((d) => [d, { weeks: Array(6).fill(0), month: [0, 0], days: [0, 0] }]));
-  if (!list.length) return out;
+  if (!list.length) return new Map();
   const from = (a, b) => `FROM ${DATASET} WHERE index1 IN (${list.map((d) => `'${d}'`).join(', ')}) AND blob14 = '' AND timestamp >= toDateTime('${at(end - a * DAY)}') AND timestamp < toDateTime('${at(end - b * DAY)}')`;
   const people = (a, b) => visitorsSql(from(a, b), { site: 'index1' }, ' LIMIT 1000');
   const days = (a, b) => `SELECT index1 AS site, COUNT(DISTINCT toStartOfInterval(timestamp, INTERVAL '1' DAY)) AS v ${from(a, b)} GROUP BY site LIMIT 1000`;
@@ -56,9 +56,9 @@ export function levelOf(u, h, now) {
 }
 
 const ORDER = ['gold', 'silver', 'experiment'];
-/** Every live product, best first: { at, rows: [{ site, repo, level, near, next, lacks, month, week }] }. Without GEL's file nothing is known to hold up, so there is no list. */
+/** Every live product, best first: { at, rows: [{ site, repo, level, near, next, lacks, month, week, ends, over }] }. `ends` is the last day of an experiment (GEL ADR 0109). Without GEL's file nothing is known to hold up, so there is no list. */
 export async function levels(env, domains, { sql = (q) => runSql(env, q), cache = globalThis.caches?.default, fetchImpl = fetch, now = Date.now() } = {}) {
-  return cached(cache, `levels/1/${domains.length}`, 3600, async () => {
+  return cached(cache, `levels/2/${domains.length}`, 3600, async () => {
     const res = await fetchImpl(HEALTH, { signal: AbortSignal.timeout(8000) });
     if (!res.ok) throw new Error(`GEL's site-health.json answered ${res.status}`);
     const health = await res.json();
@@ -66,7 +66,9 @@ export async function levels(env, domains, { sql = (q) => runSql(env, q), cache 
     const used = await use(domains.filter((d) => Object.hasOwn(health.sites, d)), now, sql);
     const rows = Object.entries(health.sites).map(([site, h]) => {
       const u = used.get(site) ?? null;
-      return { site, repo: h.repo, ...levelOf(u, h, now), lacks: h.lacks ?? [], month: u && u.month[0], week: u && u.weeks[0] };
+      const is = levelOf(u, h, now);
+      const ends = is.level === 'experiment' && /^\d{4}-\d\d-\d\d$/.test(h.ends) ? h.ends : null;
+      return { site, repo: h.repo, ...is, ends, over: ends !== null && ends < new Date(now).toISOString().slice(0, 10), lacks: h.lacks ?? [], month: u && u.month[0], week: u && u.weeks[0] };
     });
     rows.sort((a, b) => ORDER.indexOf(a.level) - ORDER.indexOf(b.level) || Number(b.near ?? 0) - Number(a.near ?? 0) || (b.month ?? -1) - (a.month ?? -1) || (a.site < b.site ? -1 : 1));
     return { at: health.at, rows };
@@ -79,7 +81,8 @@ const CSS = `<style>.lvk{display:flex;gap:48px;flex-wrap:wrap;padding:22px}.lvk 
 const NAME = { gold: 'Gold', silver: 'Silver', experiment: 'Experiment' };
 const MEANS = { gold: 'People use it every week, finish what they came for, and it holds up.', silver: 'It works, and some people use it.', experiment: 'We are trying it, or something is not proven yet.' };
 
-const row = (r) => `<tr><th scope="row"><a href="https://${esc(r.site)}">${esc(r.site)}</a>${r.near ? '<small>Near gold</small>' : ''}</th><td class="n" data-l="People, 30 days">${r.month === null ? 'not counted' : fmt(r.month)}</td><td class="n" data-l="People, last 7 days">${r.week === null ? 'not counted' : fmt(r.week)}</td><td class="n nx" data-l="Missing">${r.next.map(esc).join('<br>')}${r.lacks.length ? `<small>GEL will add: ${esc(r.lacks.join(', '))}</small>` : ''}</td></tr>`;
+const day = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const row = (r) => `<tr><th scope="row"><a href="https://${esc(r.site)}">${esc(r.site)}</a>${r.near ? '<small>Near gold</small>' : ''}${r.ends ? `<small>${r.over ? 'The try is over: keep it or retire it?' : `Try until ${day(r.ends)}`}</small>` : ''}</th><td class="n" data-l="People, 30 days">${r.month === null ? 'not counted' : fmt(r.month)}</td><td class="n" data-l="People, last 7 days">${r.week === null ? 'not counted' : fmt(r.week)}</td><td class="n nx" data-l="Missing">${r.next.map(esc).join('<br>')}${r.lacks.length ? `<small>GEL will add: ${esc(r.lacks.join(', '))}</small>` : ''}</td></tr>`;
 
 export function levelsPage(login, data) {
   const of = (level) => data.rows.filter((r) => r.level === level);
@@ -89,6 +92,6 @@ export function levelsPage(login, data) {
   };
   const numbers = !data ? '<section class="logs"><div class="empty">Could not load the levels. Reload in a minute.</div></section>'
     : `<section class="logs"><header class="tabs ltabs"><h2 class="ht">All ${data.rows.length} live products</h2></header><div class="lvk">${ORDER.map((l) => `<p><b>${of(l).length}</b><span>${NAME[l]}</span></p>`).join('')}</div></section>${ORDER.map(part).join('')}`;
-  const inner = `<div class="ph"><div><div class="m" style="color:var(--dim);margin-bottom:10px">Growth / Analytics</div><h1>Levels</h1><p class="sub">Which products are gold. A level is earned by numbers, and nobody types it in.</p></div></div>${numbers}<p class="lvn">Gold: ${GOLD.people} people a week for ${GOLD.weeks} weeks, who finish what they came for. Silver: ${SILVER.people} people on ${SILVER.days} different days in 30 days. Both have to hold up: the site works, the default branch is green, and at most 10% of the commits had a red run. A level falls after two weeks below its line.</p>`;
+  const inner = `<div class="ph"><div><div class="m" style="color:var(--dim);margin-bottom:10px">Growth / Analytics</div><h1>Levels</h1><p class="sub">Which products are gold. A level is earned by numbers, and nobody types it in.</p></div></div>${numbers}<p class="lvn">Gold: ${GOLD.people} people a week for ${GOLD.weeks} weeks, who finish what they came for. Silver: ${SILVER.people} people on ${SILVER.days} different days in 30 days. Both have to hold up: the site works, the default branch is green, and at most 10% of the commits had a red run. A level falls after two weeks below its line. An experiment has 60 days; to try longer, set "ends" in its docs/gel.json to a day at most 60 days away.</p>`;
   return layout('Levels · Flisk Analytics', shell(login, '', inner, '/levels', { own: true }), '', CSS);
 }

@@ -59,6 +59,16 @@ test('the list has every live product, best first, and only the ones GEL names',
   expect(page).not.toContain('<b>red');
 });
 
+test('an experiment shows until when it is tried, and asks after that day', async () => {
+  const with_ = async (ends) => read({ at, sites: { 'os.flisk.si': { ...file.sites['os.flisk.si'], ends }, 'maps.flisk.si': { ...good, ends } } });
+  const page = async (ends) => levelsPage('odykyi', await with_(ends));
+  expect((await with_('2027-02-26')).rows.map((r) => [r.site, r.ends, r.over])).toEqual([['maps.flisk.si', null, false], ['os.flisk.si', '2027-02-26', false]]);
+  expect(await page('2027-02-26')).toContain('Try until 26 Feb 2027');
+  expect((await with_('2026-12-28')).rows[1].over).toBe(false);
+  expect(await page('2026-12-27')).toContain('The try is over: keep it or retire it?');
+  for (const none of [undefined, '<b>', null]) expect(await page(none)).not.toContain('Try until');
+});
+
 test('an old or missing file gives no levels instead of wrong ones', async () => {
   await expect(read({ ...file, at: days(3) })).rejects.toThrow('is from');
   await expect(read({}, 404)).rejects.toThrow('answered 404');
