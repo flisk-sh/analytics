@@ -1,5 +1,6 @@
 {
   "mode": "block",
+  "finished": { "what": "Got the install code", "page": ["/site/*/install"] },
   "guards": {
     "adr-required": "report",
     "agent-readiness": "block",
