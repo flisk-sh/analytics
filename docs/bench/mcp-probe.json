@@ -1,5 +1,5 @@
 {
-  "measuredAt": "2026-12-24T14:17:21.033Z",
+  "measuredAt": "2026-12-28T07:16:12.958Z",
   "url": "https://analytics.flisk.si/mcp",
   "userAgent": "gel-mcp-probe/1.0 (+https://github.com/flisk-sh/gel)",
   "auth": "key",
@@ -20,7 +20,7 @@
     {
       "name": "list_sites",
       "title": "List your sites",
-      "descriptionLength": 59,
+      "descriptionLength": 53,
       "annotations": true,
       "readOnlyHint": true
     },
@@ -41,7 +41,7 @@
     {
       "name": "site_stats",
       "title": "Read site stats",
-      "descriptionLength": 213,
+      "descriptionLength": 547,
       "annotations": true,
       "readOnlyHint": true
     },
@@ -67,7 +67,7 @@
       "required": false,
       "ok": true,
       "status": 200,
-      "ms": 97
+      "ms": 118
     },
     {
       "step": "initialize",
@@ -75,7 +75,7 @@
       "required": true,
       "ok": true,
       "status": 200,
-      "ms": 18
+      "ms": 35
     },
     {
       "step": "initialized",
@@ -83,7 +83,7 @@
       "required": true,
       "ok": true,
       "status": 202,
-      "ms": 13
+      "ms": 38
     },
     {
       "step": "tools/list",
@@ -91,7 +91,7 @@
       "required": true,
       "ok": true,
       "status": 200,
-      "ms": 80
+      "ms": 90
     },
     {
       "step": "tools/list (2026-07-28)",
@@ -99,7 +99,7 @@
       "required": true,
       "ok": true,
       "status": 200,
-      "ms": 13
+      "ms": 28
     },
     {
       "step": "GET",
@@ -107,7 +107,7 @@
       "required": true,
       "ok": true,
       "status": 405,
-      "ms": 27
+      "ms": 40
     }
   ]
 }
