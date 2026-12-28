@@ -1,6 +1,6 @@
 # Real people prove a site behind a bot check
 
-Status: accepted, December 28, 2026. Follows [ADR 0025](0025-every-product-has-a-stage.md) and GEL ADR 0117.
+Status: accepted, December 28, 2026. Follows [ADR 0024](0024-the-level-of-every-product-is-worked-out-here.md) and GEL ADR 0117.
 
 Some sites answer GEL's check with a bot check, so GEL can't say whether they work, and their products could not climb.
 
