@@ -16,7 +16,7 @@ half comes here.
 - **A product whose visitors nobody counts is an experiment.** Not proven is not the same as bad, and the page says why.
 - **An experiment shows its last day**, `ends` in GEL's file ([GEL ADR 0109](https://github.com/flisk-sh/gel/blob/main/docs/adr/0109-an-experiment-has-an-end-date.md)). After that day the
   page asks "keep it or retire it?". Nothing is taken down by itself. Until GEL writes the day, the page shows none.
-- **Who finished is counted from links and buttons that are stored already.** GEL's file says per product which ones
+- **Who finished is counted from links, buttons and pages that are stored already.** GEL's file says per product which ones
   ([GEL ADR 0110](https://github.com/flisk-sh/gel/blob/main/docs/adr/0110-a-product-says-when-somebody-is-finished.md)). Gold needs somebody who finished in each of the four
   weeks. A product that names none stays silver at most, and who has the people and the health already is "near gold".
 
