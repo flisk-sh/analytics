@@ -3,7 +3,7 @@
 import { fmt } from './limits.js';
 import { stagesChart } from './stages-chart.js';
 import { isOrg } from './org.js';
-import { DATASET, cached, runSql, validDomain, visitorsSql } from './stats.js';
+import { DATASET, cached, comebackSql, runSql, validDomain, visitorsSql } from './stats.js';
 import { esc, layout, shell } from './ui.js';
 
 const HEALTH = 'https://raw.githubusercontent.com/flisk-sh/gel/site-watch/site-health.json';
@@ -35,6 +35,18 @@ export async function use(domains, now, sql) {
   return out;
 }
 
+/** Per site: which share of the people, in percent, came back a week or more after their first visit, in the last four weeks and in the four that ended two weeks ago. Null where nobody was there long enough to come back. */
+export async function comeback(domains, now, sql) {
+  const list = domains.filter((d) => validDomain(d) && !isOrg(d)), out = new Map(list.map((d) => [d, [null, null]]));
+  if (!list.length) return out;
+  await Promise.all([0, 1].map(async (i) => {
+    const end = midnight(now) - i * GRACE_DAYS * DAY;
+    const rows = await sql(comebackSql(`FROM ${DATASET} WHERE index1 IN (${list.map((d) => `'${d}'`).join(', ')}) AND blob14 = '' AND timestamp >= toDateTime('${at(end - 28 * DAY)}') AND timestamp < toDateTime('${at(end)}')`, end, ' LIMIT 1000'));
+    for (const r of rows) { const v = out.get(r.site); if (v && num(r.n) > 0) v[i] = Math.floor((num(r.back) / num(r.n)) * 100); }
+  }));
+  return out;
+}
+
 // What GEL's file may say about finished (GEL ADR 0110). It goes into a query, so it is checked here again: small letters, digits and . _ - / *, in a page @ too, and nothing else.
 const PATTERN = /^[a-z0-9*][a-z0-9._/*-]{2,79}$/, PAGE = /^\/[a-z0-9@._/*-]{2,79}$/;
 const patterns = (v, form = PATTERN, blob = 'blob15') => (Array.isArray(v) ? v : []).filter((p) => typeof p === 'string' && form.test(p)).slice(0, 10).map((p) => `${blob} LIKE '${p.replaceAll('*', '%')}'`);
@@ -62,7 +74,7 @@ const whole = (v) => v === undefined || (Number.isInteger(v) && v > 0);
 /** Pure: the product stages of site-health.json, the first one first. A list that cannot be read gives none, because they could be wrong. */
 export function stagesOf(health) {
   const stages = health?.stages;
-  const fine = Array.isArray(stages) && stages.length > 1 && stages.every((l) => /^[a-z]{3,20}$/.test(l?.key) && typeof l.name === 'string' && typeof l.means === 'string' && l.needs && ['people', 'days', 'week', 'weeks'].every((k) => whole(l.needs[k])) && !((l.needs.week || l.needs.finished) && !(l.needs.weeks <= 4)));
+  const fine = Array.isArray(stages) && stages.length > 1 && stages.every((l) => /^[a-z]{3,20}$/.test(l?.key) && typeof l.name === 'string' && typeof l.means === 'string' && l.needs && ['people', 'days', 'week', 'weeks', 'returning'].every((k) => whole(l.needs[k])) && !((l.needs.week || l.needs.finished) && !(l.needs.weeks <= 4)));
   if (!fine) throw new Error("GEL's site-health.json has no stages");
   return stages;
 }
@@ -80,6 +92,7 @@ function lacking(needs, u, h, now, done) {
   if (needs.week && !EITHER.some((i) => all(u.weeks, i, needs.week))) out.push(`${needs.week} people in each of ${needs.weeks} weeks (now ${good(u.weeks, needs.week)} of ${needs.weeks})`);
   if (needs.finished && !done) out.push('A count of people who finished what they came for');
   else if (needs.finished && !EITHER.some((i) => all(done, i, 1))) out.push(`Somebody who finished in each of ${needs.weeks} weeks (now ${good(done, 1)} of ${needs.weeks})`);
+  if (needs.returning && !EITHER.some((i) => (u?.back?.[i] ?? -1) >= needs.returning)) out.push(`${needs.returning}% of the people come back after a week or more (now ${u?.back?.[0] == null ? 'not known' : `${u.back[0]}%`})`);
   if (needs.holds && !holding(h, now)) out.push(...(h?.why?.length ? h.why : ['Not known if it holds up']));
   return out;
 }
@@ -98,23 +111,23 @@ export function stageOf(stages, u, h, now, done) {
 
 /**
  * Everything the page and its chart show, and the answer of GET /api/stages: { at, stages, axes, products }, best product first. A product is
- * { site, repo, stage, chase, next, people, days, weeks, finished, what, holds, ends, over, lacks }: `people` and `days` of 30 days and `weeks`, newest first, are null
- * where nobody counts; `finished` is per week too; `ends` is the last day of a try (GEL ADR 0109). Without GEL's file nothing is known to hold up, so there is no list.
+ * { site, repo, stage, chase, next, people, days, weeks, returning, finished, what, holds, ends, over, lacks }: `people` and `days` of 30 days and `weeks`, newest first, are null
+ * where nobody counts; `returning` is the share in percent who came back after a week or more; `finished` is per week too; `ends` is the last day of a try (GEL ADR 0109). Without GEL's file nothing is known to hold up, so there is no list.
  */
 export async function productStages(env, domains, { sql = (q) => runSql(env, q), cache = globalThis.caches?.default, fetchImpl = fetch, now = Date.now() } = {}) {
-  return cached(cache, `stages/1/${domains.length}`, 3600, async () => {
+  return cached(cache, `stages/2/${domains.length}`, 3600, async () => {
     const res = await fetchImpl(HEALTH, { signal: AbortSignal.timeout(8000) });
     if (!res.ok) throw new Error(`GEL's site-health.json answered ${res.status}`);
     const health = await res.json();
     if (!(now - Date.parse(health.at) <= OLD_HEALTH)) throw new Error(`GEL's site-health.json is from ${String(health.at).slice(0, 30)}`);
     const stages = stagesOf(health), order = (key) => stages.findIndex((l) => l.key === key), works = stages.findIndex((l) => l.needs.holds);
     const known = domains.filter((d) => Object.hasOwn(health.sites, d));
-    const [used, did] = await Promise.all([use(known, now, sql), finished(known, health.sites, now, sql)]);
+    const [used, did, back] = await Promise.all([use(known, now, sql), finished(known, health.sites, now, sql), comeback(known, now, sql).catch((e) => { console.error('comeback failed', String(e?.message ?? e).slice(0, 200)); return new Map(); })]);
     const products = Object.entries(health.sites).map(([site, h]) => {
-      const u = used.get(site) ?? null;
+      const u = used.has(site) ? { ...used.get(site), back: back.get(site) } : null;
       const done = did.get(site), is = stageOf(stages, u, h, now, done);
       const ends = order(is.stage) < works && /^\d{4}-\d\d-\d\d$/.test(h.ends) ? h.ends : null;
-      return { site, repo: h.repo, ...is, people: u && u.month[0], days: u && u.days[0], weeks: u && u.weeks.slice(0, 4), finished: done?.slice(0, 4) ?? null, what: done ? String(h.finished.what ?? '').slice(0, 80) : '', holds: holding(h, now), ends, over: ends !== null && ends < new Date(now).toISOString().slice(0, 10), lacks: h.lacks ?? [] };
+      return { site, repo: h.repo, ...is, people: u && u.month[0], days: u && u.days[0], weeks: u && u.weeks.slice(0, 4), returning: u && (u.back?.[0] ?? null), finished: done?.slice(0, 4) ?? null, what: done ? String(h.finished.what ?? '').slice(0, 80) : '', holds: holding(h, now), ends, over: ends !== null && ends < new Date(now).toISOString().slice(0, 10), lacks: h.lacks ?? [] };
     });
     products.sort((a, b) => order(b.stage) - order(a.stage) || (b.people ?? -1) - (a.people ?? -1) || (a.site < b.site ? -1 : 1));
     return { at: health.at, stages, axes: { x: { field: 'people', label: 'People in 30 days', scale: 'log' }, y: { field: 'days', label: 'Days with a visitor, of 30', scale: 'linear' } }, products };
@@ -126,7 +139,7 @@ const CSS = `<style>.lvk{display:flex;gap:48px;flex-wrap:wrap;padding:22px}.lvk 
 .lvc{position:relative;padding:18px 22px 22px}.lvc svg{display:block;width:100%;min-width:760px;height:auto}.lvs{overflow-x:auto}.lvg{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0 0 14px;padding:0;list-style:none;font-size:13px}.lvg svg{display:inline;width:11px;min-width:0;height:11px;margin-right:7px}.lvc p{margin:12px 0 0;color:var(--dim);font-size:13px}.lvc a:hover circle,.lvc a:focus-visible circle{stroke:var(--ink)}.lvm{list-style:none;margin:0;padding:0;font-size:13.5px}.lvm li{padding:10px 22px;border-top:1px solid var(--line)}.lvm small{color:var(--dim);margin-left:10px}.lvt tr:target{background:var(--panel2)}
 .lvn{padding:0 24px 24px;color:var(--dim);max-width:760px}@media (max-width:700px){.lvt,.lvt tbody,.lvt tr,.lvt th,.lvt td{display:block}.lvt thead{display:none}.lvt tr{border-top:1px solid var(--line);padding:12px 16px}.lvt th,.lvt td,.lvt .n{border:0;padding:2px 0;text-align:left}.lvt .n::before{content:attr(data-l) ": ";color:var(--dim)}}</style>`;
 const day = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-const row = (r) => `<tr id="${esc(r.site)}"><th scope="row"><a href="https://${esc(r.site)}">${esc(r.site)}</a>${r.ends ? `<small>${r.over ? 'The try is over: keep it or retire it?' : `Try until ${day(r.ends)}`}</small>` : ''}</th><td class="n" data-l="People, 30 days">${r.people === null ? 'not counted' : `${fmt(r.people)}<small>on ${r.days} days</small>`}</td><td class="n" data-l="People, last 7 days">${r.weeks === null ? 'not counted' : fmt(r.weeks[0])}${r.finished === null ? '' : `<small>${fmt(r.finished[0])} finished</small>`}</td><td class="n nx" data-l="Missing">${r.next.map(esc).join('<br>')}${r.what ? `<small>Finished: ${esc(r.what)}</small>` : ''}${r.lacks.length ? `<small>GEL will add: ${esc(r.lacks.join(', '))}</small>` : ''}</td></tr>`;
+const row = (r) => `<tr id="${esc(r.site)}"><th scope="row"><a href="https://${esc(r.site)}">${esc(r.site)}</a>${r.ends ? `<small>${r.over ? 'The try is over: keep it or retire it?' : `Try until ${day(r.ends)}`}</small>` : ''}</th><td class="n" data-l="People, 30 days">${r.people === null ? 'not counted' : `${fmt(r.people)}<small>on ${r.days} days</small>`}</td><td class="n" data-l="People, last 7 days">${r.weeks === null ? 'not counted' : fmt(r.weeks[0])}${r.finished === null ? '' : `<small>${fmt(r.finished[0])} finished</small>`}${r.returning == null ? '' : `<small>${r.returning}% come back</small>`}</td><td class="n nx" data-l="Missing">${r.next.map(esc).join('<br>')}${r.what ? `<small>Finished: ${esc(r.what)}</small>` : ''}${r.lacks.length ? `<small>GEL will add: ${esc(r.lacks.join(', '))}</small>` : ''}</td></tr>`;
 
 // What moved: a product that climbed or fell in the last 90 days (docs/adr/0026).
 function moved({ stages, since, moves = [] }) {
