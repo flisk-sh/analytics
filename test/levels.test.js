@@ -64,9 +64,9 @@ test('who finished is counted by the links and buttons a product names, and noth
 });
 
 test('finished can be a page of the site itself, and only a pageview of it counts', async () => {
-  const asked = [], sites = { 'games.flisk.si': { finished: { event: [], click: [], page: ['/play/*', '/', "/x' OR 1=1", 'play/*'] } } };
+  const asked = [], sites = { 'games.flisk.si': { finished: { event: [], click: [], page: ['/play/*', '/@*', '/', "/x' OR 1=1", 'play/*'] } } };
   await finished(['games.flisk.si'], sites, NOW, async (q) => { asked.push(q); return []; });
-  expect(asked[0]).toContain("(index1 = 'games.flisk.si' AND ((blob14 = '' AND (blob1 LIKE '/play/%'))))");
+  expect(asked[0]).toContain("(index1 = 'games.flisk.si' AND ((blob14 = '' AND (blob1 LIKE '/play/%' OR blob1 LIKE '/@%'))))");
   expect(asked.join()).not.toContain('1=1');
 });
 

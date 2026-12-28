@@ -36,8 +36,8 @@ export async function use(domains, now, sql) {
   return out;
 }
 
-// What GEL's file may say about finished (GEL ADR 0110). It goes into a query, so it is checked here again: small letters, digits and . _ - / *, and nothing else.
-const PATTERN = /^[a-z0-9*][a-z0-9._/*-]{2,79}$/, PAGE = /^\/[a-z0-9._/*-]{2,79}$/;
+// What GEL's file may say about finished (GEL ADR 0110). It goes into a query, so it is checked here again: small letters, digits and . _ - / *, in a page @ too, and nothing else.
+const PATTERN = /^[a-z0-9*][a-z0-9._/*-]{2,79}$/, PAGE = /^\/[a-z0-9@._/*-]{2,79}$/;
 const patterns = (v, form = PATTERN, blob = 'blob15') => (Array.isArray(v) ? v : []).filter((p) => typeof p === 'string' && form.test(p)).slice(0, 10).map((p) => `${blob} LIKE '${p.replaceAll('*', '%')}'`);
 
 /** Per site that says what finished is: the people who finished in each of the last six weeks, newest first. `sites` is that of site-health.json. */
