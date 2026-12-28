@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { auth } from '../src/auth.js';
 import { handle } from '../src/index.js';
 import { names, points } from '../src/stages-chart.js';
-import { comeback, finished, productStages, stageOf as stageIn, stagesOf, stagesPage, use } from '../src/stages.js';
+import { comeback, finished, productStages, ranked, stageOf as stageIn, stagesOf, stagesPage, use } from '../src/stages.js';
 import { fakeEnv, sqliteD1 } from './helpers.js';
 
 const NOW = Date.parse('2026-12-28T09:30:00Z');
@@ -183,6 +183,14 @@ test('a product that does not hold up is an empty circle, and its reason cannot 
   expect(page).toContain('It does not hold up.');
   expect(page).toMatch(/<circle [^>]*fill="none" stroke="#c9ced6"/);
   expect(page).not.toContain('<b>red');
+});
+
+test('a rank goes by stage, then people, then days, and only for who counts', () => {
+  const list = [product('e.example', null, null, { stage: 'discovery' }), product('d.example', 900, 30, { stage: 'validation' }), product('c.example', 10, 9), product('b.example', 10, 9), product('a.example', 10, 12)];
+  const products = ranked(list, (key) => stages.findIndex((l) => l.key === key));
+  expect(products.map((p) => [p.site, p.rank])).toEqual([['a.example', 1], ['b.example', 2], ['c.example', 2], ['d.example', 4], ['e.example', null]]);
+  const page = stagesPage('odykyi', { at, stages, axes, products });
+  expect(page.match(/title="Rank \d+"/g)).toEqual(['title="Rank 1"', 'title="Rank 2"', 'title="Rank 2"', 'title="Rank 4"']);
 });
 
 test("only Flisk's own people see the page and get the data", async () => {
