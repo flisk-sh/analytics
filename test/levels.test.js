@@ -58,6 +58,7 @@ test('who finished is counted by the links and buttons a product names, and noth
   expect([...got]).toEqual([['ranker.flisk.si', [4, 4, 4, 4, 4, 4]], ['flisk.sh', [0, 0, 0, 0, 0, 0]]]);
   expect(asked.length).toBe(6);
   expect(asked[0]).toContain("((index1 = 'ranker.flisk.si' AND ((blob14 = 'click' AND (blob15 LIKE 'github.com/%')))) OR (index1 = 'flisk.sh' AND ((blob14 = 'event' AND (blob15 LIKE 'copy_%')))))");
+  expect(asked[0]).toContain("WHERE index1 IN ('ranker.flisk.si', 'flisk.sh') AND timestamp >= toDateTime('2026-12-21 00:00:00')");
   expect(asked.join()).not.toContain('1=1');
   expect(await finished(['os.flisk.si'], sites, NOW, () => { throw new Error('nothing to ask'); })).toEqual(new Map());
 });

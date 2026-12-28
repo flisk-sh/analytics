@@ -53,7 +53,7 @@ export async function finished(domains, sites, now, sql) {
   }
   if (!parts.length) return out;
   await Promise.all([0, 1, 2, 3, 4, 5].map(async (i) => {
-    const rows = await sql(`SELECT index1 AS site, COUNT(DISTINCT blob8) AS v FROM ${DATASET} WHERE timestamp >= toDateTime('${at(end - (i + 1) * 7 * DAY)}') AND timestamp < toDateTime('${at(end - i * 7 * DAY)}') AND (${parts.join(' OR ')}) GROUP BY site LIMIT 1000`);
+    const rows = await sql(`SELECT index1 AS site, COUNT(DISTINCT blob8) AS v FROM ${DATASET} WHERE index1 IN (${[...out.keys()].map((d) => `'${d}'`).join(', ')}) AND timestamp >= toDateTime('${at(end - (i + 1) * 7 * DAY)}') AND timestamp < toDateTime('${at(end - i * 7 * DAY)}') AND (${parts.join(' OR ')}) GROUP BY site LIMIT 1000`);
     for (const r of rows) { const weeks = out.get(r.site); if (weeks) weeks[i] = num(r.v); }
   }));
   return out;
