@@ -173,7 +173,7 @@ test("only Flisk's own people see the page and get the data", async () => {
     for (const login of ['ada', undefined]) expect(await (await as(login)).text()).not.toContain('os.flisk.si');
     expect((await as('ada')).status).toBe(404);
     const api = await as('odykyi', '/api/levels');
-    expect(Object.keys(await api.json())).toEqual(['at', 'ladder', 'axes', 'products']);
+    expect(Object.keys(await api.json())).toEqual(['at', 'ladder', 'axes', 'products', 'since', 'moves']);
     expect((await as('ada', '/api/levels')).status).toBe(403);
     expect((await as(undefined, '/api/levels')).status).toBe(401);
   } finally { globalThis.fetch = was; }

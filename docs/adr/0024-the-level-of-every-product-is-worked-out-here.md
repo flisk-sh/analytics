@@ -27,7 +27,7 @@ $0. Sixteen queries for all sites together, at most once an hour in each data ce
 ## Considered options
 
 - **GEL works it out and publishes the list.** Rejected: its files and run logs are public.
-- **Store the level every night.** Not now: it needs a timer and a table, and everything can be counted again for three months back.
+- **Store the level every night.** Not now: it needs a timer and a table, and everything can be counted again for three months back. Changed by [ADR 0026](0026-the-level-of-each-day-is-kept.md).
 
 ## Consequences
 
