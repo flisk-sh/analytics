@@ -219,6 +219,17 @@ export function sitesPage(login, own = false) {
   return layout('Sites · Flisk Analytics', shell(login, 'Sites', inner, '/', { own }), READ_JS + SITES_JS + STUCK_JS + ISSUES_JS);
 }
 
+// The first screen of a person with no website yet (ADR 0031): three steps, one field, and the way for an agent. A newcomer lands
+// here after sign-in, also from "Get a free API key": the key is one button below, with what to do with it.
+export function startPage(login, keys = 0) {
+  const step = (n, name, hint) => `<div class="st${n === 1 ? ' on' : ''}"><b>${n}</b><div>${name}<span style="display:block;margin:4px 0 0">${hint}</span></div></div>`;
+  const steps = `<div class="steps" style="margin-bottom:16px">${step(1, 'Add your website', 'Just the domain')}${step(2, 'Paste one line', 'Or your agent does it')}${step(3, 'See your first visitor', 'Within a minute or two')}</div>`;
+  const site = '<div class="card"><div class="cbody"><h3>Which website is yours?</h3><p>Next you get the one line to paste, and this page tells you when the first visit arrives.</p><form class="form" method="post" action="/sites"><input name="domain" aria-label="Website domain" placeholder="yoursite.com" autocomplete="off" autofocus required><button>Continue</button></form></div></div>';
+  const agent = `<div class="card" style="margin-top:16px"><div class="cbody"><h3>Or let your coding agent do all of it</h3><p>You get a key and two lines for Claude Code. It adds the website, puts the script in your repo and reads your numbers.</p><form method="post" action="/tokens"><input type="hidden" name="label" value="agent"><button class="btn">Make a key for my agent</button></form>${keys ? '<p class="note"><a href="/tokens">Your keys</a></p>' : ''}</div></div>`;
+  const inner = `<div class="ph"><div><div class="m" style="color:var(--dim);margin-bottom:10px">Growth / Analytics / Start</div><h1>See your first visitor</h1><p class="sub">Two minutes, ${esc(login)}. No cookies, no consent banner, free.</p></div></div><div class="inst">${steps}<div class="cwrap">${site}${agent}</div></div>`;
+  return layout('Start · Flisk Analytics', shell(login, 'Sites', inner, '/'));
+}
+
 // flisk: { available, projects: [{ id, name, host }] } from the platform. When it is not available the page is the plain form.
 // notice: a line that says something went right (a site saved to the Flisk projects).
 // typed: what the field starts with, from a refused try or from /new?domain=. max: how many websites this person can have, or null.
@@ -497,7 +508,7 @@ export function installPage(login, site) {
 export function tokensPage(login, tokens, fresh = null, error = '') {
   const origin = 'https://analytics.flisk.si';
   const when = (ms) => new Date(ms).toISOString().slice(0, 10);
-  const made = fresh ? `<div class="card" style="margin-bottom:24px"><div class="cbody"><h3>Your new key</h3><p>Copy it now. It is not shown again.</p>${code(fresh.token)}<h3>Add it to Claude Code</h3>${code(`claude mcp add --transport http flisk-analytics ${origin}/mcp --header "Authorization: Bearer ${fresh.token}"`)}</div></div>` : '';
+  const made = fresh ? `<div class="card" style="margin-bottom:24px"><div class="cbody"><h3>Your new key</h3><p>Copy it now. It is not shown again.</p>${code(fresh.token)}<h3>Add it to Claude Code</h3>${code(`claude mcp add --transport http flisk-analytics ${origin}/mcp --header "Authorization: Bearer ${fresh.token}"`)}<h3>Then ask it, in your website's repo</h3>${code('Add this website to Flisk Analytics, put the script on every page, deploy it, and check that a visit arrives.')}</div></div>` : '';
   const rows = tokens.length ? tokens.map((t) => `<form method="post" action="/tokens" style="display:flex;gap:16px;align-items:center;padding:12px 0;border-top:1px solid var(--rule,#d8d4bd)"><b style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(t.label)}</b><span class="m" style="color:var(--dim);white-space:nowrap">${when(t.created)}</span><button class="btn" name="revoke" value="${esc(t.id)}">Revoke</button></form>`).join('') : '<div class="empty" style="padding:18px 0">No keys yet</div>';
   const inner = `<div class="ph"><div><div class="m" style="color:var(--dim);margin-bottom:10px">Growth / Analytics / API keys</div><h1>API keys</h1><p class="sub">For agents. A key can add sites, get the install steps and read your numbers. Nothing else.</p></div></div>${made}<div class="card"><div class="cbody"><form method="post" action="/tokens" style="display:flex;gap:12px;margin-bottom:12px"><input name="label" aria-label="Key name" maxlength="40" placeholder="Name, like claude-code" style="flex:1;padding:10px 12px;border:1px solid var(--rule,#d8d4bd);background:transparent;font:inherit"><button class="btn p" style="white-space:nowrap;flex:none">Make a key</button></form>${error ? `<p role="alert" style="color:var(--dn)">${esc(error)}</p>` : ''}${rows}</div></div><p class="sub" style="margin:24px;">Server: <code>${origin}/mcp</code> (MCP over HTTP). The same key works as <code>Authorization: Bearer</code> on <code>/api/sites</code> and <code>/api/stats</code>.</p>`;
   return layout('API keys · Flisk Analytics', shell(login, 'API keys', inner, '/tokens'), COPY_JS + REVOKE_JS);

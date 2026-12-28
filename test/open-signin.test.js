@@ -493,3 +493,20 @@ test('migration 0007 makes the table that schema.sql has', () => {
   const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
   expect(shape(read('migrations/0007_removed_sites.sql'))).toEqual(shape(read('schema.sql')));
 });
+
+describe('the first screen of a person with no website (ADR 0031)', () => {
+  const FREE = '/auth/login?utm_source=analytics&utm_medium=cta&utm_campaign=free-key';
+  test('a newcomer lands on the first steps, not on the key page', async () => {
+    const env = openEnv();
+    expect((await signIn(env, { login: 'ada', id: 9 }, FREE)).headers.get('location')).toBe('/');
+    const body = await (await as(env, 'ada', '/', {}, { id: 9 })).text();
+    expect(body).toContain('See your first visitor');
+    expect(body).toContain('action="/sites');
+    expect(body).toContain('Make a key for my agent');
+  });
+  test('with a website: the free-key button still goes to /tokens, and / is the list', async () => {
+    const env = openEnv({}, { 'a.example': 'ada' });
+    expect((await signIn(env, { login: 'ada', id: 9 }, FREE)).headers.get('location')).toBe('/tokens');
+    expect(await (await as(env, 'ada', '/', {}, { id: 9 })).text()).toContain('Your sites');
+  });
+});
