@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from 'bun:test';
+import { beforeEach, expect, setSystemTime, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { handleBeacon, resetSitesCache } from '../src/ingest.js';
 import { cleanHref, recordClicks } from '../src/clicks.js';
@@ -271,6 +271,7 @@ test('GET /api/heatmap says to run the migration when the new columns are missin
 });
 
 test('the click_heatmap MCP tool answers with the same data, for owned sites only', async () => {
+  setSystemTime(new Date('2026-12-28T12:00:00Z')); // the clicks of seed() are from December, and the tool shows the last 30 days
   const e = env();
   seed(e);
   const { token } = await createToken(e, 'odykyi', 'agent');
@@ -280,4 +281,5 @@ test('the click_heatmap MCP tool answers with the same data, for owned sites onl
   expect(h.schema).toBe('flisk.heatmap/1');
   expect(h.sections.length).toBeGreaterThan(0);
   expect((await call({ site: 'theirs.example' })).isError).toBe(true);
+  setSystemTime();
 });

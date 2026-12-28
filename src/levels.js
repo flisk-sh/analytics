@@ -37,16 +37,16 @@ export async function use(domains, now, sql) {
 }
 
 // What GEL's file may say about finished (GEL ADR 0110). It goes into a query, so it is checked here again: small letters, digits and . _ - / *, and nothing else.
-const PATTERN = /^[a-z0-9*][a-z0-9._/*-]{2,79}$/;
-const patterns = (v) => (Array.isArray(v) ? v : []).filter((p) => typeof p === 'string' && PATTERN.test(p)).slice(0, 10).map((p) => `blob15 LIKE '${p.replaceAll('*', '%')}'`);
+const PATTERN = /^[a-z0-9*][a-z0-9._/*-]{2,79}$/, PAGE = /^\/[a-z0-9._/*-]{2,79}$/;
+const patterns = (v, form = PATTERN, blob = 'blob15') => (Array.isArray(v) ? v : []).filter((p) => typeof p === 'string' && form.test(p)).slice(0, 10).map((p) => `${blob} LIKE '${p.replaceAll('*', '%')}'`);
 
 /** Per site that says what finished is: the people who finished in each of the last six weeks, newest first. `sites` is that of site-health.json. */
 export async function finished(domains, sites, now, sql) {
   const end = midnight(now), out = new Map(), parts = [];
   for (const d of domains) {
     if (!validDomain(d) || isOrg(d)) continue;
-    const event = patterns(sites[d]?.finished?.event), click = patterns(sites[d]?.finished?.click);
-    const kinds = [event.length && `(blob14 = 'event' AND (${event.join(' OR ')}))`, click.length && `(blob14 = 'click' AND (${click.join(' OR ')}))`].filter(Boolean);
+    const event = patterns(sites[d]?.finished?.event), click = patterns(sites[d]?.finished?.click), page = patterns(sites[d]?.finished?.page, PAGE, 'blob1');
+    const kinds = [event.length && `(blob14 = 'event' AND (${event.join(' OR ')}))`, click.length && `(blob14 = 'click' AND (${click.join(' OR ')}))`, page.length && `(blob14 = '' AND (${page.join(' OR ')}))`].filter(Boolean);
     if (!kinds.length) continue;
     out.set(d, Array(6).fill(0));
     parts.push(`(index1 = '${d}' AND (${kinds.join(' OR ')}))`);
