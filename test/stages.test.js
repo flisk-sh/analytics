@@ -40,7 +40,7 @@ test('who comes back is asked for all sites at once, among those who had the tim
   const got = await comeback(['maps.flisk.si', 'os.flisk.si', "x'; DROP"], NOW, async (q) => { asked.push(q); return [{ site: 'maps.flisk.si', n: '30', back: '7' }, { site: 'os.flisk.si', n: '0', back: '0' }, { site: 'gone.flisk.si', n: '1', back: '1' }]; });
   expect([...got]).toEqual([['maps.flisk.si', [23, 23]], ['os.flisk.si', [null, null]]]);
   expect(asked.length).toBe(2);
-  expect(asked[0]).toContain("index1 IN ('maps.flisk.si', 'os.flisk.si') AND blob14 = '' AND timestamp >= toDateTime('2026-11-30 00:00:00') AND timestamp < toDateTime('2026-12-28 00:00:00')");
+  expect(asked[0]).toContain("index1 IN ('maps.flisk.si', 'os.flisk.si') AND blob14 = '' AND blob19 != '' AND timestamp >= toDateTime('2026-11-30 00:00:00') AND timestamp < toDateTime('2026-12-28 00:00:00')");
   expect(asked[0]).toContain(`WHERE t0 <= ${Date.parse('2026-12-21T00:00:00Z') / 1000} GROUP BY site`);
 });
 

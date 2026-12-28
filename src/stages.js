@@ -35,13 +35,13 @@ export async function use(domains, now, sql) {
   return out;
 }
 
-/** Per site: which share of the people, in percent, came back a week or more after their first visit, in the last four weeks and in the four that ended two weeks ago. Null where nobody was there long enough to come back. */
+/** Per site: which share of the people, in percent, came back a week or more after their first visit, in the last four weeks and in the four that ended two weeks ago. Null where nobody was there long enough to come back. A visit without a network name can't be recognised later, so it is left out. */
 export async function comeback(domains, now, sql) {
   const list = domains.filter((d) => validDomain(d) && !isOrg(d)), out = new Map(list.map((d) => [d, [null, null]]));
   if (!list.length) return out;
   await Promise.all([0, 1].map(async (i) => {
     const end = midnight(now) - i * GRACE_DAYS * DAY;
-    const rows = await sql(comebackSql(`FROM ${DATASET} WHERE index1 IN (${list.map((d) => `'${d}'`).join(', ')}) AND blob14 = '' AND timestamp >= toDateTime('${at(end - 28 * DAY)}') AND timestamp < toDateTime('${at(end)}')`, end, ' LIMIT 1000'));
+    const rows = await sql(comebackSql(`FROM ${DATASET} WHERE index1 IN (${list.map((d) => `'${d}'`).join(', ')}) AND blob14 = '' AND blob19 != '' AND timestamp >= toDateTime('${at(end - 28 * DAY)}') AND timestamp < toDateTime('${at(end)}')`, end, ' LIMIT 1000'));
     for (const r of rows) { const v = out.get(r.site); if (v && num(r.n) > 0) v[i] = Math.floor((num(r.back) / num(r.n)) * 100); }
   }));
   return out;

@@ -19,6 +19,7 @@ $0. Two queries more for all sites together, at most once an hour in each data c
 
 ## Consequences
 
-- **Too low until about January 25, 2027.** Networks are stored since December 23, 2026, and a visit without one looks like a new person. A product can't get the stage too early by that, only too late.
+- **"Not known" until December 31, 2026, and rough until about January 25, 2027.** Networks are stored since December 23, 2026. A visit without one can't be recognised later, so it is left out, and a
+  share of 0% always means that nobody came back, never that we could not see it. A product can't get the stage without a known share.
 - Many people behind one large network count as one group that comes back, so for a busy site the share can be too high.
 - When the query fails, the page shows the other numbers and says "not known".
