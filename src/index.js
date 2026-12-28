@@ -356,7 +356,7 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
     const domain = decodeURIComponent(m[1]);
     if (!validDomain(domain) || (await ownerOf(env, domain)) !== login) return html(messagePage('Site not found', 'It is not in your list.', login), 404);
     if (m[2] && isOrg(domain)) return redirect(`/site/${domain}`); // nothing to install on GitHub
-    return html(m[2] ? installPage(login, domain) : dashboardPage(login, domain, free));
+    return html(m[2] ? installPage(login, domain) : dashboardPage(login, domain, free, await listDomains(env, login)));
   }
 
   // The person's Flisk projects with a website, for the "Link" line on the sites page. `available` is false whenever the platform could not be asked.
