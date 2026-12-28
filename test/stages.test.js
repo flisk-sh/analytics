@@ -66,6 +66,17 @@ test('a stage falls after two weeks below its line, not at once', () => {
   expect(stageOf(u(), red(days(15)), NOW)).toEqual({ stage: 'validation', chase: 'introduction', next: ['the default branch is red'] });
 });
 
+test('a product that keeps its stage only by the two weeks says what is wrong and by when it falls', () => {
+  const red = { ...good, holds: false, why: ['the default branch is red'], held: days(3) };
+  expect(stageOf(u(), red, NOW).falls).toEqual({ by: '2027-01-08', why: ['the default branch is red'] });
+  const thin = u({ weeks: [3, 3, 30, 30, 30, 30], month: [13, 100], days: [7, 28] });
+  expect(stageOf(thin, good, NOW).falls).toEqual({ by: '2027-01-11', why: ['10 people on 8 days in a month (now 13 on 7)', '25 people in each of 4 weeks (now 2 of 4)'] });
+  expect(stageOf(u(), good, NOW).falls).toBe(undefined);
+  expect(stageOf(null, good, NOW).falls).toBe(undefined);
+  const page = stagesPage('odykyi', { at, stages, axes, products: [product('a.example', 30, 9, { falls: { by: '2027-01-08', why: ['<b>red</b>'] } })] });
+  expect(page).toContain('Falls by 8 Jan 2027: &lt;b&gt;red&lt;/b&gt;');
+});
+
 test('what is not proven stays low, and says why', () => {
   expect(stageOf(null, good, NOW)).toEqual({ stage: 'discovery', chase: 'validation', next: ['Nobody counts its visitors'] });
   expect(stageOf(u(), { ...good, holds: null, held: null }, NOW)).toEqual({ stage: 'validation', chase: 'introduction', next: ['Not known if it holds up'] });
