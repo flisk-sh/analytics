@@ -58,7 +58,7 @@
     "workflow-permissions": "block",
     "workflow-timeouts": "block",
     "wrangler-observability": "report",
-    "mcp-server": "report",
+    "mcp-server": "block",
     "os-command-path": "report",
     "js-regex-backtracking": "report",
     "directory-policy": "report",
