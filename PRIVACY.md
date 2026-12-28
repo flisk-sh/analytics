@@ -113,9 +113,9 @@ The same numbers are added up in our database, and these sums are kept:
 
 - `cli_weeks`: for each week, the healthy stacks of everybody together and how many computers sent a number. Only the people who run Flisk see it ([ADR 0023](docs/adr/0023-the-weekly-totals-of-the-cli-are-kept.md))
 
-### The level of Flisk's own products
+### The stage of Flisk's own products
 
-- `level_days`: for each of Flisk's own websites and each day, its level, how many people came in the 30 days before and on how many days, and if the site works. These are sums, with nothing about any visitor. They are kept, and only the people who run Flisk see them ([ADR 0026](docs/adr/0026-the-level-of-each-day-is-kept.md))
+- `stage_days`: for each of Flisk's own websites and each day, its stage, how many people came in the 30 days before and on how many days, and if the site works. These are sums, with nothing about any visitor. They are kept, and only the people who run Flisk see them ([ADR 0026](docs/adr/0026-the-stage-of-each-day-is-kept.md))
 
 ## Cookies
 

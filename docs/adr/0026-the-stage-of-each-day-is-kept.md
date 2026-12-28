@@ -1,26 +1,26 @@
-# The level of each day is kept
+# The stage of each day is kept
 
-Status: accepted, December 28, 2026. The owner asked why the levels are not stored in the Cloudflare database we have. Changes
+Status: accepted, December 28, 2026. The owner asked why the stages are not stored in the Cloudflare database we have. Changes
 [ADR 0024](0024-the-level-of-every-product-is-worked-out-here.md), which left it out.
 
-The level of today can be worked out again at any time. The level of last month can't: GEL's file only knows how healthy a product is now, and Cloudflare deletes visits
+The stage of today can be worked out again at any time. The stage of last month can't: GEL's file only knows how healthy a product is now, and Cloudflare deletes visits
 after three months. So nobody could show that a product climbed.
 
-- **One row for a product and a day**, in the D1 table `level_days`: the level, the people and days of 30 days, and if it held up. The rows are kept for good. They are sums, with
+- **One row for a product and a day**, in the D1 table `stage_days`: the stage, the people and days of 30 days, and if it held up. The rows are kept for good. They are sums, with
   nothing about a visitor.
 - **The first request of `/api/issues` each day saves it.** GEL asks that address several times a day. The account has few cron triggers, and
   old clicks are deleted in the same way, with the first click of a day.
-- **`/levels` and `GET /api/levels` show what moved** in the last 90 days: which product climbed or fell, from where to where, and when.
-- **When the database doesn't answer**, the page still shows the levels of today, without what moved.
+- **`/stages` and `GET /api/stages` show what moved** in the last 90 days: which product climbed or fell, from where to where, and when.
+- **When the database doesn't answer**, the page still shows the stages of today, without what moved.
 
 ## The parts, and where they live
 
 | Part | Where |
 | --- | --- |
 | Scanner: does it work, what does it lack | Site watch in flisk-sh/gel, every 6 hours |
-| Database | Analytics Engine for visits, D1 for the level of each day |
-| Backend | `GET /api/levels` in this Worker |
-| Frontend | `/levels` in this Worker |
+| Database | Analytics Engine for visits, D1 for the stage of each day |
+| Backend | `GET /api/stages` in this Worker |
+| Frontend | `/stages` in this Worker |
 
 ## Cost
 

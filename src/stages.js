@@ -1,14 +1,14 @@
-// /levels and /api/levels: on which rung every product stands, and what it chases next (docs/adr/0025, flisk-sh/gel ADR 0114).
-// Only for Flisk's own people. GEL publishes the ladder and whether a product holds up; the visitors are counted here and never leave.
+// /stages and /api/stages: in which stage every product is, and what it chases next (docs/adr/0025, flisk-sh/gel ADR 0114).
+// Only for Flisk's own people. GEL publishes the stages and whether a product holds up; the visitors are counted here and never leave.
 import { fmt } from './limits.js';
-import { levelsChart } from './levels-chart.js';
+import { stagesChart } from './stages-chart.js';
 import { isOrg } from './org.js';
 import { DATASET, cached, runSql, validDomain, visitorsSql } from './stats.js';
 import { esc, layout, shell } from './ui.js';
 
 const HEALTH = 'https://raw.githubusercontent.com/flisk-sh/gel/site-watch/site-health.json';
 const DAY = 86400_000;
-/** A level falls after this long below its line, so one bad day changes nothing. */
+/** A stage falls after this long below its line, so one bad day changes nothing. */
 export const GRACE_DAYS = 14;
 const OLD_HEALTH = 2 * DAY; // GEL writes every 6 hours; older than this it says nothing about now
 
@@ -59,18 +59,18 @@ export async function finished(domains, sites, now, sql) {
 }
 
 const whole = (v) => v === undefined || (Number.isInteger(v) && v > 0);
-/** Pure: the ladder of site-health.json, lowest rung first. A ladder that cannot be read gives no levels, because they could be wrong. */
-export function ladderOf(health) {
-  const ladder = health?.ladder;
-  const fine = Array.isArray(ladder) && ladder.length > 1 && ladder.every((l) => /^[a-z]{3,20}$/.test(l?.key) && typeof l.name === 'string' && typeof l.means === 'string' && l.needs && ['people', 'days', 'week', 'weeks'].every((k) => whole(l.needs[k])) && !((l.needs.week || l.needs.finished) && !(l.needs.weeks <= 4)));
-  if (!fine) throw new Error("GEL's site-health.json has no ladder");
-  return ladder;
+/** Pure: the product stages of site-health.json, the first one first. A list that cannot be read gives none, because they could be wrong. */
+export function stagesOf(health) {
+  const stages = health?.stages;
+  const fine = Array.isArray(stages) && stages.length > 1 && stages.every((l) => /^[a-z]{3,20}$/.test(l?.key) && typeof l.name === 'string' && typeof l.means === 'string' && l.needs && ['people', 'days', 'week', 'weeks'].every((k) => whole(l.needs[k])) && !((l.needs.week || l.needs.finished) && !(l.needs.weeks <= 4)));
+  if (!fine) throw new Error("GEL's site-health.json has no stages");
+  return stages;
 }
 
 const holding = (h, now) => Boolean(h?.holds || (h?.held && now - Date.parse(h.held) <= GRACE_DAYS * DAY));
-const EITHER = [0, 1]; // now, or two weeks ago: a level falls only when both are below its line
+const EITHER = [0, 1]; // now, or two weeks ago: a stage falls only when both are below its line
 
-/** Pure: what a product lacks for one rung, first the thing that takes the longest. */
+/** Pure: what a product lacks for one stage, first the thing that takes the longest. */
 function lacking(needs, u, h, now, done) {
   const all = (list, i, n) => list.slice(i * (GRACE_DAYS / 7), i * (GRACE_DAYS / 7) + needs.weeks).every((v) => v >= n);
   const good = (list, n) => list.slice(0, needs.weeks).filter((v) => v >= n).length;
@@ -85,39 +85,39 @@ function lacking(needs, u, h, now, done) {
 }
 
 /**
- * Pure: one product → { level, chase, next }: its rung, the rung it chases (null at the top) and what is missing for that one. `u` is an entry of use(), or null
+ * Pure: one product → { stage, chase, next }: its stage, the one it chases (null in the last) and what is missing for that one. `u` is an entry of use(), or null
  * where no visitor is counted; `h` one of site-health.json; `done` an entry of finished(), or nothing where the product does not say what finished is.
  */
-export function levelOf(ladder, u, h, now, done) {
-  for (let i = 1; i < ladder.length; i++) {
-    const next = lacking(ladder[i].needs, u, h, now, done);
-    if (next.length) return { level: ladder[i - 1].key, chase: ladder[i].key, next };
+export function stageOf(stages, u, h, now, done) {
+  for (let i = 1; i < stages.length; i++) {
+    const next = lacking(stages[i].needs, u, h, now, done);
+    if (next.length) return { stage: stages[i - 1].key, chase: stages[i].key, next };
   }
-  return { level: ladder.at(-1).key, chase: null, next: [] };
+  return { stage: stages.at(-1).key, chase: null, next: [] };
 }
 
 /**
- * Everything the page and its chart show, and the answer of GET /api/levels: { at, ladder, axes, products }, best product first. A product is
- * { site, repo, level, chase, next, people, days, weeks, finished, what, holds, ends, over, lacks }: `people` and `days` of 30 days and `weeks`, newest first, are null
+ * Everything the page and its chart show, and the answer of GET /api/stages: { at, stages, axes, products }, best product first. A product is
+ * { site, repo, stage, chase, next, people, days, weeks, finished, what, holds, ends, over, lacks }: `people` and `days` of 30 days and `weeks`, newest first, are null
  * where nobody counts; `finished` is per week too; `ends` is the last day of a try (GEL ADR 0109). Without GEL's file nothing is known to hold up, so there is no list.
  */
-export async function levels(env, domains, { sql = (q) => runSql(env, q), cache = globalThis.caches?.default, fetchImpl = fetch, now = Date.now() } = {}) {
-  return cached(cache, `levels/4/${domains.length}`, 3600, async () => {
+export async function productStages(env, domains, { sql = (q) => runSql(env, q), cache = globalThis.caches?.default, fetchImpl = fetch, now = Date.now() } = {}) {
+  return cached(cache, `stages/1/${domains.length}`, 3600, async () => {
     const res = await fetchImpl(HEALTH, { signal: AbortSignal.timeout(8000) });
     if (!res.ok) throw new Error(`GEL's site-health.json answered ${res.status}`);
     const health = await res.json();
     if (!(now - Date.parse(health.at) <= OLD_HEALTH)) throw new Error(`GEL's site-health.json is from ${String(health.at).slice(0, 30)}`);
-    const ladder = ladderOf(health), rung = (key) => ladder.findIndex((l) => l.key === key), silver = ladder.findIndex((l) => l.needs.holds);
+    const stages = stagesOf(health), order = (key) => stages.findIndex((l) => l.key === key), works = stages.findIndex((l) => l.needs.holds);
     const known = domains.filter((d) => Object.hasOwn(health.sites, d));
     const [used, did] = await Promise.all([use(known, now, sql), finished(known, health.sites, now, sql)]);
     const products = Object.entries(health.sites).map(([site, h]) => {
       const u = used.get(site) ?? null;
-      const done = did.get(site), is = levelOf(ladder, u, h, now, done);
-      const ends = rung(is.level) < silver && /^\d{4}-\d\d-\d\d$/.test(h.ends) ? h.ends : null;
+      const done = did.get(site), is = stageOf(stages, u, h, now, done);
+      const ends = order(is.stage) < works && /^\d{4}-\d\d-\d\d$/.test(h.ends) ? h.ends : null;
       return { site, repo: h.repo, ...is, people: u && u.month[0], days: u && u.days[0], weeks: u && u.weeks.slice(0, 4), finished: done?.slice(0, 4) ?? null, what: done ? String(h.finished.what ?? '').slice(0, 80) : '', holds: holding(h, now), ends, over: ends !== null && ends < new Date(now).toISOString().slice(0, 10), lacks: h.lacks ?? [] };
     });
-    products.sort((a, b) => rung(b.level) - rung(a.level) || (b.people ?? -1) - (a.people ?? -1) || (a.site < b.site ? -1 : 1));
-    return { at: health.at, ladder, axes: { x: { field: 'people', label: 'People in 30 days', scale: 'log' }, y: { field: 'days', label: 'Days with a visitor, of 30', scale: 'linear' } }, products };
+    products.sort((a, b) => order(b.stage) - order(a.stage) || (b.people ?? -1) - (a.people ?? -1) || (a.site < b.site ? -1 : 1));
+    return { at: health.at, stages, axes: { x: { field: 'people', label: 'People in 30 days', scale: 'log' }, y: { field: 'days', label: 'Days with a visitor, of 30', scale: 'linear' } }, products };
   });
 }
 
@@ -129,22 +129,22 @@ const day = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day:
 const row = (r) => `<tr id="${esc(r.site)}"><th scope="row"><a href="https://${esc(r.site)}">${esc(r.site)}</a>${r.ends ? `<small>${r.over ? 'The try is over: keep it or retire it?' : `Try until ${day(r.ends)}`}</small>` : ''}</th><td class="n" data-l="People, 30 days">${r.people === null ? 'not counted' : `${fmt(r.people)}<small>on ${r.days} days</small>`}</td><td class="n" data-l="People, last 7 days">${r.weeks === null ? 'not counted' : fmt(r.weeks[0])}${r.finished === null ? '' : `<small>${fmt(r.finished[0])} finished</small>`}</td><td class="n nx" data-l="Missing">${r.next.map(esc).join('<br>')}${r.what ? `<small>Finished: ${esc(r.what)}</small>` : ''}${r.lacks.length ? `<small>GEL will add: ${esc(r.lacks.join(', '))}</small>` : ''}</td></tr>`;
 
 // What moved: a product that climbed or fell in the last 90 days (docs/adr/0026).
-function moved({ ladder, since, moves = [] }) {
+function moved({ stages, since, moves = [] }) {
   if (!since) return '';
-  const at = (key) => ladder.findIndex((l) => l.key === key), name = (key) => esc(ladder[at(key)]?.name ?? key);
+  const at = (key) => stages.findIndex((l) => l.key === key), name = (key) => esc(stages[at(key)]?.name ?? key);
   const list = moves.map((m) => `<li><b>${esc(m.site)}</b> ${at(m.to) > at(m.from) ? 'climbed' : 'fell'} from ${name(m.from).toLowerCase()} to ${name(m.to).toLowerCase()}<small>${day(m.day)}</small></li>`).join('');
   return `<section class="logs"><header class="tabs ltabs"><h2 class="ht">What moved</h2><span class="hl m">Since ${day(since)}</span></header>${list ? `<ul class="lvm">${list}</ul>` : '<div class="empty">Nothing has moved yet.</div>'}</section>`;
 }
 
-export function levelsPage(login, data) {
-  const of = (key) => data.products.filter((r) => r.level === key);
+export function stagesPage(login, data) {
+  const of = (key) => data.products.filter((r) => r.stage === key);
   const part = ({ key, name, means }, next) => {
     const rows = of(key);
     return `<section class="logs"><header class="tabs ltabs"><h2 class="ht">${esc(name)}</h2><span class="hl m">${esc(means)}</span></header>${rows.length ? `<div class="lvw"><table class="lvt"><thead><tr><th scope="col">Product</th><th scope="col" class="n">People, 30 days</th><th scope="col" class="n">Last 7 days</th><th scope="col">${next ? `Chases ${esc(next.toLowerCase())}. Still missing` : 'Nothing is missing'}</th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>` : '<div class="empty">None yet.</div>'}</section>`;
   };
-  const down = data ? [...data.ladder].reverse() : [];
-  const numbers = !data ? '<section class="logs"><div class="empty">Could not load the levels. Reload in a minute.</div></section>'
-    : `<section class="logs"><header class="tabs ltabs"><h2 class="ht">All ${data.products.length} live products</h2></header><div class="lvk">${down.map((l) => `<p><b>${of(l.key).length}</b><span>${esc(l.name)}</span></p>`).join('')}</div>${levelsChart(data)}</section>${moved(data)}${down.map((l, i) => part(l, down[i - 1]?.name)).join('')}`; // from the top: the rung before is the one to chase
-  const inner = `<div class="ph"><div><div class="m" style="color:var(--dim);margin-bottom:10px">Growth / Analytics</div><h1>Levels</h1><p class="sub">Where every product stands, and what it chases next. A level is earned by numbers, and nobody types it in.</p></div></div>${numbers}<p class="lvn">It holds up when the site works, the default branch is green, and at most 10% of the commits had a red run. A level falls after two weeks below its line. A product below silver has 60 days; to try longer, set "ends" in its docs/gel.json to a day at most 60 days away. An agent reads the same data at GET /api/levels.</p>`;
-  return layout('Levels · Flisk Analytics', shell(login, '', inner, '/levels', { own: true }), '', CSS);
+  const down = data ? [...data.stages].reverse() : [];
+  const numbers = !data ? '<section class="logs"><div class="empty">Could not load the stages. Reload in a minute.</div></section>'
+    : `<section class="logs"><header class="tabs ltabs"><h2 class="ht">All ${data.products.length} live products</h2></header><div class="lvk">${down.map((l) => `<p><b>${of(l.key).length}</b><span>${esc(l.name)}</span></p>`).join('')}</div>${stagesChart(data)}</section>${moved(data)}${down.map((l, i) => part(l, down[i - 1]?.name)).join('')}`; // from the last one: the one before is the one to chase
+  const inner = `<div class="ph"><div><div class="m" style="color:var(--dim);margin-bottom:10px">Growth / Analytics</div><h1>Product stages</h1><p class="sub">Where every product stands, and what it chases next. A stage is earned by numbers, and nobody types it in.</p></div></div>${numbers}<p class="lvn">It holds up when the site works, the default branch is green, and at most 10% of the commits had a red run. A stage falls after two weeks below its line. A product before introduction has 60 days; to try longer, set "ends" in its docs/gel.json to a day at most 60 days away. An agent reads the same data at GET /api/stages.</p>`;
+  return layout('Product stages · Flisk Analytics', shell(login, '', inner, '/stages', { own: true }), '', CSS);
 }
