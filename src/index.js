@@ -101,7 +101,11 @@ export async function handle(request, env, opts = {}) {
   return res;
 }
 
-const limited = (e) => json(429, { code: 'daily_limit', error: e.message, hint: 'Wait until 00:00 UTC, then try again.' });
+function limited(e, asked) {
+  const res = json(429, { code: 'daily_limit', error: e.message, hint: 'Wait until 00:00 UTC, then try again.' });
+  res.headers.set('retry-after', String(Math.ceil((864e5 - (asked % 864e5)) / 1000)));
+  return res;
+}
 // Answers that read numbers. /api/sites is not here: past the limit it still lists the sites, without numbers.
 const READS = new Set(['/api/stats', '/api/clicks', '/api/heatmap', '/api/endowment', '/api/stuck', '/api/logs', '/api/search', '/api/visitors']);
 
@@ -242,7 +246,8 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   const free = onList(env, login); // Flisk's own people have no personal limits
   reads.login = login;
   if (READS.has(path) && method === 'GET') {
-    try { await checkReads(env, login); } catch (e) { if (e instanceof LimitError) return limited(e); throw e; }
+    const asked = Date.now();
+    try { await checkReads(env, login); } catch (e) { if (e instanceof LimitError) return limited(e, asked); throw e; }
   }
   // The owner's own visits to their sites are not counted: mark this IP and browser as theirs for the day (see isOwnVisit).
   if (session && !isApi && method === 'GET') {

@@ -3,7 +3,7 @@
 const site = { name: 'site', in: 'query', required: true, description: 'A domain from GET /api/sites, like flisk.sh', schema: { type: 'string' } };
 const error = { description: 'An error: error (a sentence), code (stable, machine-readable) and hint (what to do next)', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } };
 const ok = (description) => ({ description, content: { 'application/json': { schema: { type: 'object' } } } });
-const daily = { ...error, description: `${error.description}. Your daily limit of reads is used up; it starts again at 00:00 UTC` };
+const daily = { ...error, description: `${error.description}. Your daily limit of reads is used up; it starts again at 00:00 UTC`, headers: { 'Retry-After': { description: 'Seconds to wait.', schema: { type: 'integer' } } } };
 const common = { 401: error, 404: error, 429: daily, 502: error };
 
 export function openapi(origin) {
