@@ -1,41 +1,63 @@
-// /levels: gold, silver or experiment for every product (docs/adr/0024).
+// /levels: the rung of every product, and the chart drawn from it (docs/adr/0024 and 0025).
 import { expect, test } from 'bun:test';
 import { auth } from '../src/auth.js';
 import { handle } from '../src/index.js';
-import { finished, levelOf, levels, levelsPage, use } from '../src/levels.js';
+import { names, points } from '../src/levels-chart.js';
+import { finished, ladderOf, levelOf as rungOf, levels, levelsPage, use } from '../src/levels.js';
 import { fakeEnv, sqliteD1 } from './helpers.js';
 
 const NOW = Date.parse('2026-12-28T09:30:00Z');
 const at = '2026-12-28T06:00:00Z', good = { repo: 'flisk-sh/x', holds: true, why: [], held: at, lacks: [] };
+// The ladder as GEL publishes it.
+const ladder = [
+  { key: 'hypothesis', name: 'Hypothesis', means: 'Not tried yet.', needs: {} },
+  { key: 'experiment', name: 'Experiment', means: 'A few try it.', needs: { people: 5 } },
+  { key: 'silver', name: 'Silver', means: 'It works.', needs: { people: 10, days: 8, holds: true } },
+  { key: 'candidate', name: 'Gold candidate', means: 'Used every week.', needs: { week: 25, weeks: 4, holds: true } },
+  { key: 'gold', name: 'Gold', means: 'They finish.', needs: { finished: true, weeks: 4, holds: true } },
+];
+const levelOf = (...rest) => rungOf(ladder, ...rest);
 const days = (n) => new Date(NOW - n * 864e5).toISOString();
 const u = (over) => ({ weeks: [30, 30, 30, 30, 0, 0], month: [100, 0], days: [28, 0], ...over });
 
 test('gold needs people every week, finished jobs and health', () => {
-  expect(levelOf(u(), good, NOW, [2, 1, 5, 1, 0, 0])).toEqual({ level: 'gold', next: [] });
-  expect(levelOf(u(), good, NOW, [2, 0, 5, 1, 0, 0])).toEqual({ level: 'silver', near: true, next: ['Somebody who finished in each of 4 weeks (now 3 of 4)'] });
-  expect(levelOf(u(), good, NOW)).toEqual({ level: 'silver', near: true, next: ['A count of people who finished what they came for'] });
-  expect(levelOf(u({ weeks: [30, 24, 30, 30, 0, 0] }), good, NOW)).toMatchObject({ level: 'silver', near: false, next: ['25 people in each of 4 weeks (now 3 of 4)', 'A count of people who finished what they came for'] });
+  expect(levelOf(u(), good, NOW, [2, 1, 5, 1, 0, 0])).toEqual({ level: 'gold', chase: null, next: [] });
+  expect(levelOf(u(), good, NOW, [2, 0, 5, 1, 0, 0])).toEqual({ level: 'candidate', chase: 'gold', next: ['Somebody who finished in each of 4 weeks (now 3 of 4)'] });
+  expect(levelOf(u(), good, NOW)).toEqual({ level: 'candidate', chase: 'gold', next: ['A count of people who finished what they came for'] });
+});
+
+test('a product hears only of the next rung', () => {
+  expect(levelOf(u({ weeks: [30, 24, 30, 30, 0, 0] }), good, NOW)).toEqual({ level: 'silver', chase: 'candidate', next: ['25 people in each of 4 weeks (now 3 of 4)'] });
+  expect(levelOf(u({ weeks: [1, 0, 0, 0, 0, 0], month: [4, 0], days: [3, 0] }), good, NOW)).toEqual({ level: 'hypothesis', chase: 'experiment', next: ['5 people in a month (now 4)'] });
+  expect(levelOf(u({ weeks: [1, 0, 0, 0, 0, 0], month: [5, 0], days: [3, 0] }), good, NOW)).toEqual({ level: 'experiment', chase: 'silver', next: ['10 people on 8 days in a month (now 5 on 3)'] });
 });
 
 test('silver needs 10 people on 8 days, so one busy day is not enough', () => {
   const few = { weeks: [0, 0, 0, 0, 0, 0] };
   expect(levelOf(u({ ...few, month: [10, 0], days: [8, 0] }), good, NOW).level).toBe('silver');
-  expect(levelOf(u({ ...few, month: [500, 0], days: [1, 0] }), good, NOW)).toEqual({ level: 'experiment', next: ['10 people on 8 days in a month (now 500 on 1)'] });
+  expect(levelOf(u({ ...few, month: [500, 0], days: [1, 0] }), good, NOW)).toEqual({ level: 'experiment', chase: 'silver', next: ['10 people on 8 days in a month (now 500 on 1)'] });
 });
 
 test('a level falls after two weeks below its line, not at once', () => {
   const was = u({ weeks: [3, 3, 30, 30, 30, 30], month: [9, 100], days: [7, 28] });
   expect(levelOf(was, good, NOW, [0, 0, 1, 1, 1, 1]).level).toBe('gold');
-  expect(levelOf(was, good, NOW, [0, 0, 0, 1, 1, 1]).level).toBe('silver');
+  expect(levelOf(was, good, NOW, [0, 0, 0, 1, 1, 1]).level).toBe('candidate');
   expect(levelOf(u({ weeks: [3, 3, 3, 30, 30, 30], month: [9, 9], days: [7, 7] }), good, NOW).level).toBe('experiment');
   const red = (held) => ({ ...good, holds: false, why: ['the default branch is red'], held });
-  expect(levelOf(u(), red(days(13)), NOW).level).toBe('silver');
-  expect(levelOf(u(), red(days(15)), NOW)).toEqual({ level: 'experiment', next: ['the default branch is red'] });
+  expect(levelOf(u(), red(days(13)), NOW).level).toBe('candidate');
+  expect(levelOf(u(), red(days(15)), NOW)).toEqual({ level: 'experiment', chase: 'silver', next: ['the default branch is red'] });
 });
 
-test('what is not proven is an experiment', () => {
-  expect(levelOf(null, good, NOW)).toEqual({ level: 'experiment', next: ['Nobody counts its visitors'] });
-  expect(levelOf(u(), { ...good, holds: null, held: null }, NOW)).toEqual({ level: 'experiment', next: ['Not known if it holds up'] });
+test('what is not proven stays low, and says why', () => {
+  expect(levelOf(null, good, NOW)).toEqual({ level: 'hypothesis', chase: 'experiment', next: ['Nobody counts its visitors'] });
+  expect(levelOf(u(), { ...good, holds: null, held: null }, NOW)).toEqual({ level: 'experiment', chase: 'silver', next: ['Not known if it holds up'] });
+});
+
+test('the lines are those of the file, and a file without a ladder gives no levels', () => {
+  const moved = ladder.map((l) => (l.key === 'experiment' ? { ...l, needs: { people: 50 } } : l));
+  expect(rungOf(moved, u({ month: [40, 0] }), good, NOW)).toMatchObject({ level: 'hypothesis', next: ['50 people in a month (now 40)'] });
+  expect(ladderOf({ ladder })).toBe(ladder);
+  for (const bad of [undefined, [], [ladder[0]], [ladder[0], { ...ladder[1], needs: { people: '5' } }], [ladder[0], { ...ladder[3], needs: { week: 25, weeks: 9 } }], [ladder[0], { ...ladder[4], needs: { finished: true } }], [ladder[0], { ...ladder[1], key: '"><b>' }]]) expect(() => ladderOf({ ladder: bad })).toThrow('no ladder');
 });
 
 test('six weeks, two months and their days are asked for all sites at once, up to midnight', async () => {
@@ -70,32 +92,33 @@ test('finished can be a page of the site itself, and only a pageview of it count
   expect(asked.join()).not.toContain('1=1');
 });
 
-const file = { at, sites: { 'maps.flisk.si': good, 'ship.flisk.si': { ...good, lacks: ['og:image'] }, 'os.flisk.si': { ...good, holds: false, why: ['<b>red</b>'], held: null } } };
+const file = { at, ladder, sites: { 'maps.flisk.si': good, 'ship.flisk.si': { ...good, lacks: ['og:image'] }, 'os.flisk.si': { ...good, holds: false, why: ['<b>red</b>'], held: null } } };
 const read = (body, status = 200) => levels(fakeEnv(), ['maps.flisk.si', 'os.flisk.si', 'mine.example'], { now: NOW, cache: null, fetchImpl: async () => new Response(JSON.stringify(body), { status }), sql: async (q) => [{ site: 'maps.flisk.si', v: 30 }, { site: 'os.flisk.si', v: 40 }] });
 
 test('the list has every live product, best first, and only the ones GEL names', async () => {
   const data = await read(file);
-  expect(data.rows.map((r) => [r.site, r.level, r.month])).toEqual([['maps.flisk.si', 'silver', 30], ['os.flisk.si', 'experiment', 40], ['ship.flisk.si', 'experiment', null]]);
+  expect(data.products.map((r) => [r.site, r.level, r.chase, r.people])).toEqual([['maps.flisk.si', 'candidate', 'gold', 30], ['os.flisk.si', 'experiment', 'silver', 40], ['ship.flisk.si', 'hypothesis', 'experiment', null]]);
   const page = levelsPage('odykyi', data);
-  expect(page).toContain('Near gold');
+  expect(page).toContain('Chases gold. Still missing');
+  expect(page).toContain('<tr id="maps.flisk.si">');
   expect(page).toContain('GEL will add: og:image');
   expect(page).toContain('&lt;b&gt;red');
   expect(page).not.toContain('<b>red');
 });
 
 test('an experiment shows until when it is tried, and asks after that day', async () => {
-  const with_ = async (ends) => read({ at, sites: { 'os.flisk.si': { ...file.sites['os.flisk.si'], ends }, 'maps.flisk.si': { ...good, ends } } });
+  const with_ = async (ends) => read({ at, ladder, sites: { 'os.flisk.si': { ...file.sites['os.flisk.si'], ends }, 'maps.flisk.si': { ...good, ends } } });
   const page = async (ends) => levelsPage('odykyi', await with_(ends));
-  expect((await with_('2027-02-26')).rows.map((r) => [r.site, r.ends, r.over])).toEqual([['maps.flisk.si', null, false], ['os.flisk.si', '2027-02-26', false]]);
+  expect((await with_('2027-02-26')).products.map((r) => [r.site, r.ends, r.over])).toEqual([['maps.flisk.si', null, false], ['os.flisk.si', '2027-02-26', false]]);
   expect(await page('2027-02-26')).toContain('Try until 26 Feb 2027');
-  expect((await with_('2026-12-28')).rows[1].over).toBe(false);
+  expect((await with_('2026-12-28')).products[1].over).toBe(false);
   expect(await page('2026-12-27')).toContain('The try is over: keep it or retire it?');
   for (const none of [undefined, '<b>', null]) expect(await page(none)).not.toContain('Try until');
 });
 
 test('the page says what finished is and how many did', async () => {
-  const data = await read({ at, sites: { 'maps.flisk.si': { ...good, finished: { what: 'Found a <place>', event: ['route'], click: [] } } } });
-  expect(data.rows[0]).toMatchObject({ level: 'gold', done: 30 });
+  const data = await read({ at, ladder, sites: { 'maps.flisk.si': { ...good, finished: { what: 'Found a <place>', event: ['route'], click: [] } } } });
+  expect(data.products[0]).toMatchObject({ level: 'gold', chase: null, finished: [30, 30, 30, 30] });
   const page = levelsPage('odykyi', data);
   expect(page).toContain('30 finished');
   expect(page).toContain('Finished: Found a &lt;place&gt;');
@@ -107,9 +130,40 @@ test('an old or missing file gives no levels instead of wrong ones', async () =>
   expect(levelsPage('odykyi', null)).toContain('Could not load the levels');
 });
 
-test("only Flisk's own people see the page", async () => {
+const product = (site, people, d, over) => ({ site, repo: 'flisk-sh/x', level: 'silver', chase: 'candidate', next: ['more'], people, days: d, weeks: [1, 1, 1, 1], finished: null, what: '', holds: true, ends: null, over: false, lacks: [], ...over });
+const axes = { x: { field: 'people', label: 'People in 30 days', scale: 'log' }, y: { field: 'days', label: 'Days with a visitor, of 30', scale: 'linear' } };
+
+test('the chart has one point per counted product, where its numbers put it', () => {
+  const products = [product('a.example', 300, 30), product('b.example', 10, 8), product('c.example', 10, 8), product('d.example', 0, 0), product('e.example', null, null)];
+  const { dots, x, y } = points({ products });
+  expect(dots.map((d) => d.p.site)).toEqual(['a.example', 'b.example', 'c.example', 'd.example']);
+  expect([dots[1].x, dots[1].y]).toEqual([x(10), y(8)]);
+  expect([dots[2].x - dots[1].x, dots[2].y]).toEqual([14, y(8)]); // the same numbers: side by side, none hidden
+  expect(dots[0].x > dots[1].x && dots[0].y < dots[1].y).toBe(true);
+  const page = levelsPage('odykyi', { at, ladder, axes, products });
+  expect(page.match(/<a href="#[a-d]\.example" aria-label/g).length).toBe(4);
+  expect(page).toContain('a.example: Silver. 300 people on 30 days. Chases gold candidate: more.');
+  expect(page).toContain('1 product is not on the chart');
+});
+
+test('a name on the chart covers no other name and no point', () => {
+  const { dots } = points({ products: Array.from({ length: 40 }, (_, i) => product(`product-${i}.example`, 5 + (i % 9), 5 + (i % 7))) });
+  const boxes = names(dots).map((l) => { const w = l.p.site.length * 6.8, from = l.side === 'start' ? l.x : l.side === 'end' ? l.x - w : l.x - w / 2; return [from, l.y - 9, from + w, l.y + 3]; });
+  const over = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  expect(boxes.length).toBeGreaterThan(3);
+  boxes.forEach((a, i) => { expect(boxes.some((b, j) => j !== i && over(a, b))).toBe(false); expect(dots.some((d) => over(a, [d.x - 6, d.y - 6, d.x + 6, d.y + 6]))).toBe(false); });
+});
+
+test('a product that does not hold up is an empty circle, and its reason cannot become markup', () => {
+  const page = levelsPage('odykyi', { at, ladder, axes, products: [product('a.example', 30, 9, { holds: false, next: ['<b>red</b>'] })] });
+  expect(page).toContain('It does not hold up.');
+  expect(page).toMatch(/<circle [^>]*fill="none" stroke="#c9ced6"/);
+  expect(page).not.toContain('<b>red');
+});
+
+test("only Flisk's own people see the page and get the data", async () => {
   const env = fakeEnv({ DB: sqliteD1(), OPEN_SIGN_IN: '1' });
-  const as = async (login) => handle(new Request('https://analytics.flisk.si/levels', { headers: login ? { cookie: (await auth.cookie(env, { login, id: 1 })).split(';')[0] } : {} }), env);
+  const as = async (login, path = '/levels') => handle(new Request(`https://analytics.flisk.si${path}`, { headers: login ? { cookie: (await auth.cookie(env, { login, id: 1 })).split(';')[0] } : {} }), env);
   const was = globalThis.fetch;
   globalThis.fetch = async (url) => (String(url).includes('site-health.json') ? new Response(JSON.stringify({ ...file, at: new Date().toISOString() })) : new Response(JSON.stringify({ data: [] })));
   try {
@@ -118,5 +172,9 @@ test("only Flisk's own people see the page", async () => {
     expect(await own.text()).toContain('os.flisk.si');
     for (const login of ['ada', undefined]) expect(await (await as(login)).text()).not.toContain('os.flisk.si');
     expect((await as('ada')).status).toBe(404);
+    const api = await as('odykyi', '/api/levels');
+    expect(Object.keys(await api.json())).toEqual(['at', 'ladder', 'axes', 'products']);
+    expect((await as('ada', '/api/levels')).status).toBe(403);
+    expect((await as(undefined, '/api/levels')).status).toBe(401);
   } finally { globalThis.fetch = was; }
 });

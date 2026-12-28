@@ -55,6 +55,8 @@ export function openapi(origin) {
         security: [], parameters: [], responses: { 200: ok('{ at, days, lastStored, quietHours, issues: [{ id, site, code, what, path, people?, times?, last }] }'), 502: error } } },
       '/api/visitors': { get: { operationId: 'activeVisitors', summary: 'Active visitors (not open to keys)', description: 'Only for the people who run Flisk, signed in with a browser. An API key gets 403.',
         parameters: [], responses: { 200: ok('{ days, truncated, visitors }'), 403: error, ...common } } },
+      '/api/levels': { get: { operationId: 'levels', summary: 'The level of every Flisk product', description: 'Only for the people who run Flisk, signed in or with their key. Everything the chart on /levels is drawn from.',
+        parameters: [], responses: { 200: ok('{ at, ladder, axes, products }'), 403: error, ...common } } },
       '/api/logs': { get: { operationId: 'eventLog', summary: 'The newest events', description: 'Pageviews, link clicks and custom events of the last 7 days, newest first.', parameters: [site,
         { name: 'limit', in: 'query', description: 'How many events, at most 100', schema: { type: 'integer' } },
         { name: 'kind', in: 'query', description: 'pageview, click or event; empty for all', schema: { type: 'string' } }],

@@ -481,6 +481,15 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   // Who used the sites a lot, and what one of them did. Only for Flisk's own people (docs/adr/0009).
   if (path === '/cli-weeks' && method === 'GET' && free && session) return html(cliWeeksPage(login, await cliWeeks(env).catch((e) => { console.error('cli weeks failed', String(e?.message ?? e).slice(0, 200)); return null; })));
   if (path === '/levels' && method === 'GET' && free && session) return html(levelsPage(login, await levels(env, await listDomains(env, login)).catch((e) => { console.error('levels failed', String(e?.message ?? e).slice(0, 200)); return null; })));
+  if (path === '/api/levels' && method === 'GET') {
+    if (!free) return apiError(403, { code: 'not_open', error: 'this view is not open to you', hint: 'It is only for the people who run Flisk.' });
+    try {
+      return json(200, await levels(env, await listDomains(env, login)));
+    } catch (e) {
+      console.error('levels failed', String(e?.message ?? e).slice(0, 200));
+      return apiError(502, { code: 'levels_unavailable', error: 'levels unavailable', hint: 'Analytics Engine or the health file of GEL did not answer. Try again in a minute.' });
+    }
+  }
   if (path === '/visitors' && method === 'GET' && free && session) return html(visitorsPage(login));
   if (path === '/api/visitors' && method === 'GET') {
     if (!free || !session) return apiError(403, { code: 'not_open', error: 'this view is not open to you', hint: 'It is only for the people who run Flisk, signed in with a browser.' });
