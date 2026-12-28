@@ -4,7 +4,7 @@ import { addReads, checkReads, limit, LimitError } from './limits.js';
 import { isOrg } from './org.js';
 import { CORS, handleBeacon, markOwner, resetSitesCache } from './ingest.js';
 import { DEFAULT_PANELS, searchVisits, siteLogs, siteStats, sitesOverview, validDomain, stuckVisitors } from './stats.js';
-import { snippets, dashboardPage, dataPage, deletedPage, installPage, loginPage, messagePage, ignorePage, ignoredPage, newSitePage, removePage, sitesPage, tokensPage, visitorsPage } from './ui.js';
+import { snippets, dashboardPage, dataPage, deletedPage, installPage, loginPage, messagePage, ignorePage, ignoredPage, newSitePage, removePage, sitesPage, startPage, tokensPage, visitorsPage } from './ui.js';
 import { handleCliCount } from './cli-count.js';
 import { cliWeeks, cliWeeksPage } from './cli-weeks.js';
 import { keepStages, stageMoves } from './stage-days.js';
@@ -212,7 +212,10 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
     // Without the secret the cookie cannot be signed.
     if (!env.SESSION_SECRET) return refuse(503, 'This site is not set up for sign-in yet: the session secret is missing. An administrator has to set SESSION_SECRET.');
     if (!(await saveSignIn(env, { ...user, created: Date.parse(user.createdAt) }))) return refuse(403, OTHER_ACCOUNT);
-    return auth.finish(siteOf(env, request), user, pageAfter(next));
+    // Someone with no website yet goes to the first steps on the home page, not to the key page (ADR 0031).
+    const to = pageAfter(next);
+    const first = to === '/tokens' && !onList(env, user.login) && !(await listDomains(env, user.login)).length;
+    return auth.finish(siteOf(env, request), user, first ? '/' : to);
   }
   if (path === '/logout' && method === 'POST') {
     if (!auth.fromOurPages(request, siteOf(env, request))) return html(messagePage('Not allowed', 'Sign out from the cabinet.'), 403);
@@ -266,7 +269,8 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   }
 
   if (path === '/' && (method === 'GET' || method === 'HEAD')) {
-    const response = html(method === 'HEAD' ? null : sitesPage(login, free));
+    const first = method === 'GET' && !free && !(await listDomains(env, login)).length;
+    const response = html(method === 'HEAD' ? null : first ? startPage(login, (await listTokens(env, login)).length) : sitesPage(login, free));
     response.headers.append('vary', 'Cookie');
     return response;
   }
