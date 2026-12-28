@@ -65,12 +65,18 @@ export async function hiddenFilter(env, now = Date.now(), sql = null) {
       const { results: sites = [] } = rules.length ? await env.DB.prepare('SELECT domain, owner FROM sites').all() : { results: [] };
       hiddenRules = rules.map((r) => {
         const own = sites.filter((x) => x.owner === r.owner).map((x) => lit(x.domain));
-        return { own, cond: `NOT (index1 IN (${own.join(', ')}) AND blob4 = ${lit(r.country)} AND blob12 = ${lit(r.city)} AND blob6 = ${lit(r.os)} AND timestamp < toDateTime('${new Date(Number(r.before)).toISOString().slice(0, 19).replace('T', ' ')}'))` };
+        return { owner: r.owner, own, cond: `blob4 = ${lit(r.country)} AND blob12 = ${lit(r.city)} AND blob6 = ${lit(r.os)} AND timestamp < toDateTime('${new Date(Number(r.before)).toISOString().slice(0, 19).replace('T', ' ')}')` };
       }).filter((r) => r.own.length);
       hiddenAt = now;
     } catch { /* no table yet: hide nothing */ }
   }
-  return hiddenRules.filter((r) => sql === null || r.own.some((d) => sql.includes(d))).map((r) => r.cond).join(' AND ');
+  // Each owner's sites are written once, and only those the query names: Analytics Engine refuses a query over 10,000 characters.
+  const byOwner = new Map();
+  for (const r of hiddenRules) {
+    const own = sql === null ? r.own : r.own.filter((d) => sql.includes(d));
+    if (own.length) (byOwner.get(r.owner) ?? byOwner.set(r.owner, { own, conds: [] }).get(r.owner)).conds.push(r.cond);
+  }
+  return [...byOwner.values()].map(({ own, conds }) => `NOT (index1 IN (${own.join(', ')}) AND ${conds.length > 1 ? `(${conds.map((c) => `(${c})`).join(' OR ')})` : conds[0]})`).join(' AND ');
 }
 export const withHidden = (sql, cond) => (cond ? sql.replaceAll(`FROM ${DATASET} WHERE `, `FROM ${DATASET} WHERE ${cond} AND `) : sql);
 
