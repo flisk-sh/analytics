@@ -62,12 +62,12 @@ test('a domain that could break out of the SQL string is refused before any quer
   expect(asked).toBe(0);
 });
 
-test('the sites page asks for every site at once: one query each for the days and the total of this month and the month before, languages and served paths', async () => {
+test('the sites page asks for every site at once: one query each for the days and the total of this month and the month before, languages, served paths and bounces', async () => {
   const now = Date.now();
   let n = 0;
   const sql = async (q) => { n++; return [q.includes("<= NOW() - INTERVAL '30'") ? { site: 'flisk.sh', t: day(45, now), v: '2' } : { site: 'flisk.sh', t: day(0, now), v: '4' }]; };
   const out = await sitesOverview({}, ['flisk.sh', 'chat.flisk.si'], { sql, cache: fakeCache() });
-  expect(n).toBe(6); // not one per site
+  expect(n).toBe(7); // not one per site
   expect(out.find((s) => s.domain === 'flisk.sh')).toMatchObject({ total: 4, previous: 2, change: 100 });
   expect(out.find((s) => s.domain === 'chat.flisk.si')).toMatchObject({ total: 0, change: null });
   expect(out[0].days).toHaveLength(30);
@@ -236,4 +236,11 @@ test('landings: the SQL itself counts first pages, bounces and quiet visits righ
   expect(out.entries).toEqual({ visits: 4, one: 3, quiet: 1 });
   expect(out.panels.landings.map((x) => [x.k, x.v, x.one, x.quiet])).toEqual([['/', 4, 3, 1]]);
   expect(out.panels.arrivals.map((x) => [x.k, x.v, x.one, x.quiet])).toEqual([['GitHub', 2, 1, 0], ['Google', 2, 2, 1]]);
+});
+
+test('the sites list carries each site\'s bounce rate, and none for a site without visits', async () => {
+  const sql = async (q) => (q.includes('AS bounces') ? [{ site: 'a.com', sessions: 8, bounces: 6 }] : []);
+  const out = await sitesOverview({}, ['a.com', 'b.com'], { sql, cache: undefined });
+  const of = (d) => out.find((s) => s.domain === d);
+  expect([of('a.com').bounceRate, of('a.com').visits, of('b.com').bounceRate, of('b.com').visits]).toEqual([75, 8, null, 0]);
 });

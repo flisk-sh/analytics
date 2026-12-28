@@ -385,7 +385,7 @@ export async function sitesOverview(env, domains, { sql = (q) => runSql(env, q),
     const daily = (w) => sql(`SELECT index1 AS site, toStartOfInterval(timestamp, INTERVAL '1' DAY) AS t, COUNT(DISTINCT ${VISITOR}) AS v, MAX(timestamp) AS last FROM ${DATASET} WHERE index1 IN (${sites}) AND blob14 = '' AND ${w} GROUP BY site, t ORDER BY t`);
     const month = { n: 30 };
     const total30 = (w) => sql(visitorsSql(`FROM ${DATASET} WHERE index1 IN (${sites}) AND blob14 = '' AND ${w}`, { site: 'index1' }));
-    const [rows, oldRows, totals, oldTotals, langRows, pathRows] = await Promise.all([
+    const [rows, oldRows, totals, oldTotals, langRows, pathRows, bounceRows] = await Promise.all([
       daily(win(month)),
       daily(win(month, true)),
       total30(win(month)),
@@ -393,6 +393,8 @@ export async function sitesOverview(env, domains, { sql = (q) => runSql(env, q),
       // The languages are extra: if these two fail the cards still show without them.
       sql(visitorsSql(`FROM ${DATASET} WHERE index1 IN (${sites}) AND blob14 = '' AND blob16 != '' AND timestamp > NOW() - INTERVAL '30' DAY`, { site: 'index1', k: 'blob16' }, ' ORDER BY v DESC LIMIT 500')).catch(() => []),
       sql(`SELECT index1 AS site, blob1 AS k FROM ${DATASET} WHERE index1 IN (${sites}) AND blob14 = '' AND blob1 LIKE '/__/%' AND timestamp > NOW() - INTERVAL '30' DAY GROUP BY site, k LIMIT 500`).catch(() => []),
+      // The same visits and the same rule as a site's own page. Without it the cards show no bounce rate.
+      sql(`SELECT site, COUNT() AS sessions, SUM(IF(pv = 1, 1, 0)) AS bounces FROM (SELECT index1 AS site, blob9 AS sid, SUM(_sample_interval) AS pv FROM ${DATASET} WHERE index1 IN (${sites}) AND blob14 = '' AND ${win(month)} AND blob9 != '' GROUP BY site, sid) GROUP BY site`).catch(() => []),
     ]);
     const toAdd = languagesToAdd(langRows, pathRows);
     // The newest data point per site puts the most recently visited site first.
@@ -405,7 +407,11 @@ export async function sitesOverview(env, domains, { sql = (q) => runSql(env, q),
       const of = (list_) => num(list_.find((r) => r.site === domain)?.v);
       const before = of(oldTotals);
       const total = of(totals);
-      return { domain, name: siteName(domain), total, previous: before, change: before ? Math.round(((total - before) / before) * 100) : null, days, last: lastOf([...old, ...mine]), add: isOrg(domain) ? [] : toAdd.get(domain) || [] };
+      const b = bounceRows.find((r) => r.site === domain);
+      // A visit to an org page is one click on a link: a bounce rate would say nothing.
+      const visits = isOrg(domain) ? 0 : num(b?.sessions);
+      const bounceRate = visits ? Math.round((num(b.bounces) / visits) * 100) : null;
+      return { visits, bounceRate, domain, name: siteName(domain), total, previous: before, change: before ? Math.round(((total - before) / before) * 100) : null, days, last: lastOf([...old, ...mine]), add: isOrg(domain) ? [] : toAdd.get(domain) || [] };
     });
     // Most recently visited first; sites with no visits keep their alphabetical order at the end.
     return out.sort((a, b) => b.last - a.last);
