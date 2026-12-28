@@ -1,0 +1,32 @@
+# The level of every product is worked out here
+
+Status: accepted, December 28, 2026. The owner asked which products are gold and which are not, and accepted the levels in
+[GEL ADR 0102](https://github.com/flisk-sh/gel/blob/main/docs/adr/0102-a-level-is-earned-and-a-mistake-seen-twice-becomes-a-rule.md).
+
+A level needs who uses a product and whether it holds up. Visitor numbers are private, so they can't go to GEL, which is public. So the public
+half comes here.
+
+- **`/levels` shows every live product** as gold, silver or experiment, with what is missing for the next level. Only Flisk's own people see it,
+  in a browser. There is no API for it.
+- **GEL publishes whether each product holds up**, every 6 hours, in
+  [`site-health.json`](https://github.com/flisk-sh/gel/blob/site-watch/site-health.json). The page reads that file and nothing else from outside.
+- **Visitors are counted as everywhere here** ([ADR 0008](0008-a-person-who-comes-back-counts-once.md)), in whole days up to midnight UTC, pageviews only.
+- **A level falls after 14 days below its line.** Nothing is stored for that: the numbers of two weeks ago are counted again, and GEL's file keeps the
+  last day a product held up.
+- **A product whose visitors nobody counts is an experiment.** Not proven is not the same as bad, and the page says why.
+- **Gold is empty for now.** It also needs people who finish what they came for, and no product counts that yet (step 2 of GEL's decision). Who has the
+  people and the health already is "near gold".
+
+## Cost
+
+$0. Ten queries for all sites together, at most once an hour in each data centre, of 10,000 free ones a day.
+
+## Considered options
+
+- **GEL works it out and publishes the list.** Rejected: its files and run logs are public.
+- **Store the level every night.** Not now: it needs a timer and a table, and everything can be counted again for three months back.
+
+## Consequences
+
+- When GEL's file is missing or older than two days, the page says so and shows no levels, because they could be wrong.
+- Robots that look like people count until they are left out (ADR 0007). The rule "on 8 different days" keeps a single flood from making a product silver.

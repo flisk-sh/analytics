@@ -1,0 +1,94 @@
+// /levels: gold, silver or experiment for every product, from who uses it and whether it holds up (docs/adr/0024, flisk-sh/gel ADR 0102 and 0104).
+// Only for Flisk's own people. GEL publishes the public half, whether a product holds up; the visitors are counted here and never leave.
+import { fmt } from './limits.js';
+import { isOrg } from './org.js';
+import { DATASET, cached, runSql, validDomain, visitorsSql } from './stats.js';
+import { esc, layout, shell } from './ui.js';
+
+const HEALTH = 'https://raw.githubusercontent.com/flisk-sh/gel/site-watch/site-health.json';
+const DAY = 86400_000;
+export const GOLD = { people: 25, weeks: 4 };
+export const SILVER = { people: 10, days: 8 };
+/** A level falls after this long below its line, so one bad day changes nothing. */
+export const GRACE_DAYS = 14;
+const OLD_HEALTH = 2 * DAY; // GEL writes every 6 hours; older than this it says nothing about now
+
+const num = (v) => Math.round(Number(v) || 0);
+const at = (ms) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+const midnight = (now) => Math.floor(now / DAY) * DAY;
+
+/** Per site: `weeks`, the people of the last six weeks, newest first; `month` and `days`, the people and the days with a visit of 30 days, now and two weeks ago. */
+export async function use(domains, now, sql) {
+  const end = midnight(now), list = domains.filter((d) => validDomain(d) && !isOrg(d));
+  const out = new Map(list.map((d) => [d, { weeks: Array(6).fill(0), month: [0, 0], days: [0, 0] }]));
+  if (!list.length) return out;
+  const from = (a, b) => `FROM ${DATASET} WHERE index1 IN (${list.map((d) => `'${d}'`).join(', ')}) AND blob14 = '' AND timestamp >= toDateTime('${at(end - a * DAY)}') AND timestamp < toDateTime('${at(end - b * DAY)}')`;
+  const people = (a, b) => visitorsSql(from(a, b), { site: 'index1' }, ' LIMIT 1000');
+  const days = (a, b) => `SELECT index1 AS site, COUNT(DISTINCT toStartOfInterval(timestamp, INTERVAL '1' DAY)) AS v ${from(a, b)} GROUP BY site LIMIT 1000`;
+  const fill = async (q, put) => { for (const r of await sql(q)) { const u = out.get(r.site); if (u) put(u, num(r.v)); } };
+  await Promise.all([
+    ...[0, 1, 2, 3, 4, 5].map((i) => fill(people((i + 1) * 7, i * 7), (u, v) => { u.weeks[i] = v; })),
+    ...[0, 1].flatMap((i) => [
+      fill(people(30 + i * GRACE_DAYS, i * GRACE_DAYS), (u, v) => { u.month[i] = v; }),
+      fill(days(30 + i * GRACE_DAYS, i * GRACE_DAYS), (u, v) => { u.days[i] = v; }),
+    ]),
+  ]);
+  return out;
+}
+
+/**
+ * Pure: one product → { level, next }. `u` is an entry of use(), or null where no visitor is counted; `h` one of site-health.json. `next` says what
+ * is missing for the level above, first the thing that takes the longest. No product has a "finished" event yet, so gold needs `u.finished` too.
+ */
+export function levelOf(u, h, now) {
+  if (!u) return { level: 'experiment', next: ['Nobody counts its visitors'] };
+  const held = h?.holds || (h?.held && now - Date.parse(h.held) <= GRACE_DAYS * DAY);
+  const strong = (from) => u.weeks.slice(from, from + GOLD.weeks).every((n) => n >= GOLD.people);
+  const used = [0, 1].some((i) => u.month[i] >= SILVER.people && u.days[i] >= SILVER.days);
+  const many = strong(0) || strong(GRACE_DAYS / 7);
+  const health = held ? [] : h?.why?.length ? h.why : ['Not known if it holds up'];
+  if (held && many && u.finished) return { level: 'gold', next: [] };
+  if (held && used) {
+    const good = u.weeks.slice(0, GOLD.weeks).filter((n) => n >= GOLD.people).length;
+    return { level: 'silver', near: many, next: [!many && `${GOLD.people} people in each of ${GOLD.weeks} weeks (now ${good} of ${GOLD.weeks})`, !u.finished && 'A count of people who finished what they came for'].filter(Boolean) };
+  }
+  return { level: 'experiment', next: [...(used ? [] : [`${SILVER.people} people on ${SILVER.days} days in a month (now ${fmt(u.month[0])} on ${u.days[0]})`]), ...health] };
+}
+
+const ORDER = ['gold', 'silver', 'experiment'];
+/** Every live product, best first: { at, rows: [{ site, repo, level, near, next, lacks, month, week }] }. Without GEL's file nothing is known to hold up, so there is no list. */
+export async function levels(env, domains, { sql = (q) => runSql(env, q), cache = globalThis.caches?.default, fetchImpl = fetch, now = Date.now() } = {}) {
+  return cached(cache, `levels/1/${domains.length}`, 3600, async () => {
+    const res = await fetchImpl(HEALTH, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new Error(`GEL's site-health.json answered ${res.status}`);
+    const health = await res.json();
+    if (!(now - Date.parse(health.at) <= OLD_HEALTH)) throw new Error(`GEL's site-health.json is from ${String(health.at).slice(0, 30)}`);
+    const used = await use(domains.filter((d) => Object.hasOwn(health.sites, d)), now, sql);
+    const rows = Object.entries(health.sites).map(([site, h]) => {
+      const u = used.get(site) ?? null;
+      return { site, repo: h.repo, ...levelOf(u, h, now), lacks: h.lacks ?? [], month: u && u.month[0], week: u && u.weeks[0] };
+    });
+    rows.sort((a, b) => ORDER.indexOf(a.level) - ORDER.indexOf(b.level) || Number(b.near ?? 0) - Number(a.near ?? 0) || (b.month ?? -1) - (a.month ?? -1) || (a.site < b.site ? -1 : 1));
+    return { at: health.at, rows };
+  });
+}
+
+const CSS = `<style>.lvk{display:flex;gap:48px;flex-wrap:wrap;padding:22px}.lvk p{margin:0}.lvk b{display:block;font:800 34px/1.1 var(--serif);letter-spacing:-.03em}.lvk span,.lvt small{color:var(--dim)}
+.lvw{overflow-x:auto}.lvt{width:100%;border-collapse:collapse;font-size:13.5px}.lvt th,.lvt td{padding:10px 22px;border-top:1px solid var(--line);text-align:left;font-weight:400;vertical-align:top}.lvt thead th{color:var(--dim)}.lvt .n{text-align:right;font-variant-numeric:tabular-nums}.lvt td.nx{text-align:left}.lvt small{display:block}.lvt tbody th{font-weight:600}
+.lvn{padding:0 24px 24px;color:var(--dim);max-width:760px}@media (max-width:700px){.lvt,.lvt tbody,.lvt tr,.lvt th,.lvt td{display:block}.lvt thead{display:none}.lvt tr{border-top:1px solid var(--line);padding:12px 16px}.lvt th,.lvt td,.lvt .n{border:0;padding:2px 0;text-align:left}.lvt .n::before{content:attr(data-l) ": ";color:var(--dim)}}</style>`;
+const NAME = { gold: 'Gold', silver: 'Silver', experiment: 'Experiment' };
+const MEANS = { gold: 'People use it every week, finish what they came for, and it holds up.', silver: 'It works, and some people use it.', experiment: 'We are trying it, or something is not proven yet.' };
+
+const row = (r) => `<tr><th scope="row"><a href="https://${esc(r.site)}">${esc(r.site)}</a>${r.near ? '<small>Near gold</small>' : ''}</th><td class="n" data-l="People, 30 days">${r.month === null ? 'not counted' : fmt(r.month)}</td><td class="n" data-l="People, last 7 days">${r.week === null ? 'not counted' : fmt(r.week)}</td><td class="n nx" data-l="Missing">${r.next.map(esc).join('<br>')}${r.lacks.length ? `<small>GEL will add: ${esc(r.lacks.join(', '))}</small>` : ''}</td></tr>`;
+
+export function levelsPage(login, data) {
+  const of = (level) => data.rows.filter((r) => r.level === level);
+  const part = (level) => {
+    const rows = of(level);
+    return `<section class="logs"><header class="tabs ltabs"><h2 class="ht">${NAME[level]}</h2><span class="hl m">${MEANS[level]}</span></header>${rows.length ? `<div class="lvw"><table class="lvt"><thead><tr><th scope="col">Product</th><th scope="col" class="n">People, 30 days</th><th scope="col" class="n">Last 7 days</th><th scope="col">What is missing for the next level</th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>` : '<div class="empty">None yet.</div>'}</section>`;
+  };
+  const numbers = !data ? '<section class="logs"><div class="empty">Could not load the levels. Reload in a minute.</div></section>'
+    : `<section class="logs"><header class="tabs ltabs"><h2 class="ht">All ${data.rows.length} live products</h2></header><div class="lvk">${ORDER.map((l) => `<p><b>${of(l).length}</b><span>${NAME[l]}</span></p>`).join('')}</div></section>${ORDER.map(part).join('')}`;
+  const inner = `<div class="ph"><div><div class="m" style="color:var(--dim);margin-bottom:10px">Growth / Analytics</div><h1>Levels</h1><p class="sub">Which products are gold. A level is earned by numbers, and nobody types it in.</p></div></div>${numbers}<p class="lvn">Gold: ${GOLD.people} people a week for ${GOLD.weeks} weeks, who finish what they came for. Silver: ${SILVER.people} people on ${SILVER.days} different days in 30 days. Both have to hold up: the site works, the default branch is green, and at most 10% of the commits had a red run. A level falls after two weeks below its line.</p>`;
+  return layout('Levels · Flisk Analytics', shell(login, '', inner, '/levels', { own: true }), '', CSS);
+}
