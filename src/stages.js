@@ -109,13 +109,20 @@ export function stageOf(stages, u, h, now, done) {
   return { stage: stages.at(-1).key, chase: null, next: [] };
 }
 
+/** `products`, best first, each with its `rank`: 1, 2, 2, 4 by stage, then people, then days with a visitor. Null where nobody counts. `order` gives the place of a stage. */
+export function ranked(products, order) {
+  const by = (a, b) => order(b.stage) - order(a.stage) || (b.people ?? -1) - (a.people ?? -1) || (b.days ?? -1) - (a.days ?? -1);
+  const sorted = products.toSorted((a, b) => by(a, b) || (a.site < b.site ? -1 : 1)), counted = sorted.filter((p) => p.people !== null);
+  return sorted.map((p) => ({ ...p, rank: p.people === null ? null : counted.findIndex((q) => by(p, q) === 0) + 1 }));
+}
+
 /**
  * Everything the page and its chart show, and the answer of GET /api/stages: { at, stages, axes, products }, best product first. A product is
- * { site, repo, stage, chase, next, people, days, weeks, returning, finished, what, holds, ends, over, lacks }: `people` and `days` of 30 days and `weeks`, newest first, are null
- * where nobody counts; `returning` is the share in percent who came back after a week or more; `finished` is per week too; `ends` is the last day of a try (GEL ADR 0109). Without GEL's file nothing is known to hold up, so there is no list.
+ * { site, rank, repo, stage, chase, next, people, days, weeks, returning, finished, what, holds, ends, over, lacks }: `people` and `days` of 30 days and `weeks`, newest first, are null
+ * where nobody counts, and so is `rank` (docs/adr/0028); `returning` is the share in percent who came back after a week or more; `finished` is per week too; `ends` is the last day of a try (GEL ADR 0109). Without GEL's file nothing is known to hold up, so there is no list.
  */
 export async function productStages(env, domains, { sql = (q) => runSql(env, q), cache = globalThis.caches?.default, fetchImpl = fetch, now = Date.now() } = {}) {
-  return cached(cache, `stages/2/${domains.length}`, 3600, async () => {
+  return cached(cache, `stages/3/${domains.length}`, 3600, async () => {
     const res = await fetchImpl(HEALTH, { signal: AbortSignal.timeout(8000) });
     if (!res.ok) throw new Error(`GEL's site-health.json answered ${res.status}`);
     const health = await res.json();
@@ -129,17 +136,16 @@ export async function productStages(env, domains, { sql = (q) => runSql(env, q),
       const ends = order(is.stage) < works && /^\d{4}-\d\d-\d\d$/.test(h.ends) ? h.ends : null;
       return { site, repo: h.repo, ...is, people: u && u.month[0], days: u && u.days[0], weeks: u && u.weeks.slice(0, 4), returning: u && (u.back?.[0] ?? null), finished: done?.slice(0, 4) ?? null, what: done ? String(h.finished.what ?? '').slice(0, 80) : '', holds: holding(h, now), ends, over: ends !== null && ends < new Date(now).toISOString().slice(0, 10), lacks: h.lacks ?? [] };
     });
-    products.sort((a, b) => order(b.stage) - order(a.stage) || (b.people ?? -1) - (a.people ?? -1) || (a.site < b.site ? -1 : 1));
-    return { at: health.at, stages, axes: { x: { field: 'people', label: 'People in 30 days', scale: 'log' }, y: { field: 'days', label: 'Days with a visitor, of 30', scale: 'linear' } }, products };
+    return { at: health.at, stages, axes: { x: { field: 'people', label: 'People in 30 days', scale: 'log' }, y: { field: 'days', label: 'Days with a visitor, of 30', scale: 'linear' } }, products: ranked(products, order) };
   });
 }
 
 const CSS = `<style>.lvk{display:flex;gap:48px;flex-wrap:wrap;padding:22px}.lvk p{margin:0}.lvk b{display:block;font:800 34px/1.1 var(--serif);letter-spacing:-.03em}.lvk span,.lvt small{color:var(--dim)}
-.lvw{overflow-x:auto}.lvt{width:100%;border-collapse:collapse;font-size:13.5px}.lvt th,.lvt td{padding:10px 22px;border-top:1px solid var(--line);text-align:left;font-weight:400;vertical-align:top}.lvt thead th{color:var(--dim)}.lvt .n{text-align:right;font-variant-numeric:tabular-nums}.lvt td.nx{text-align:left}.lvt small{display:block}.lvt tbody th{font-weight:600}
+.lvw{overflow-x:auto}.lvt{width:100%;border-collapse:collapse;font-size:13.5px}.lvt th,.lvt td{padding:10px 22px;border-top:1px solid var(--line);text-align:left;font-weight:400;vertical-align:top}.lvt thead th{color:var(--dim)}.lvt .n{text-align:right;font-variant-numeric:tabular-nums}.lvt td.nx{text-align:left}.lvt small{display:block}.lvr{display:inline-block;min-width:36px;color:var(--dim);font-weight:400;font-variant-numeric:tabular-nums}.lvt tbody th{font-weight:600}
 .lvc{position:relative;padding:18px 22px 22px}.lvc svg{display:block;width:100%;min-width:760px;height:auto}.lvs{overflow-x:auto}.lvg{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0 0 14px;padding:0;list-style:none;font-size:13px}.lvg svg{display:inline;width:11px;min-width:0;height:11px;margin-right:7px}.lvc p{margin:12px 0 0;color:var(--dim);font-size:13px}.lvc a:hover circle,.lvc a:focus-visible circle{stroke:var(--ink)}.lvm{list-style:none;margin:0;padding:0;font-size:13.5px}.lvm li{padding:10px 22px;border-top:1px solid var(--line)}.lvm small{color:var(--dim);margin-left:10px}.lvt tr:target{background:var(--panel2)}
 .lvn{padding:0 24px 24px;color:var(--dim);max-width:760px}@media (max-width:700px){.lvt,.lvt tbody,.lvt tr,.lvt th,.lvt td{display:block}.lvt thead{display:none}.lvt tr{border-top:1px solid var(--line);padding:12px 16px}.lvt th,.lvt td,.lvt .n{border:0;padding:2px 0;text-align:left}.lvt .n::before{content:attr(data-l) ": ";color:var(--dim)}}</style>`;
 const day = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-const row = (r) => `<tr id="${esc(r.site)}"><th scope="row"><a href="https://${esc(r.site)}">${esc(r.site)}</a>${r.ends ? `<small>${r.over ? 'The try is over: keep it or retire it?' : `Try until ${day(r.ends)}`}</small>` : ''}</th><td class="n" data-l="People, 30 days">${r.people === null ? 'not counted' : `${fmt(r.people)}<small>on ${r.days} days</small>`}</td><td class="n" data-l="People, last 7 days">${r.weeks === null ? 'not counted' : fmt(r.weeks[0])}${r.finished === null ? '' : `<small>${fmt(r.finished[0])} finished</small>`}${r.returning == null ? '' : `<small>${r.returning}% come back</small>`}</td><td class="n nx" data-l="Missing">${r.next.map(esc).join('<br>')}${r.what ? `<small>Finished: ${esc(r.what)}</small>` : ''}${r.lacks.length ? `<small>GEL will add: ${esc(r.lacks.join(', '))}</small>` : ''}</td></tr>`;
+const row = (r) => `<tr id="${esc(r.site)}"><th scope="row">${r.rank == null ? '' : `<span class="lvr" title="Rank ${r.rank}">#${r.rank}</span> `}<a href="https://${esc(r.site)}">${esc(r.site)}</a>${r.ends ? `<small>${r.over ? 'The try is over: keep it or retire it?' : `Try until ${day(r.ends)}`}</small>` : ''}</th><td class="n" data-l="People, 30 days">${r.people === null ? 'not counted' : `${fmt(r.people)}<small>on ${r.days} days</small>`}</td><td class="n" data-l="People, last 7 days">${r.weeks === null ? 'not counted' : fmt(r.weeks[0])}${r.finished === null ? '' : `<small>${fmt(r.finished[0])} finished</small>`}${r.returning == null ? '' : `<small>${r.returning}% come back</small>`}</td><td class="n nx" data-l="Missing">${r.next.map(esc).join('<br>')}${r.what ? `<small>Finished: ${esc(r.what)}</small>` : ''}${r.lacks.length ? `<small>GEL will add: ${esc(r.lacks.join(', '))}</small>` : ''}</td></tr>`;
 
 // What moved: a product that climbed or fell in the last 90 days (docs/adr/0026).
 function moved({ stages, since, moves = [] }) {
@@ -158,6 +164,6 @@ export function stagesPage(login, data) {
   const down = data ? [...data.stages].reverse() : [];
   const numbers = !data ? '<section class="logs"><div class="empty">Could not load the stages. Reload in a minute.</div></section>'
     : `<section class="logs"><header class="tabs ltabs"><h2 class="ht">All ${data.products.length} live products</h2></header><div class="lvk">${down.map((l) => `<p><b>${of(l.key).length}</b><span>${esc(l.name)}</span></p>`).join('')}</div>${stagesChart(data)}</section>${moved(data)}${down.map((l, i) => part(l, down[i - 1]?.name)).join('')}`; // from the last one: the one before is the one to chase
-  const inner = `<div class="ph"><div><div class="m" style="color:var(--dim);margin-bottom:10px">Growth / Analytics</div><h1>Product stages</h1><p class="sub">Where every product stands, and what it chases next. A stage is earned by numbers, and nobody types it in.</p></div></div>${numbers}<p class="lvn">It holds up when the site works, the default branch is green, and at most 10% of the commits had a red run. A stage falls after two weeks below its line. A product before introduction has 60 days; to try longer, set "ends" in its docs/gel.json to a day at most 60 days away. An agent reads the same data at GET /api/stages.</p>`;
+  const inner = `<div class="ph"><div><div class="m" style="color:var(--dim);margin-bottom:10px">Growth / Analytics</div><h1>Product stages</h1><p class="sub">Where every product stands, and what it chases next. A stage is earned by numbers, and nobody types it in.</p></div></div>${numbers}<p class="lvn">It holds up when the site works, the default branch is green, and at most 10% of the commits had a red run. A stage falls after two weeks below its line. The rank goes by stage, then by people in 30 days, then by days with a visitor; a product that counts no visitors has none. A product before introduction has 60 days; to try longer, set "ends" in its docs/gel.json to a day at most 60 days away. An agent reads the same data at GET /api/stages.</p>`;
   return layout('Product stages · Flisk Analytics', shell(login, '', inner, '/stages', { own: true }), '', CSS);
 }
