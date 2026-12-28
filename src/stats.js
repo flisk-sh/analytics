@@ -19,6 +19,8 @@ const VISITOR = 'blob8';
 // A visit stored without a network name (before December 23, 2026) says too little, so it is a group of its own.
 // The browser's language is not in the group: one visitor can send two, and would then count twice.
 const GROUP = ['blob4', 'blob12', 'blob5', 'blob6', 'blob7', `IF(blob19 = '', ${VISITOR}, blob19)`];
+/** One query: per site, the groups first seen at least a week before `end` as `n`, and those of them seen again a week or more later as `back` (docs/adr/0027). */
+export const comebackSql = (from, end, tail = '') => `SELECT site, COUNT() AS n, SUM(IF(t1 - t0 >= 604800, 1, 0)) AS back FROM (SELECT index1 AS site, ${GROUP.map((c, i) => `${c} AS g${i}`).join(', ')}, toUnixTimestamp(MIN(timestamp)) AS t0, toUnixTimestamp(MAX(timestamp)) AS t1 ${from} GROUP BY site, ${GROUP.map((_, i) => `g${i}`).join(', ')}) WHERE t0 <= ${end / 1000 - 604800} GROUP BY site${tail}`;
 /** One query: visitors as `v`, per `by` ({ name: column }) when given. `from` is the FROM and WHERE part. */
 export function visitorsSql(from, by = {}, tail = '') {
   const names = Object.keys(by), g = GROUP.map((_, i) => `g${i}`);

@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { auth } from '../src/auth.js';
 import { handle } from '../src/index.js';
 import { names, points } from '../src/stages-chart.js';
-import { finished, productStages, stageOf as stageIn, stagesOf, stagesPage, use } from '../src/stages.js';
+import { comeback, finished, productStages, stageOf as stageIn, stagesOf, stagesPage, use } from '../src/stages.js';
 import { fakeEnv, sqliteD1 } from './helpers.js';
 
 const NOW = Date.parse('2026-12-28T09:30:00Z');
@@ -24,6 +24,24 @@ test('product-market fit needs people every week, finished jobs and health', () 
   expect(stageOf(u(), good, NOW, [2, 1, 5, 1, 0, 0])).toEqual({ stage: 'fit', chase: null, next: [] });
   expect(stageOf(u(), good, NOW, [2, 0, 5, 1, 0, 0])).toEqual({ stage: 'traction', chase: 'fit', next: ['Somebody who finished in each of 4 weeks (now 3 of 4)'] });
   expect(stageOf(u(), good, NOW)).toEqual({ stage: 'traction', chase: 'fit', next: ['A count of people who finished what they came for'] });
+});
+
+test('product-market fit can ask that people come back, now or two weeks ago', () => {
+  const asks = stages.map((l) => (l.key === 'fit' ? { ...l, needs: { ...l.needs, returning: 20 } } : l)), done = [1, 1, 1, 1, 1, 1];
+  const at_ = (back) => stageIn(asks, u({ back }), good, NOW, done);
+  expect(at_([20, null]).stage).toBe('fit');
+  expect(at_([0, 25]).stage).toBe('fit');
+  expect(at_([19, 5])).toEqual({ stage: 'traction', chase: 'fit', next: ['20% of the people come back after a week or more (now 19%)'] });
+  for (const none of [[null, null], undefined]) expect(at_(none).next).toEqual(['20% of the people come back after a week or more (now not known)']);
+});
+
+test('who comes back is asked for all sites at once, among those who had the time to', async () => {
+  const asked = [];
+  const got = await comeback(['maps.flisk.si', 'os.flisk.si', "x'; DROP"], NOW, async (q) => { asked.push(q); return [{ site: 'maps.flisk.si', n: '30', back: '7' }, { site: 'os.flisk.si', n: '0', back: '0' }, { site: 'gone.flisk.si', n: '1', back: '1' }]; });
+  expect([...got]).toEqual([['maps.flisk.si', [23, 23]], ['os.flisk.si', [null, null]]]);
+  expect(asked.length).toBe(2);
+  expect(asked[0]).toContain("index1 IN ('maps.flisk.si', 'os.flisk.si') AND blob14 = '' AND timestamp >= toDateTime('2026-11-30 00:00:00') AND timestamp < toDateTime('2026-12-28 00:00:00')");
+  expect(asked[0]).toContain(`WHERE t0 <= ${Date.parse('2026-12-21T00:00:00Z') / 1000} GROUP BY site`);
 });
 
 test('a product hears only of the next stage', () => {
@@ -122,6 +140,12 @@ test('the page says what finished is and how many did', async () => {
   const page = stagesPage('odykyi', data);
   expect(page).toContain('30 finished');
   expect(page).toContain('Finished: Found a &lt;place&gt;');
+});
+
+test('when who comes back cannot be counted, the other numbers still show', async () => {
+  const sql = async (q) => { if (q.includes(' AS back')) throw new Error('no such query'); return [{ site: 'maps.flisk.si', v: 30 }]; };
+  const data = await productStages(fakeEnv(), ['maps.flisk.si'], { now: NOW, cache: null, fetchImpl: async () => new Response(JSON.stringify(file)), sql });
+  expect(data.products.find((p) => p.site === 'maps.flisk.si')).toMatchObject({ people: 30, returning: null });
 });
 
 test('an old or missing file gives no stages instead of wrong ones', async () => {
