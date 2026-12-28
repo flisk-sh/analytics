@@ -117,7 +117,7 @@ const SWITCH = '/auth/login?switch=1';
 // first; the numbers come from the page's own scripts (sideSay). Elsewhere it is the pages of the cabinet.
 export function sideMenu(path, { own, site, sites = [], parts = [] } = {}) {
   const row = (label, href, picture) => ({ label, href, picture, current: href === path });
-  const pages = [row('Sites', '/', 'flisk-analytics'), row('API keys', '/tokens', 'login'), ...(own ? [row('Active visitors', '/visitors', 'grow'), row('Flisk CLI per week', '/cli-weeks', 'flisk-cli')] : [])];
+  const pages = [row('Sites', '/', 'flisk-analytics'), row('API keys', '/tokens', 'login'), ...(own ? [row('Active visitors', '/visitors', 'grow'), row('Flisk CLI per week', '/cli-weeks', 'flisk-cli'), row('Product stages', '/stages', 'roadmap')] : [])];
   return {
     key: false, // Ctrl K opens the site's own search
     ...(site ? { scope: { label: 'Site', name: siteName(site), items: sites.map((d) => ({ name: siteName(d), href: `/site/${d}` })), create: { label: 'Add a website', href: '/new' }, all: { label: 'All sites', href: '/' } } } : {}),
