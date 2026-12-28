@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test';
 import { auth } from '../src/auth.js';
 import { handle } from '../src/index.js';
-import { levelOf, levels, levelsPage, use } from '../src/levels.js';
+import { finished, levelOf, levels, levelsPage, use } from '../src/levels.js';
 import { fakeEnv, sqliteD1 } from './helpers.js';
 
 const NOW = Date.parse('2026-12-28T09:30:00Z');
@@ -11,7 +11,8 @@ const days = (n) => new Date(NOW - n * 864e5).toISOString();
 const u = (over) => ({ weeks: [30, 30, 30, 30, 0, 0], month: [100, 0], days: [28, 0], ...over });
 
 test('gold needs people every week, finished jobs and health', () => {
-  expect(levelOf(u({ finished: true }), good, NOW)).toEqual({ level: 'gold', next: [] });
+  expect(levelOf(u(), good, NOW, [2, 1, 5, 1, 0, 0])).toEqual({ level: 'gold', next: [] });
+  expect(levelOf(u(), good, NOW, [2, 0, 5, 1, 0, 0])).toEqual({ level: 'silver', near: true, next: ['Somebody who finished in each of 4 weeks (now 3 of 4)'] });
   expect(levelOf(u(), good, NOW)).toEqual({ level: 'silver', near: true, next: ['A count of people who finished what they came for'] });
   expect(levelOf(u({ weeks: [30, 24, 30, 30, 0, 0] }), good, NOW)).toMatchObject({ level: 'silver', near: false, next: ['25 people in each of 4 weeks (now 3 of 4)', 'A count of people who finished what they came for'] });
 });
@@ -23,8 +24,9 @@ test('silver needs 10 people on 8 days, so one busy day is not enough', () => {
 });
 
 test('a level falls after two weeks below its line, not at once', () => {
-  const was = u({ weeks: [3, 3, 30, 30, 30, 30], month: [9, 100], days: [7, 28], finished: true });
-  expect(levelOf(was, good, NOW).level).toBe('gold');
+  const was = u({ weeks: [3, 3, 30, 30, 30, 30], month: [9, 100], days: [7, 28] });
+  expect(levelOf(was, good, NOW, [0, 0, 1, 1, 1, 1]).level).toBe('gold');
+  expect(levelOf(was, good, NOW, [0, 0, 0, 1, 1, 1]).level).toBe('silver');
   expect(levelOf(u({ weeks: [3, 3, 3, 30, 30, 30], month: [9, 9], days: [7, 7] }), good, NOW).level).toBe('experiment');
   const red = (held) => ({ ...good, holds: false, why: ['the default branch is red'], held });
   expect(levelOf(u(), red(days(13)), NOW).level).toBe('silver');
@@ -44,6 +46,20 @@ test('six weeks, two months and their days are asked for all sites at once, up t
   expect(asked[0]).toContain("timestamp >= toDateTime('2026-12-21 00:00:00') AND timestamp < toDateTime('2026-12-28 00:00:00')");
   expect(asked.some((q) => q.includes("timestamp >= toDateTime('2026-11-14 00:00:00') AND timestamp < toDateTime('2026-12-14 00:00:00')"))).toBe(true);
   expect([...got]).toEqual([['maps.flisk.si', { weeks: [12, 12, 12, 12, 12, 12], month: [12, 12], days: [12, 12] }]]);
+});
+
+test('who finished is counted by the links and buttons a product names, and nothing else gets into the query', async () => {
+  const asked = [], sites = {
+    'ranker.flisk.si': { finished: { event: [], click: ['github.com/*'] } },
+    'flisk.sh': { finished: { event: ['copy_*', "x' OR 1=1"], click: ['a%'] } },
+    'maps.flisk.si': { finished: { event: ["'"], click: 'github.com/*' } }, 'os.flisk.si': {},
+  };
+  const got = await finished([...Object.keys(sites), 'mine.example'], sites, NOW, async (q) => { asked.push(q); return [{ site: 'ranker.flisk.si', v: '4' }]; });
+  expect([...got]).toEqual([['ranker.flisk.si', [4, 4, 4, 4, 4, 4]], ['flisk.sh', [0, 0, 0, 0, 0, 0]]]);
+  expect(asked.length).toBe(6);
+  expect(asked[0]).toContain("((index1 = 'ranker.flisk.si' AND ((blob14 = 'click' AND (blob15 LIKE 'github.com/%')))) OR (index1 = 'flisk.sh' AND ((blob14 = 'event' AND (blob15 LIKE 'copy_%')))))");
+  expect(asked.join()).not.toContain('1=1');
+  expect(await finished(['os.flisk.si'], sites, NOW, () => { throw new Error('nothing to ask'); })).toEqual(new Map());
 });
 
 const file = { at, sites: { 'maps.flisk.si': good, 'ship.flisk.si': { ...good, lacks: ['og:image'] }, 'os.flisk.si': { ...good, holds: false, why: ['<b>red</b>'], held: null } } };
@@ -67,6 +83,14 @@ test('an experiment shows until when it is tried, and asks after that day', asyn
   expect((await with_('2026-12-28')).rows[1].over).toBe(false);
   expect(await page('2026-12-27')).toContain('The try is over: keep it or retire it?');
   for (const none of [undefined, '<b>', null]) expect(await page(none)).not.toContain('Try until');
+});
+
+test('the page says what finished is and how many did', async () => {
+  const data = await read({ at, sites: { 'maps.flisk.si': { ...good, finished: { what: 'Found a <place>', event: ['route'], click: [] } } } });
+  expect(data.rows[0]).toMatchObject({ level: 'gold', done: 30 });
+  const page = levelsPage('odykyi', data);
+  expect(page).toContain('30 finished');
+  expect(page).toContain('Finished: Found a &lt;place&gt;');
 });
 
 test('an old or missing file gives no levels instead of wrong ones', async () => {

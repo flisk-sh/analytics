@@ -36,39 +36,65 @@ export async function use(domains, now, sql) {
   return out;
 }
 
+// What GEL's file may say about finished (GEL ADR 0110). It goes into a query, so it is checked here again: small letters, digits and . _ - / *, and nothing else.
+const PATTERN = /^[a-z0-9*][a-z0-9._/*-]{2,79}$/;
+const patterns = (v) => (Array.isArray(v) ? v : []).filter((p) => typeof p === 'string' && PATTERN.test(p)).slice(0, 10).map((p) => `blob15 LIKE '${p.replaceAll('*', '%')}'`);
+
+/** Per site that says what finished is: the people who finished in each of the last six weeks, newest first. `sites` is that of site-health.json. */
+export async function finished(domains, sites, now, sql) {
+  const end = midnight(now), out = new Map(), parts = [];
+  for (const d of domains) {
+    if (!validDomain(d) || isOrg(d)) continue;
+    const event = patterns(sites[d]?.finished?.event), click = patterns(sites[d]?.finished?.click);
+    const kinds = [event.length && `(blob14 = 'event' AND (${event.join(' OR ')}))`, click.length && `(blob14 = 'click' AND (${click.join(' OR ')}))`].filter(Boolean);
+    if (!kinds.length) continue;
+    out.set(d, Array(6).fill(0));
+    parts.push(`(index1 = '${d}' AND (${kinds.join(' OR ')}))`);
+  }
+  if (!parts.length) return out;
+  await Promise.all([0, 1, 2, 3, 4, 5].map(async (i) => {
+    const rows = await sql(`SELECT index1 AS site, COUNT(DISTINCT blob8) AS v FROM ${DATASET} WHERE timestamp >= toDateTime('${at(end - (i + 1) * 7 * DAY)}') AND timestamp < toDateTime('${at(end - i * 7 * DAY)}') AND (${parts.join(' OR ')}) GROUP BY site LIMIT 1000`);
+    for (const r of rows) { const weeks = out.get(r.site); if (weeks) weeks[i] = num(r.v); }
+  }));
+  return out;
+}
+
 /**
  * Pure: one product → { level, next }. `u` is an entry of use(), or null where no visitor is counted; `h` one of site-health.json. `next` says what
- * is missing for the level above, first the thing that takes the longest. No product has a "finished" event yet, so gold needs `u.finished` too.
+ * is missing for the level above, first the thing that takes the longest. `done` is an entry of finished(), or nothing where the product does not say what finished is.
  */
-export function levelOf(u, h, now) {
+export function levelOf(u, h, now, done) {
   if (!u) return { level: 'experiment', next: ['Nobody counts its visitors'] };
   const held = h?.holds || (h?.held && now - Date.parse(h.held) <= GRACE_DAYS * DAY);
   const strong = (from) => u.weeks.slice(from, from + GOLD.weeks).every((n) => n >= GOLD.people);
+  const each = (from) => Boolean(done?.slice(from, from + GOLD.weeks).every((n) => n > 0));
+  const ended = each(0) || each(GRACE_DAYS / 7);
   const used = [0, 1].some((i) => u.month[i] >= SILVER.people && u.days[i] >= SILVER.days);
   const many = strong(0) || strong(GRACE_DAYS / 7);
   const health = held ? [] : h?.why?.length ? h.why : ['Not known if it holds up'];
-  if (held && many && u.finished) return { level: 'gold', next: [] };
+  if (held && many && ended) return { level: 'gold', next: [] };
   if (held && used) {
     const good = u.weeks.slice(0, GOLD.weeks).filter((n) => n >= GOLD.people).length;
-    return { level: 'silver', near: many, next: [!many && `${GOLD.people} people in each of ${GOLD.weeks} weeks (now ${good} of ${GOLD.weeks})`, !u.finished && 'A count of people who finished what they came for'].filter(Boolean) };
+    return { level: 'silver', near: many, next: [!many && `${GOLD.people} people in each of ${GOLD.weeks} weeks (now ${good} of ${GOLD.weeks})`, !done && 'A count of people who finished what they came for', done && !ended && `Somebody who finished in each of ${GOLD.weeks} weeks (now ${done.slice(0, GOLD.weeks).filter(Boolean).length} of ${GOLD.weeks})`].filter(Boolean) };
   }
   return { level: 'experiment', next: [...(used ? [] : [`${SILVER.people} people on ${SILVER.days} days in a month (now ${fmt(u.month[0])} on ${u.days[0]})`]), ...health] };
 }
 
 const ORDER = ['gold', 'silver', 'experiment'];
-/** Every live product, best first: { at, rows: [{ site, repo, level, near, next, lacks, month, week, ends, over }] }. `ends` is the last day of an experiment (GEL ADR 0109). Without GEL's file nothing is known to hold up, so there is no list. */
+/** Every live product, best first: { at, rows: [{ site, repo, level, near, next, lacks, month, week, done, what, ends, over }] }. `ends` is the last day of an experiment (GEL ADR 0109). Without GEL's file nothing is known to hold up, so there is no list. */
 export async function levels(env, domains, { sql = (q) => runSql(env, q), cache = globalThis.caches?.default, fetchImpl = fetch, now = Date.now() } = {}) {
-  return cached(cache, `levels/2/${domains.length}`, 3600, async () => {
+  return cached(cache, `levels/3/${domains.length}`, 3600, async () => {
     const res = await fetchImpl(HEALTH, { signal: AbortSignal.timeout(8000) });
     if (!res.ok) throw new Error(`GEL's site-health.json answered ${res.status}`);
     const health = await res.json();
     if (!(now - Date.parse(health.at) <= OLD_HEALTH)) throw new Error(`GEL's site-health.json is from ${String(health.at).slice(0, 30)}`);
-    const used = await use(domains.filter((d) => Object.hasOwn(health.sites, d)), now, sql);
+    const known = domains.filter((d) => Object.hasOwn(health.sites, d));
+    const [used, did] = await Promise.all([use(known, now, sql), finished(known, health.sites, now, sql)]);
     const rows = Object.entries(health.sites).map(([site, h]) => {
       const u = used.get(site) ?? null;
-      const is = levelOf(u, h, now);
+      const done = did.get(site), is = levelOf(u, h, now, done);
       const ends = is.level === 'experiment' && /^\d{4}-\d\d-\d\d$/.test(h.ends) ? h.ends : null;
-      return { site, repo: h.repo, ...is, ends, over: ends !== null && ends < new Date(now).toISOString().slice(0, 10), lacks: h.lacks ?? [], month: u && u.month[0], week: u && u.weeks[0] };
+      return { site, repo: h.repo, ...is, ends, over: ends !== null && ends < new Date(now).toISOString().slice(0, 10), lacks: h.lacks ?? [], month: u && u.month[0], week: u && u.weeks[0], done: done?.[0] ?? null, what: done ? String(h.finished.what ?? '').slice(0, 80) : '' };
     });
     rows.sort((a, b) => ORDER.indexOf(a.level) - ORDER.indexOf(b.level) || Number(b.near ?? 0) - Number(a.near ?? 0) || (b.month ?? -1) - (a.month ?? -1) || (a.site < b.site ? -1 : 1));
     return { at: health.at, rows };
@@ -82,7 +108,7 @@ const NAME = { gold: 'Gold', silver: 'Silver', experiment: 'Experiment' };
 const MEANS = { gold: 'People use it every week, finish what they came for, and it holds up.', silver: 'It works, and some people use it.', experiment: 'We are trying it, or something is not proven yet.' };
 
 const day = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-const row = (r) => `<tr><th scope="row"><a href="https://${esc(r.site)}">${esc(r.site)}</a>${r.near ? '<small>Near gold</small>' : ''}${r.ends ? `<small>${r.over ? 'The try is over: keep it or retire it?' : `Try until ${day(r.ends)}`}</small>` : ''}</th><td class="n" data-l="People, 30 days">${r.month === null ? 'not counted' : fmt(r.month)}</td><td class="n" data-l="People, last 7 days">${r.week === null ? 'not counted' : fmt(r.week)}</td><td class="n nx" data-l="Missing">${r.next.map(esc).join('<br>')}${r.lacks.length ? `<small>GEL will add: ${esc(r.lacks.join(', '))}</small>` : ''}</td></tr>`;
+const row = (r) => `<tr><th scope="row"><a href="https://${esc(r.site)}">${esc(r.site)}</a>${r.near ? '<small>Near gold</small>' : ''}${r.ends ? `<small>${r.over ? 'The try is over: keep it or retire it?' : `Try until ${day(r.ends)}`}</small>` : ''}</th><td class="n" data-l="People, 30 days">${r.month === null ? 'not counted' : fmt(r.month)}</td><td class="n" data-l="People, last 7 days">${r.week === null ? 'not counted' : fmt(r.week)}${r.done === null ? '' : `<small>${fmt(r.done)} finished</small>`}</td><td class="n nx" data-l="Missing">${r.next.map(esc).join('<br>')}${r.what ? `<small>Finished: ${esc(r.what)}</small>` : ''}${r.lacks.length ? `<small>GEL will add: ${esc(r.lacks.join(', '))}</small>` : ''}</td></tr>`;
 
 export function levelsPage(login, data) {
   const of = (level) => data.rows.filter((r) => r.level === level);
