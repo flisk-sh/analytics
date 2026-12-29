@@ -9,7 +9,7 @@ Privacy-first web analytics at https://analytics.flisk.si. No cookies, no stored
 
 ## Connect
 
-The user makes a key at https://analytics.flisk.si/tokens (GitHub sign-in) and runs:
+The user makes a key at https://analytics.flisk.si/keys (GitHub sign-in) and runs:
 
 ```bash
 claude mcp add --transport http flisk-analytics https://analytics.flisk.si/mcp --header "Authorization: Bearer fa_<key>"

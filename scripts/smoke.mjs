@@ -15,8 +15,8 @@ export const CHECKS = [
   ['Hindi landing page keeps Devanagari out of the letter-spaced style', async (get) =>
     has(await (await get('/hi/')).text(), ':lang(hi) :is(', '/hi/')],
   ['a signed-out dashboard link signs in and comes back', async (get) =>
-    has(await (await get('/site/flisk.sh')).text(), 'href="/auth/login?next=%2Fsite%2Fflisk.sh"', '/site/flisk.sh')],
-  ['cabinet pages stay noindex', async (get) => has(await (await get('/tokens')).text(), 'content="noindex"', '/tokens')],
+    has(await (await get('/site/flisk.sh')).text(), 'href="/auth/start?next=%2Fsite%2Fflisk.sh"', '/site/flisk.sh')],
+  ['cabinet pages stay noindex', async (get) => has(await (await get('/keys')).text(), 'content="noindex"', '/keys')],
   ['/api without a key says how to authenticate', async (get) => {
     const r = await get('/api/sites');
     const body = await r.json().catch(() => ({}));

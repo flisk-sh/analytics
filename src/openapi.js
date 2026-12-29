@@ -12,7 +12,7 @@ export function openapi(origin) {
     info: {
       title: 'Flisk Analytics API',
       version: '1.0.0',
-      description: 'Read the numbers of your sites on analytics.flisk.si: visitors, top lists, clicks, the click heatmap and the event log. Every call needs Authorization: Bearer <key>; make a key at /tokens. The same key works on the MCP server at /mcp. Each person has a daily limit of reads; an answer 429 with code daily_limit says when it starts again.',
+      description: 'Read the numbers of your sites on analytics.flisk.si: visitors, top lists, clicks, the click heatmap and the event log. Every call needs Authorization: Bearer <key>; make a key at /keys. The same key works on the MCP server at /mcp. Each person has a daily limit of reads; an answer 429 with code daily_limit says when it starts again.',
     },
     servers: [{ url: new URL('/', origin).href.replace(/\/$/, '') }],
     security: [{ bearer: [] }],
@@ -63,7 +63,7 @@ export function openapi(origin) {
         responses: { 200: ok('{ site, events: [{ t, kind, path, target, source, country, city, browser, os, network, referrer }] }'), ...common } } },
     },
     components: {
-      securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'A key from /tokens, like fa_…' } },
+      securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'A key from /keys, like fa_…' } },
       schemas: { Error: { type: 'object', required: ['error', 'code', 'hint'], properties: { error: { type: 'string' }, code: { type: 'string', examples: ['site_not_found', 'bad_range', 'sign_in'] }, hint: { type: 'string' } } } },
     },
   };
