@@ -47,8 +47,8 @@ jobs:
           git config user.email "${BOT}[bot]@users.noreply.github.com"
           git switch -c "$branch"
           git add docs/bench/north-star.json
-          value=$(node -p "require('./bench/north-star.json').value")
-          base=$(node -p "require('./bench/north-star.json').baseline")
+          value=$(node -p "require('./docs/bench/north-star.json').value")
+          base=$(node -p "require('./docs/bench/north-star.json').baseline")
           git commit -q -m "chore(north-star): a.js ${value} bytes gzip vs Plausible ${base}"
           git push -q "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/${branch}"
           for old in $(gh pr list -R "$REPO" --state open --json headRefName --jq '.[].headRefName | select(startswith("bot/north-star-"))'); do
