@@ -49,6 +49,10 @@ _Avoid_: session cookie, visitor id
 A visit with one page view. The bounce rate is the share of visits that are bounces. It does not say that the person was unhappy.
 _Avoid_: exit, lost visitor
 
+**Bounce change**:
+The bounce rate of a period against the one before it, with its margin. Within the margin it is called unclear: with so few visits, chance alone can do it.
+_Avoid_: improvement, trend
+
 **Quiet visit**:
 A bounce with no click on a link out and no event. Reading, scrolling and other clicks are not seen here, so a quiet visit can still be a good one.
 _Avoid_: dead visit, real bounce

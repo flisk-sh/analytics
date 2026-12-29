@@ -14,7 +14,7 @@ test('empty days are filled with zero so the chart has no holes', () => {
   expect(s.at(-2).v).toBe(0);
 });
 
-test('site stats: the seven overview queries, then one per panel, and a second call is served from cache', async () => {
+test('site stats: the nine overview queries, then one per panel, and a second call is served from cache', async () => {
   const seen = [];
   const sql = async (q) => {
     seen.push(q);
@@ -30,11 +30,11 @@ test('site stats: the seven overview queries, then one per panel, and a second c
   expect(out.current).toEqual({ visitors: 6, visits: 9, pageviews: 65, viewsPerVisit: 7.22, bounceRate: 40, duration: 132 });
   expect(out.live).toBe(3);
   expect(out.panels.sources).toEqual([{ k: 'GitHub', v: 5 }]);
-  expect(seen).toHaveLength(8);
+  expect(seen).toHaveLength(10);
   await siteStats({}, 'flisk.sh', '30d', ['sources'], { sql, cache });
-  expect(seen).toHaveLength(8); // all cached
+  expect(seen).toHaveLength(10); // all cached
   await siteStats({}, 'flisk.sh', '30d', ['sources', 'pages'], { sql, cache });
-  expect(seen).toHaveLength(9); // only the new panel asked
+  expect(seen).toHaveLength(11); // only the new panel asked
   expect(seen.every((q) => q.includes("index1 = 'flisk.sh'") || q.includes('FROM ('))).toBe(true);
 });
 
@@ -243,4 +243,34 @@ test('the sites list carries each site\'s bounce rate, and none for a site witho
   const out = await sitesOverview({}, ['a.com', 'b.com'], { sql, cache: undefined });
   const of = (d) => out.find((s) => s.domain === d);
   expect([of('a.com').bounceRate, of('a.com').visits, of('b.com').bounceRate, of('b.com').visits]).toEqual([75, 8, null, 0]);
+});
+
+test('the bounce rate of the period before is read too, from its own dates, and says if the difference is more than chance', async () => {
+  const asked = [];
+  const sql = async (q) => {
+    if (!q.includes('AS bounces')) return [];
+    asked.push(q);
+    return [asked.length === 1 ? { sessions: '400', bounces: '280', dur: '9' } : { sessions: '400', bounces: '360', dur: '9' }];
+  };
+  const out = await siteStats({}, 'flisk.sh', '30d', [], { sql, cache: fakeCache() });
+  expect(asked).toHaveLength(2);
+  expect(asked[0]).not.toBe(asked[1]);
+  expect([out.current.bounceRate, out.previous.bounceRate]).toEqual([70, 90]);
+  expect(out.bounceChange).toMatchObject({ points: -20, verdict: 'lower', visits: 400, visitsBefore: 400 });
+});
+
+test('a flood of bots in the period before gives no verdict, so its end is not called a lower bounce rate', async () => {
+  const calm = Array.from({ length: 12 }, (_, i) => ({ t: `2026-11-${10 + i} 00:00:00`, v: '30', vs: '33', pv: '60' }));
+  const flood = [...calm, { t: '2026-11-25 00:00:00', v: '480', vs: '500', pv: '505' }];
+  const ask = (before) => {
+    let buckets = 0;
+    const sql = async (q) => {
+      if (q.includes('GROUP BY t')) return buckets++ ? before : calm;
+      if (q.includes('AS bounces')) return [{ sessions: '400', bounces: '280', dur: '9' }];
+      return [];
+    };
+    return siteStats({}, 'flisk.sh', '30d', [], { sql, cache: fakeCache() });
+  };
+  expect((await ask(calm)).bounceChange).toMatchObject({ verdict: 'unclear', points: 0 });
+  expect((await ask(flood)).bounceChange).toBeNull();
 });

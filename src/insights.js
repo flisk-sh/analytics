@@ -22,6 +22,12 @@ function botBuckets(series = []) {
   return series.filter((s) => s.vs >= 100 && s.vs >= median * 5 && s.pv / s.vs <= 1.05);
 }
 
+// Bots hold so much of these buckets that a rate over them says nothing about people.
+export function botsSpoil(series = []) {
+  const bots = botBuckets(series);
+  return bots.length > 0 && sum(bots) >= sum(series) * BOT_SHARE;
+}
+
 const sum = (list) => list.reduce((n, s) => n + (s.vs || 0), 0);
 
 function spike({ bots, spoiled }) {
@@ -77,13 +83,21 @@ function busyBounces({ start }) {
   return one >= MIN_LANDINGS && acted >= one * 0.1 ? `${fmt(acted)} of the ${fmt(one)} visits that count as bounces also opened a link out or sent an event. See Link clicks and Events before you call them lost.` : null;
 }
 
+// The one sentence that stops a site from being changed again and again: a rate that moved within chance did not move (docs/adr/0032).
+function bounceMoved({ current, previous, change }) {
+  if (!change || current?.bounceRate == null || previous?.bounceRate == null) return null;
+  const now = `${current.bounceRate}%`, was = `${previous.bounceRate}%`, visits = `${fmt(change.visitsBefore)} visits before and ${fmt(change.visits)} now`;
+  if (change.verdict === 'unclear') return `The bounce rate is ${now}, and it was ${was} in the period before. With ${visits} that can be chance. Wait for more visits before you change the site for it.`;
+  return `The bounce rate went ${change.verdict === 'lower' ? 'down' : 'up'} from ${was} to ${now}. With ${visits} that is more than chance.`;
+}
+
 export function insights(overview, lists) {
   const visitors = overview.current?.visitors || 0;
   if (visitors < MIN_VISITORS) return { items: [], note: `Not enough data yet: insights start at ${MIN_VISITORS} visitors.` };
   const bots = botBuckets(overview.series);
-  const spoiled = bots.length > 0 && sum(bots) >= sum(overview.series) * BOT_SHARE;
-  const all = { ...lists, visitors, bots, spoiled };
-  const rules = spoiled ? [spike, deadClicks] : [spike, deadClicks, worstStart, busyBounces, homeStop, topSource, topExit];
+  const spoiled = botsSpoil(overview.series);
+  const all = { ...lists, visitors, bots, spoiled, current: overview.current, previous: overview.previous, change: overview.bounceChange };
+  const rules = spoiled ? [spike, deadClicks] : [spike, bounceMoved, deadClicks, worstStart, busyBounces, homeStop, topSource, topExit];
   const items = rules.map((rule) => rule(all)).filter(Boolean).slice(0, MAX);
   return { items, note: items.length ? '' : 'Nothing stands out in this period.' };
 }

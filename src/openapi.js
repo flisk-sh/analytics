@@ -25,7 +25,7 @@ export function openapi(origin) {
         { name: 'to', in: 'query', description: 'A custom window end in epoch ms', schema: { type: 'integer' } },
         { name: 'by', in: 'query', description: 'Bucket size for the series', schema: { type: 'string', enum: ['hour', 'day', 'week'] } },
         { name: 'parts', in: 'query', description: 'Comma-separated lists, like channels,pages,landings,insights', schema: { type: 'string' } }],
-        responses: { 200: ok('{ current, previous, step, series, live, panels, entries, insights }'), 400: error, ...common } } },
+        responses: { 200: ok('{ current, previous, bounceChange, step, series, live, panels, entries, insights }'), 400: error, ...common } } },
       '/api/clicks': { get: { operationId: 'pageClicks', summary: 'Clicks on one page', description: 'Clicks on one page as a grid for the dashboard heatmap, with the most clicked targets and dead clicks.', parameters: [site,
         { name: 'page', in: 'query', description: 'A path, like /', schema: { type: 'string' } },
         { name: 'dev', in: 'query', description: 'desktop or mobile', schema: { type: 'string', enum: ['desktop', 'mobile'] } },
