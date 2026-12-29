@@ -18,8 +18,8 @@ const ui = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
 test('signed in, the Hindi page offers the way back to your sites instead of a second sign-in', () => {
   const page = loginPage('', 'hi', true);
   expect(page).toContain('<a class="gbtn" href="/">अपनी साइटें खोलें</a>');
-  expect(page).not.toContain('/auth/login');
-  expect(loginPage('', 'hi')).toContain('/auth/login');
+  expect(page).not.toContain('/auth/start');
+  expect(loginPage('', 'hi')).toContain('/auth/start');
 });
 
 test('the heatmap Page menu has its own id, so its label and focus land on it', () => {

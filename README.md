@@ -64,7 +64,7 @@ The deploy also sets the Worker's secrets (`scripts/worker-secrets.mjs`): random
 
 <a href="https://mcps.flisk.si/#flisk-analytics"><img width="380" height="200" src="https://mcps.flisk.si/card/flisk-analytics.svg" alt="Flisk Analytics MCP server"></a>
 
-Make a key at `/tokens`, then:
+Make a key at `/keys`, then:
 
 ```bash
 claude mcp add --transport http flisk-analytics https://analytics.flisk.si/mcp --header "Authorization: Bearer fa_<key>"

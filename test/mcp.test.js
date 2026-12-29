@@ -96,20 +96,20 @@ test('the same key opens /api/sites, and a cabinet user can make and revoke keys
   expect(res.status).toBe(200);
   const cookie = (await makeSession(env, 'odykyi')).split(';')[0];
   const h = { cookie, origin: 'https://analytics.flisk.si' };
-  const made = await handle(new Request('https://analytics.flisk.si/tokens', { method: 'POST', headers: h, body: new URLSearchParams({ label: 'ci' }) }), env);
+  const made = await handle(new Request('https://analytics.flisk.si/keys', { method: 'POST', headers: h, body: new URLSearchParams({ label: 'ci' }) }), env);
   // Post, redirect, get: the POST answers 303, so reloading the key page never makes another key.
   expect(made.status).toBe(303);
-  expect(made.headers.get('location')).toBe('/tokens');
+  expect(made.headers.get('location')).toBe('/keys');
   const fresh = made.headers.get('set-cookie').split(';')[0];
   expect(made.headers.get('set-cookie')).toContain('HttpOnly');
-  const shown = await handle(new Request('https://analytics.flisk.si/tokens', { headers: { cookie: `${cookie}; ${fresh}` } }), env);
+  const shown = await handle(new Request('https://analytics.flisk.si/keys', { headers: { cookie: `${cookie}; ${fresh}` } }), env);
   expect(await shown.text()).toMatch(/Your new key[\s\S]*fa_[a-f0-9]{32}/);
   expect(shown.headers.get('set-cookie')).toContain('Max-Age=0');
   expect(env.tokens.size).toBe(2);
   const id = [...env.tokens.keys()].find((k) => env.tokens.get(k).label === 'ci').slice(0, 12);
-  await handle(new Request('https://analytics.flisk.si/tokens', { method: 'POST', headers: h, body: new URLSearchParams({ revoke: id }) }), env);
+  await handle(new Request('https://analytics.flisk.si/keys', { method: 'POST', headers: h, body: new URLSearchParams({ revoke: id }) }), env);
   expect([...env.tokens.values()].some((t) => t.label === 'ci')).toBe(false);
-  const list = await (await handle(new Request('https://analytics.flisk.si/tokens', { headers: h }), env)).text();
+  const list = await (await handle(new Request('https://analytics.flisk.si/keys', { headers: h }), env)).text();
   expect(list).not.toMatch(/fa_[a-f0-9]{32}/);
 });
 

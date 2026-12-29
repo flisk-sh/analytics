@@ -22,7 +22,7 @@ test('the public page sets no cookie before sign-in, and sign-in sets only its o
   const env = fakeEnv();
   const get = (path) => handle(new Request(`https://analytics.flisk.si${path}`), env);
   expect((await get('/')).headers.get('set-cookie')).toBeNull();
-  const names = (await get('/auth/login')).headers.getSetCookie().map((c) => c.split('=')[0]);
+  const names = (await get('/auth/start')).headers.getSetCookie().map((c) => c.split('=')[0]);
   expect(names.sort()).toEqual(['__Host-flisk_analytics_state']);
   expect(await makeSession(env, 'odykyi')).toStartWith('__Host-flisk_analytics=');
 });

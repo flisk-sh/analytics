@@ -9,7 +9,7 @@ curl -s "https://analytics.flisk.si/api/heatmap?site=flisk.sh&page=/&days=30" \
   -H "Authorization: Bearer fa_<key>"
 ```
 
-Make the key at `/tokens`. A signed-in browser session works too. Only sites you own answer; any other site is a 404.
+Make the key at `/keys`. A signed-in browser session works too. Only sites you own answer; any other site is a 404.
 
 | Parameter | Default | Values |
 | --- | --- | --- |

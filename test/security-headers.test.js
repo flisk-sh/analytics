@@ -29,7 +29,7 @@ test('JSON, text and redirect responses get the baseline but no framing headers'
     expect(res.headers.get('x-frame-options')).toBeNull();
     expect(res.headers.get('content-security-policy')).toBeNull();
   }
-  const login = await handle(new Request('https://analytics.flisk.si/auth/login'), env);
+  const login = await handle(new Request('https://analytics.flisk.si/auth/start'), env);
   expect(login.status).toBe(302);
   expectBaseline(login);
 });

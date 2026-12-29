@@ -20,7 +20,7 @@ test('signed out visitors see the GitHub login, and the API says 401', async () 
   expect(body).toContain('Get a free API key');
   expect(body).toContain('No card. Sign in with GitHub.');
   // The standard CTA link carries its own utm values, so the sign-up source shows up in Analytics.
-  expect(body).toContain('href="/auth/login?utm_source=analytics&amp;utm_medium=cta&amp;utm_campaign=free-key"');
+  expect(body).toContain('href="/auth/start?utm_source=analytics&amp;utm_medium=cta&amp;utm_campaign=free-key"');
   // First-screen limits: h1 at most 12 words, lead at most 32, no jargon in either.
   const h1 = /<h1>(.*?)<\/h1>/.exec(body)[1], lead = /<\/h1><p>(.*?)<\/p>/.exec(body)[1];
   expect(h1.split(/\s+/).length).toBeLessThanOrEqual(12);
@@ -77,9 +77,9 @@ test('a sign-in that this browser did not start is refused', async () => {
   expect(sessionCookie(res)).toBeUndefined();
 });
 
-test('the free-key button returns to /tokens after sign-in, other logins to /', async () => {
+test('the free-key button returns to /keys after sign-in, other logins to /', async () => {
   const env = fakeEnv();
-  expect((await signIn(env, {}, '/auth/login?utm_source=analytics&utm_medium=cta&utm_campaign=free-key')).headers.get('location')).toBe('/tokens');
+  expect((await signIn(env, {}, '/auth/start?utm_source=analytics&utm_medium=cta&utm_campaign=free-key')).headers.get('location')).toBe('/keys');
   expect((await signIn(env)).headers.get('location')).toBe('/');
 });
 
@@ -165,7 +165,7 @@ test('the sign-in page loads our own tracker, and the CSP allows its script', as
 test('signed out: real pages show the login, any other address is a 404, /health is public', async () => {
   const env = fakeEnv();
   const get = (p) => handle(new Request(`https://analytics.flisk.si${p}`), env);
-  for (const p of ['/', '/new', '/tokens', '/site/flisk.sh', '/site/flisk.sh/install']) expect((await get(p)).status).toBe(200);
+  for (const p of ['/', '/new', '/keys', '/site/flisk.sh', '/site/flisk.sh/install']) expect((await get(p)).status).toBe(200);
   for (const p of ['/nonexistent-xyz', '/snippet.js', '/s.js', '/a.js']) expect((await get(p)).status).toBe(404);
   const health = await get('/health');
   expect(health.status).toBe(200);
@@ -179,7 +179,7 @@ test('dashboard chart uses whole-number axis ticks, and the sites page explains 
   const chartSrc = (await import('../src/ui.js')).dashboardPage('odykyi', 'flisk.sh');
   expect(chartSrc).toContain('st*(4-k)');
   expect(chartSrc).not.toContain('Math.round(mx*(1-k/4))');
-  const keys = await (await as(env, 'odykyi', '/tokens')).text();
+  const keys = await (await as(env, 'odykyi', '/keys')).text();
   expect(keys).toContain('margin:24px;">Server:');
 });
 
@@ -237,7 +237,7 @@ test('the logs route is owner-only and degrades to 502 without a Cloudflare toke
 
 test('signed-in pages expose only the login in data-flisk-login for the org bar, escaped; signed-out pages do not', async () => {
   const env = fakeEnv();
-  for (const p of ['/', '/new', '/tokens']) {
+  for (const p of ['/', '/new', '/keys']) {
     const res = await as(env, 'odykyi', p);
     expect(res.headers.get('cache-control')).toContain('no-store');
     expect(await res.text()).toMatch(/<span class="m" data-flisk-login data-flisk-as="\d+">odykyi<\/span>/);

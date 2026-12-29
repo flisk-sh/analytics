@@ -18,7 +18,7 @@ export function serverCard(origin) {
         headers: [
           {
             name: 'Authorization',
-            description: `An analytics key, sent as "Bearer fa_...". Create one at ${base}/tokens after signing in.`,
+            description: `An analytics key, sent as "Bearer fa_...". Create one at ${base}/keys after signing in.`,
             isRequired: true,
             isSecret: true,
             value: 'Bearer {analytics_key}',

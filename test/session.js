@@ -11,8 +11,8 @@ export const makeSession = (env, login, now = Date.now(), id = 7) => auth.cookie
 export const readSession = (env, cookie) => auth.read(new Request(ORIGIN, { headers: { cookie: cookie.split(';')[0] } }), env);
 export const sessionCookie = (res) => res.headers.getSetCookie().find((c) => c.startsWith('__Host-flisk_analytics='));
 
-/** From /auth/login to login.flisk.si and back. user: { login, id, created_at }. */
-export async function signIn(env, user = {}, path = '/auth/login') {
+/** From /auth/start to login.flisk.si and back. user: { login, id, created_at }. */
+export async function signIn(env, user = {}, path = '/auth/start') {
   const start = await handle(new Request(ORIGIN + path), env);
   const back = new URL(new URL(start.headers.get('location')).searchParams.get('return'));
   const payload = b64u(JSON.stringify({ login: 'odykyi', id: 7, ...user, aud: ORIGIN, exp: Date.now() / 1000 + 60 }));

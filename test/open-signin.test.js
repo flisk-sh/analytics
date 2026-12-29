@@ -100,7 +100,7 @@ describe('websites and keys', () => {
     const env = openEnv();
     await Promise.all(Array.from({ length: 8 }, () => createToken(env, 'ada', 'k')));
     expect(rows(env, 'SELECT * FROM tokens')).toHaveLength(5);
-    const res = await as(env, 'ada', '/tokens', post({ label: 'one more' }));
+    const res = await as(env, 'ada', '/keys', post({ label: 'one more' }));
     expect(res.status).toBe(403);
     expect(await res.text()).toContain('You can have 5 API keys. Revoke one to make another.');
   });
@@ -417,9 +417,9 @@ describe('/new?domain=', () => {
   test('survives the sign-in, and no other query does', async () => {
     const env = openEnv();
     const signedOut = await (await handle(new Request(`${ORIGIN}/new?domain=a.example&x=1`), env)).text();
-    const link = /href="(\/auth\/login\?next=[^"]+)"/.exec(signedOut)[1];
+    const link = /href="(\/auth\/start\?next=[^"]+)"/.exec(signedOut)[1];
     expect((await signIn(env, { login: 'ada' }, link)).headers.get('location')).toBe('/new?domain=a.example');
-    for (const [want, got] of [['/new?domain=%22%3E', '/new'], ['/tokens?domain=a.example', '/tokens'], ['/data', '/data'], ['//evil.example?domain=a.example', '/'], ['/new?x=1', '/new'], [null, '/']]) expect(pageAfter(want), String(want)).toBe(got);
+    for (const [want, got] of [['/new?domain=%22%3E', '/new'], ['/keys?domain=a.example', '/keys'], ['/data', '/data'], ['//evil.example?domain=a.example', '/'], ['/new?x=1', '/new'], [null, '/']]) expect(pageAfter(want), String(want)).toBe(got);
   });
 });
 
@@ -468,7 +468,7 @@ describe('Delete my data', () => {
     const { install, error } = await (await as(env, 'ada', '/api/sites', { method: 'POST', body: '{"domain":"d.example"}' })).json();
     expect(install).toBeUndefined();
     expect(error).toContain('2 different websites');
-    await as(env, 'ada', '/tokens', post({ label: 'k' }));
+    await as(env, 'ada', '/keys', post({ label: 'k' }));
     expect(rows(env, "SELECT github_id FROM people WHERE login = 'ada'")).toEqual([{ github_id: 7 }]);
   });
   test('needs the typed name, a sign-in within the hour, our own page, and a person', async () => {
@@ -476,7 +476,7 @@ describe('Delete my data', () => {
     expect((await as(env, 'ada', '/data', post({ name: 'bob' }))).status).toBe(400);
     expect((await as(env, 'ada', '/data', post({ name: 'ada' }), { at: Date.now() - 2 * 3600e3 })).status).toBe(403);
     // To GitHub, as this person: a press on login's list of accounts is not a new sign-in.
-    expect(await (await as(env, 'ada', '/data', {}, { at: Date.now() - 2 * 3600e3 })).text()).toContain('href="/auth/login?again=1&amp;as=ada&amp;next=/data"');
+    expect(await (await as(env, 'ada', '/data', {}, { at: Date.now() - 2 * 3600e3 })).text()).toContain('href="/auth/start?again=1&amp;as=ada&amp;next=/data"');
     expect((await as(env, 'ada', '/data', { ...post({ name: 'ada' }), headers: { origin: 'https://evil.example' } })).status).toBe(403);
     const { token } = await createToken(env, 'ada', 'agent');
     expect(await (await withKey(env, token, '/data', post({ name: 'ada' }))).text()).toContain('Sign in with GitHub');
@@ -495,7 +495,7 @@ test('migration 0007 makes the table that schema.sql has', () => {
 });
 
 describe('the first screen of a person with no website (ADR 0031)', () => {
-  const FREE = '/auth/login?utm_source=analytics&utm_medium=cta&utm_campaign=free-key';
+  const FREE = '/auth/start?utm_source=analytics&utm_medium=cta&utm_campaign=free-key';
   test('a newcomer lands on the first steps, not on the key page', async () => {
     const env = openEnv();
     expect((await signIn(env, { login: 'ada', id: 9 }, FREE)).headers.get('location')).toBe('/');
@@ -504,9 +504,9 @@ describe('the first screen of a person with no website (ADR 0031)', () => {
     expect(body).toContain('action="/sites');
     expect(body).toContain('Make a key for my agent');
   });
-  test('with a website: the free-key button still goes to /tokens, and / is the list', async () => {
+  test('with a website: the free-key button still goes to /keys, and / is the list', async () => {
     const env = openEnv({}, { 'a.example': 'ada' });
-    expect((await signIn(env, { login: 'ada', id: 9 }, FREE)).headers.get('location')).toBe('/tokens');
+    expect((await signIn(env, { login: 'ada', id: 9 }, FREE)).headers.get('location')).toBe('/keys');
     expect(await (await as(env, 'ada', '/', {}, { id: 9 })).text()).toContain('Your sites');
   });
 });

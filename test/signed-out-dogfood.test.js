@@ -18,12 +18,12 @@ test('Hindi text is not set in the letter-spaced mono style (ISSUE-001)', () => 
 
 test('a signed-out cabinet page offers Sign in and comes back to that page after sign-in (ISSUE-002)', async () => {
   const page = await (await get('/site/flisk.sh')).text();
-  expect(page).toContain('href="/auth/login?next=%2Fsite%2Fflisk.sh"');
+  expect(page).toContain('href="/auth/start?next=%2Fsite%2Fflisk.sh"');
   expect(page).toContain('Sign in with GitHub');
   expect(page).not.toContain('Get a free API key');
-  const after = async (next) => (await signIn(fakeEnv(), {}, `/auth/login?next=${encodeURIComponent(next)}`)).headers.get('location');
+  const after = async (next) => (await signIn(fakeEnv(), {}, `/auth/start?next=${encodeURIComponent(next)}`)).headers.get('location');
   expect(await after('/site/flisk.sh')).toBe('/site/flisk.sh');
-  expect(await after('/tokens')).toBe('/tokens');
+  expect(await after('/keys')).toBe('/keys');
   // Anything that is not a cabinet page falls back to the sites list.
   for (const bad of ['https://evil.example/', '//evil.example', '/api/sites', '/site/a/b/c']) expect(await after(bad)).toBe('/');
 });
@@ -40,7 +40,7 @@ test('while sign-in is closed, the landing page says so and a refused login says
 
 test('only the landing pages can be indexed, and robots.txt agrees with the sitemap (ISSUE-004)', async () => {
   for (const p of ['/', '/hi/']) expect(head(await (await get(p)).text())).not.toContain('noindex');
-  for (const p of ['/tokens', '/site/flisk.sh', '/new']) expect(head(await (await get(p)).text())).toContain('<meta name="robots" content="noindex">');
+  for (const p of ['/keys', '/site/flisk.sh', '/new']) expect(head(await (await get(p)).text())).toContain('<meta name="robots" content="noindex">');
   const robots = await (await get('/robots.txt')).text();
   expect(robots).toContain('Allow: /$\nAllow: /hi/$\nDisallow: /');
   const sitemap = await (await get('/sitemap.xml')).text();
