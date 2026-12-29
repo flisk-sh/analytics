@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { bounceChange } from '../src/bounce-change.js';
 import { insights } from '../src/insights.js';
 import { siteStats } from '../src/stats.js';
 
@@ -100,5 +101,13 @@ describe('insights', () => {
   test('says how many bounces clicked something', () => {
     const r = insights(overview(100), { start: start([{ k: '/', visits: 100, one: 90 }], { visits: 100, one: 90, quiet: 70 }) });
     expect(r.items).toEqual(['20 of the 90 visits that count as bounces also opened a link out or sent an event. See Link clicks and Events before you call them lost.']);
+  });
+
+  test('a bounce rate that moved within chance is called that, and one that moved more is named', () => {
+    const say = (now, before) => insights({ ...overview(60), current: { visitors: 60, bounceRate: Math.round((now.bounces / now.sessions) * 100) }, previous: { bounceRate: Math.round((before.bounces / before.sessions) * 100) }, bounceChange: bounceChange(now, before) }, {}).items;
+    expect(say({ sessions: 54, bounces: 43 }, { sessions: 60, bounces: 44 })[0]).toContain('80%, and it was 73% in the period before. With 60 visits before and 54 now that can be chance.');
+    expect(say({ sessions: 400, bounces: 280 }, { sessions: 400, bounces: 360 })).toEqual(['The bounce rate went down from 90% to 70%. With 400 visits before and 400 now that is more than chance.']);
+    expect(say({ sessions: 400, bounces: 360 }, { sessions: 400, bounces: 280 })[0]).toContain('went up from 70% to 90%');
+    expect(say({ sessions: 29, bounces: 29 }, { sessions: 400, bounces: 100 })).toEqual([]);
   });
 });

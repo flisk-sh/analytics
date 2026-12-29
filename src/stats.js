@@ -1,8 +1,9 @@
 // Reads the dashboard numbers from Analytics Engine through its SQL API.
 // Free plan: 10,000 SQL reads a day, so every answer is cached (Cache API, free) and one page load asks for everything at once.
 
+import { bounceChange } from './bounce-change.js';
 import { deadByDevice } from './clicks.js';
-import { insights } from './insights.js';
+import { botsSpoil, insights } from './insights.js';
 import { issuesOf } from './issues.js';
 import { stuckJourneys } from './journeys.js';
 import { countryFlag, flagOf, languagesToAdd, nameOf, suggestLanguages } from './languages.js';
@@ -205,18 +206,23 @@ export function fillSeries(rows, range, now = Date.now()) {
 
 async function overview(env, site, w, sql) {
   const { step } = w;
-  const [cur, prev, people, peopleBefore, series, sess] = await Promise.all([
+  const bucketsIn = (w_) => sql(`SELECT toStartOfInterval(timestamp, INTERVAL '1' ${step === 'WEEK' ? 'DAY' : step}) AS t, COUNT(DISTINCT ${VISITOR}) AS v, SUM(_sample_interval) AS pv, COUNT(DISTINCT blob9) AS vs ${base(site, w_)} GROUP BY t ORDER BY t`);
+  const visitsIn = (w_) => sql(`SELECT COUNT() AS sessions, SUM(IF(pv = 1, 1, 0)) AS bounces, AVG(IF(dur > ${VISIT_CAP}, ${VISIT_CAP}, dur)) AS dur FROM (SELECT blob9 AS sid, SUM(_sample_interval) AS pv, toUnixTimestamp(MAX(timestamp)) - toUnixTimestamp(MIN(timestamp)) AS dur ${base(site, w_)} AND blob9 != '' GROUP BY sid)`).catch(() => null);
+  const [cur, prev, people, peopleBefore, series, sess, sessBefore, seriesBefore] = await Promise.all([
     sql(`SELECT SUM(_sample_interval) AS pv, COUNT(DISTINCT blob9) AS visits ${base(site, win(w))}`),
     sql(`SELECT SUM(_sample_interval) AS pv, COUNT(DISTINCT blob9) AS visits ${base(site, win(w, true))}`),
     sql(visitorsSql(base(site, win(w)))),
     sql(visitorsSql(base(site, win(w, true)))),
     // Analytics Engine has no WEEK unit ("unsupported time unit: WEEK"): weeks are days added up, below.
-    sql(`SELECT toStartOfInterval(timestamp, INTERVAL '1' ${step === 'WEEK' ? 'DAY' : step}) AS t, COUNT(DISTINCT ${VISITOR}) AS v, SUM(_sample_interval) AS pv, COUNT(DISTINCT blob9) AS vs ${base(site, win(w))} GROUP BY t ORDER BY t`),
+    bucketsIn(win(w)),
     // Bounce and duration need a subquery. If Analytics Engine refuses it these two show a dash instead of failing the page.
     // A visit is one session id (sessionStorage, so one tab). The empty id is every browser that keeps no sessionStorage,
     // not one visit, so it is left out. A tab left open for days is not a days-long visit: each one counts at most
     // VISIT_CAP seconds (Analytics Engine has no window functions to split a tab at 30 idle minutes).
-    sql(`SELECT COUNT() AS sessions, SUM(IF(pv = 1, 1, 0)) AS bounces, AVG(IF(dur > ${VISIT_CAP}, ${VISIT_CAP}, dur)) AS dur FROM (SELECT blob9 AS sid, SUM(_sample_interval) AS pv, toUnixTimestamp(MAX(timestamp)) - toUnixTimestamp(MIN(timestamp)) AS dur ${base(site, win(w))} AND blob9 != '' GROUP BY sid)`).catch(() => null),
+    visitsIn(win(w)),
+    visitsIn(win(w, true)),
+    // Only to see if bots filled the period before: a flood that ended is not a lower bounce rate.
+    bucketsIn(win(w, true)).catch(() => null),
   ]);
   const a = cur[0] || {}, p = prev[0] || {};
   const metrics = (x, v, s) => {
@@ -226,7 +232,11 @@ async function overview(env, site, w, sql) {
     return { visitors: num(v[0]?.v), visits, pageviews: pv, viewsPerVisit: visits ? +(pv / visits).toFixed(2) : null,
       bounceRate: sessions ? Math.round((num(s.bounces) / sessions) * 100) : null, duration: sessions ? Math.round(num(s.dur)) : null };
   };
-  return { current: metrics(a, people, sess?.[0]), previous: metrics(p, peopleBefore, null), step: step.toLowerCase(), from: w.from ?? null, to: w.to ?? null, series: fillBuckets(step === 'WEEK' ? weeksOf(series) : series, step, w.count, w.end) };
+  const asNumbers = (rows) => rows.map((r) => ({ vs: num(r.vs), pv: num(r.pv) }));
+  // Not known is not clean: without the earlier buckets there is no verdict.
+  const fair = seriesBefore && !botsSpoil(asNumbers(series)) && !botsSpoil(asNumbers(seriesBefore));
+  const counts = (r) => ({ sessions: num(r?.[0]?.sessions), bounces: num(r?.[0]?.bounces) });
+  return { current: metrics(a, people, sess?.[0]), previous: metrics(p, peopleBefore, sessBefore?.[0]), bounceChange: fair ? bounceChange(counts(sess), counts(sessBefore)) : null, step: step.toLowerCase(), from: w.from ?? null, to: w.to ?? null, series: fillBuckets(step === 'WEEK' ? weeksOf(series) : series, step, w.count, w.end) };
 }
 
 async function languages(site, w, sql) {
@@ -364,6 +374,7 @@ export async function siteStats(env, site, range, parts, { sql = (q) => runSql(e
   ]);
   // Every visit to an org page is one click on a link, so it always "bounces" and has no length: say nothing.
   if (isOrg(site)) for (const x of [main.current, main.previous]) Object.assign(x, { bounceRate: null, duration: null });
+  if (isOrg(site)) main.bounceChange = null;
   const out = { site, range: w.from != null ? 'custom' : range, ...main, live, panels: {} };
   // One read per list even when the page and the insights both want it.
   const asked = new Map();
