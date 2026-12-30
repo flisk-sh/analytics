@@ -12,6 +12,6 @@ test("a site's own page is about that site: the person's sites to choose from, a
   expect(page).toContain('"href":"#stuck"');
 });
 test("pages for Flisk's own people are not offered to others", () => {
-  expect(sideMenu('/').rows.map((r) => r.href)).toEqual(['/', '/tokens']);
+  expect(sideMenu('/').rows.map((r) => r.href)).toEqual(['/', '/keys']);
   expect(sideMenu('/', { own: true }).rows.map((r) => r.href)).toContain('/visitors');
 });

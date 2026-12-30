@@ -54,10 +54,10 @@ test('another id than the stored one does not own the rows', async () => {
   const res = await signIn(env, me(9));
   expect(res.status).toBe(403);
   expect(sessionCookie(res)).toBeUndefined();
-  for (const path of ['/', '/tokens', '/site/flisk.sh', '/api/sites', '/api/logs?site=flisk.sh']) expect((await get(env, path, 9)).status).toBe(403);
+  for (const path of ['/', '/keys', '/site/flisk.sh', '/api/sites', '/api/logs?site=flisk.sh']) expect((await get(env, path, 9)).status).toBe(403);
   expect(people(env)).toEqual([{ login: 'odykyi', github_id: 7 }]);
   expect(env.DB.db.query('SELECT * FROM owner_marks').all()).toEqual([]);
-  expect((await get(env, '/tokens', 7)).status).toBe(200);
+  expect((await get(env, '/keys', 7)).status).toBe(200);
 });
 
 test('with an empty id everything works as before', async () => {

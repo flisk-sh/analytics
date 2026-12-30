@@ -36,11 +36,11 @@ test('the signed-out English page at / keeps its original layout: no header bar,
 });
 
 test('each row links to the same page when that language has it, otherwise to its home page', () => {
-  // Only the Hindi home page exists in Hindi, so /tokens falls back to /hi/ while / links to /hi/ itself.
-  expect(rows(picker(langPicker('en', '/tokens'))).map((r) => r.href)).toEqual(['/tokens', '/hi/']);
+  // Only the Hindi home page exists in Hindi, so /keys falls back to /hi/ while / links to /hi/ itself.
+  expect(rows(picker(langPicker('en', '/keys'))).map((r) => r.href)).toEqual(['/keys', '/hi/']);
   expect(rows(picker(langPicker('en', '/'))).map((r) => r.href)).toEqual(['/', '/hi/']);
   expect(rows(picker(langPicker('hi', '/'))).map((r) => r.href)).toEqual(['/', '/hi/']);
-  expect(rows(picker(tokensPage('alice', []))).map((r) => r.href)).toEqual(['/tokens', '/hi/']);
+  expect(rows(picker(tokensPage('alice', []))).map((r) => r.href)).toEqual(['/keys', '/hi/']);
 });
 
 test('the old body-text switcher is gone: only the header picker links between languages', async () => {
