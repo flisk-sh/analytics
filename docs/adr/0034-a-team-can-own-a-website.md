@@ -1,4 +1,4 @@
-# 0033. A team can own a website
+# 0034. A team can own a website
 
 Status: Proposed (2026-12-30). It is step 3 of [connectors ADR 0176](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0176-a-team-can-own-things.md).
 

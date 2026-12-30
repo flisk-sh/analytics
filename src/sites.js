@@ -1,6 +1,6 @@
 // Site records in D1, shared by the cabinet and the agent API.
 import { onList } from './auth.js';
-import { refusal } from './claim.js';
+import { PROOF_PATH, proofLine, provesDomain, refusal } from './claim.js';
 import { limit } from './limits.js';
 import { isOrg } from './org.js';
 import { validDomain } from './stats.js';
@@ -76,7 +76,8 @@ async function personCode(env, login) {
 }
 
 // Adding a site you already own is fine and changes nothing. Someone else's site is refused,
-// so a stranger cannot register (and read the stats of) a domain that is already taken.
+// so a stranger cannot register (and read the stats of) a domain that is already taken. Whoever shows that the website is
+// theirs takes it over (docs/adr/0033), so adding a domain first does not keep its real owner out.
 //
 // The claim is one atomic statement: the row is written only when the domain is free, not held for someone else, and the person
 // still has a place, so two requests at the same moment can neither both win a domain nor both take the last place.
@@ -86,7 +87,12 @@ const ADD = `INSERT INTO sites (domain, owner, created) SELECT ?1, ?2, ?3
   AND (?6 IS NULL OR ((SELECT COUNT(*) FROM sites WHERE owner = ?2) < ?6
     AND (SELECT COUNT(*) FROM sites WHERE owner = ?2) + (SELECT COUNT(*) FROM removed_sites WHERE who = ?4 AND removed > ?5 AND domain <> ?1) < ?7))
   ON CONFLICT(domain) DO NOTHING`;
-export async function addSite(env, login, input, now = Date.now()) {
+// The same limits as ADD, for a domain that moves from one person to another.
+const TAKE = `UPDATE sites SET owner = ?2, created = ?3, project_id = NULL WHERE domain = ?1 AND owner = ?8
+  AND (?6 IS NULL OR ((SELECT COUNT(*) FROM sites WHERE owner = ?2) < ?6
+    AND (SELECT COUNT(*) FROM sites WHERE owner = ?2) + (SELECT COUNT(*) FROM removed_sites WHERE who = ?4 AND removed > ?5 AND domain <> ?1) < ?7))`;
+
+export async function addSite(env, login, input, now = Date.now(), fetchImpl = fetch) {
   const domain = cleanDomain(input);
   if (!domain) return { error: 'That is not a domain. Use something like flisk.sh.', status: 400 };
   // A website of your team is there already, also when its address is not one you could claim yourself.
@@ -105,7 +111,13 @@ export async function addSite(env, login, input, now = Date.now()) {
   // Not written: it is yours already (a no-op), someone else's, held, or there is no place left.
   const owner = await ownerOf(env, domain);
   if (owner === login) return { domain, created: false };
-  if (owner) return { error: 'That site belongs to someone else.', status: 409 };
+  if (owner && (await provesDomain(login, domain, fetchImpl))) {
+    const taken = await env.DB.prepare(TAKE).bind(domain, login, now, code, heldSince(now), free ? null : max, domains, owner).run();
+    if ((taken?.meta?.changes ?? 0) > 0) return { domain, created: true };
+  } else if (owner) {
+    const how = `If it is yours, put a file at https://${domain}${PROOF_PATH} with the line "${proofLine(login)}", then add it again.`;
+    return { error: `That site belongs to someone else. ${how}`, status: 409, code: 'site_taken', hint: how };
+  }
   const held = await env.DB.prepare('SELECT removed FROM removed_sites WHERE domain = ? AND who <> ? AND removed > ?').bind(domain, code, heldSince(now)).first();
   if (held) return { error: `Someone else removed that website a short time ago. Its old numbers are still kept, so nobody else can add it before ${dayOf(held.removed + HOLD_DAYS * 864e5)}.`, status: 409, code: 'site_held', hint: 'Use another domain, or wait until that day.' };
   if ((await listDomains(env, login)).length >= max) return { error: `You can have ${max} websites here. Remove one to add another.`, status: 403, code: 'site_limit', hint: 'Remove a website on its page in the cabinet, then try again.' };

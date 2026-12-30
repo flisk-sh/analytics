@@ -74,7 +74,7 @@ Tools: `list_sites`, `add_site`, `install_snippet`, `site_stats`, `stuck_visitor
 
 ## Team websites
 
-A website can belong to a team of [Flisk Login](https://github.com/flisk-sh/login) ([ADR 0033](docs/adr/0033-a-team-can-own-a-website.md)). Members see its numbers; admins also remove it. An admin moves websites on `/team`. It needs the `LOGIN` binding and a key from flisk-sh/secrets that Login accepts.
+A website can belong to a team of [Flisk Login](https://github.com/flisk-sh/login) ([ADR 0034](docs/adr/0034-a-team-can-own-a-website.md)). Members see its numbers; admins also remove it. An admin moves websites on `/team`. It needs the `LOGIN` binding and a key from flisk-sh/secrets that Login accepts.
 
 ## License
 

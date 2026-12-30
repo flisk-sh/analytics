@@ -1,4 +1,4 @@
-// Teams (flisk-sh/connectors ADR 0176, docs/adr/0033): a site can belong to a team. Login says who is in one, and this file
+// Teams (flisk-sh/connectors ADR 0176, docs/adr/0034): a site can belong to a team. Login says who is in one, and this file
 // decides who may see and change a site. A member sees a team's sites; an admin also changes them.
 // Login is asked with a call signed for one person (ADR 0129), and its answer is kept for 15 minutes. A change always asks again.
 // While Login does not answer, the last answer is good for one hour for reading, and no team site is changed.
