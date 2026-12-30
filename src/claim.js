@@ -49,3 +49,43 @@ export function refusal(login, domain) {
   if (SHARED.has(domain) || COUNTRY_SUFFIX.test(domain)) return `Many different websites live under ${domain}. Add the whole address of yours, like my-site.${domain}.`;
   return '';
 }
+
+// The one way to take a domain from whoever added it first: show that you control the website (docs/adr/0033). A file on the site
+// with this line says whose it is. Only the site itself and its www address are asked.
+export const PROOF_PATH = '/.well-known/flisk-analytics.txt';
+export const proofLine = (login) => `flisk-analytics ${String(login).toLowerCase()}`;
+const PROOF_MS = 5000;
+const PROOF_BYTES = 1000;
+
+async function start(res) {
+  const reader = res.body?.getReader();
+  if (!reader) return '';
+  const dec = new TextDecoder();
+  let text = '';
+  while (text.length < PROOF_BYTES) {
+    const { done, value } = await reader.read();
+    if (done) return text + dec.decode();
+    text += dec.decode(value, { stream: true });
+  }
+  await reader.cancel().catch(() => {});
+  return text.slice(0, PROOF_BYTES);
+}
+
+export async function provesDomain(login, domain, fetchImpl = fetch) {
+  let url = `https://${domain}${PROOF_PATH}`;
+  try {
+    // One redirect, so that a site that lives at www can answer. A redirect to any other host proves nothing.
+    for (let hop = 0; hop < 2; hop++) {
+      const res = await fetchImpl(url, { redirect: 'manual', headers: { 'user-agent': 'FliskAnalytics/1.0 (+https://analytics.flisk.si)' }, signal: AbortSignal.timeout(PROOF_MS) });
+      if (res.status === 200) return (await start(res)).split('\n').some((l) => l.trim().toLowerCase() === proofLine(login));
+      const to = res.status >= 300 && res.status < 400 && res.headers.get('location');
+      if (!to) return false;
+      const next = new URL(to, url);
+      if (next.protocol !== 'https:' || (next.hostname !== domain && next.hostname !== `www.${domain}`)) return false;
+      url = next.href;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
