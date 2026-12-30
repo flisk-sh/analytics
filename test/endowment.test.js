@@ -97,7 +97,8 @@ test('GET /api/endowment answers with an API key (what gel endowment sends) and 
     const body = await res.json();
     expect(Object.keys(body)).toEqual(['site', 'event', 'since', 'days', 'visitors', 'endowed']);
     expect([body.site, body.event, body.days, body.visitors, body.endowed]).toEqual(['flisk.sh', 'owned', 30, 480, 120]);
-    expect(queries).toHaveLength(1);
+    // Besides the look for crawlers, which all reads share for an hour (docs/adr/0037).
+    expect(queries.filter((q) => !String(q).includes('HAVING direct'))).toHaveLength(1);
     expect(JSON.stringify(body)).not.toMatch(/blob|hash|203\.0\.113/);
   });
 });
