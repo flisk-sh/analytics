@@ -62,7 +62,7 @@ test('the public list hides names in paths, other sites and odd words', () => {
 
 const realFetch = globalThis.fetch, realCaches = globalThis.caches;
 let sent;
-beforeEach(() => { sent = []; resetHiddenCache(); globalThis.caches = { default: fakeCache() }; globalThis.fetch = async (_u, o) => { sent.push(o.body); return Response.json({ data: SAN_MATEO }); }; });
+beforeEach(() => { sent = []; resetHiddenCache(); globalThis.caches = { default: fakeCache() }; globalThis.fetch = async (_u, o) => { if (!o.body.includes('HAVING direct')) sent.push(o.body); return Response.json({ data: SAN_MATEO }); }; });
 afterEach(() => { globalThis.fetch = realFetch; globalThis.caches = realCaches; });
 test('GET /api/issues needs no key, reads only the sites of our own people, once an hour', async () => {
   const env = fakeEnv({ DB: sqliteD1({ 'flisk.sh': 'odykyi', 'theirs.example': 'ada' }), CF_ACCOUNT_ID: 'x', CF_API_TOKEN: 'x' });
@@ -84,7 +84,7 @@ test('GET /api/issues says in which hour something was last stored, and null whe
   const env = fakeEnv({ DB: sqliteD1({ 'flisk.sh': 'odykyi' }), CF_ACCOUNT_ID: 'x', CF_API_TOKEN: 'x' });
   const ask = async (data) => {
     globalThis.caches = { default: fakeCache() };
-    globalThis.fetch = async (_u, o) => { sent.push(o.body); return Response.json({ data }); };
+    globalThis.fetch = async (_u, o) => { if (!o.body.includes('HAVING direct')) sent.push(o.body); return Response.json({ data }); };
     return (await handle(new Request('https://analytics.flisk.si/api/issues'), env)).json();
   };
   // Newest first, as the query asks. A click counts too, and a visit that is no issue.

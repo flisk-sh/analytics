@@ -27,7 +27,8 @@ beforeEach(() => {
   resetSitesCache(); resetHiddenCache();
   cache = fakeCache(); globalThis.caches = { default: cache };
   queries = 0;
-  globalThis.fetch = async (url) => { if (!String(url).includes('analytics_engine/sql')) throw new Error(`no network: ${url}`); queries += 1; return Response.json({ data: [] }); };
+  // The look for crawlers (docs/adr/0037) is shared by all reads for an hour and counts against nobody, so it is not counted here.
+  globalThis.fetch = async (url, init) => { if (!String(url).includes('analytics_engine/sql')) throw new Error(`no network: ${url}`); if (!String(init?.body).includes('HAVING direct')) queries += 1; return Response.json({ data: [] }); };
 });
 afterEach(() => { globalThis.fetch = realFetch; globalThis.caches = realCaches; });
 

@@ -11,7 +11,8 @@ const realFetch = globalThis.fetch, realCaches = globalThis.caches;
 let sent;
 beforeEach(() => {
   resetHiddenCache(); sent = []; globalThis.caches = { default: fakeCache() };
-  globalThis.fetch = async (_u, o) => { sent.push(o.body); return Response.json({ data: [{ site: 'flisk.sh', t: '2026-12-25 11:43:11', kind: '', path: '/uk/', network: 'AS47898 RPC HomeNet Ltd.' }] }); };
+  // The look for crawlers, which all reads share for an hour (docs/adr/0037), is not one of the searches.
+  globalThis.fetch = async (_u, o) => { if (!o.body.includes('HAVING direct')) sent.push(o.body); return Response.json({ data: [{ site: 'flisk.sh', t: '2026-12-25 11:43:11', kind: '', path: '/uk/', network: 'AS47898 RPC HomeNet Ltd.' }] }); };
 });
 afterEach(() => { globalThis.fetch = realFetch; globalThis.caches = realCaches; });
 const get = async (login, path) => {
