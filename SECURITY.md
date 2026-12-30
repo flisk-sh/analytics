@@ -4,7 +4,7 @@
 
 Please do not open a public GitHub issue for security vulnerabilities.
 
-Instead, report vulnerabilities privately using [GitHub Security Advisories](https://github.com/flisk-sh/analytics/security/advisories/new) or by emailing `hello@flisk.sh`.
+Instead, report vulnerabilities privately using [GitHub Security Advisories](https://github.com/flisk-sh/analytics/security/advisories/new) or by emailing `hello@flisk.si`.
 
 Include:
 - A description of the issue and its impact

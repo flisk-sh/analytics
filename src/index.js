@@ -47,7 +47,7 @@ const apiError = (status, { code, error, hint }) => json(status, { error, code, 
 const html = (body, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...SECURITY } });
 const redirect = (location, cookie) => { const h = new Headers({ location }); if (cookie) for (const c of [].concat(cookie)) h.append('set-cookie', c); return new Response(null, { status: 303, headers: h }); };
 
-const OTHER_ACCOUNT = 'The data under this GitHub name belongs to another GitHub account. Write to hello@flisk.sh.';
+const OTHER_ACCOUNT = 'The data under this GitHub name belongs to another GitHub account. Write to hello@flisk.si.';
 // The signed-in person's Flisk projects that have a website, as [{ id, name, host }], or null when the platform did not answer. Only a
 // person signed in with GitHub (an id) is asked: an API key has no GitHub id, so a key never reaches the platform.
 const fliskOf = (env, session) => platformClient(env, { login: session?.login, id: session?.id });
@@ -212,7 +212,7 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
       return res;
     };
     if (!user) return refuse(400, 'Sign-in expired. Try again.');
-    if (!allowed(env, user.login)) return refuse(403, `Flisk Analytics is not open to new people right now, and ${user.login} is not on the list. Ask at hello@flisk.sh.`);
+    if (!allowed(env, user.login)) return refuse(403, `Flisk Analytics is not open to new people right now, and ${user.login} is not on the list. Ask at hello@flisk.si.`);
     // Without the secret the cookie cannot be signed.
     if (!env.SESSION_SECRET) return refuse(503, 'This site is not set up for sign-in yet: the session secret is missing. An administrator has to set SESSION_SECRET.');
     if (!(await saveSignIn(env, { ...user, created: Date.parse(user.createdAt) }))) return refuse(403, OTHER_ACCOUNT);
@@ -229,9 +229,9 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   // Another Flisk service sends a signed token for one person and one action (src/service-callers.js, ADR 0134 and 0143).
   const service = await tokenLogin(env, request, { path, origin: env.PUBLIC_ORIGIN || url.origin });
   if (service?.refused) return apiError(401, { code: 'service_token_refused', error: 'service token refused', hint: 'The calling service signs each call for one person and one action.' });
-  if (service && !allowed(env, service.login)) return apiError(403, { code: 'not_on_the_list', error: 'this login is not on the list', hint: 'Analytics is not open to new people right now. Ask at hello@flisk.sh.' });
+  if (service && !allowed(env, service.login)) return apiError(403, { code: 'not_on_the_list', error: 'this login is not on the list', hint: 'Analytics is not open to new people right now. Ask at hello@flisk.si.' });
   // A token that names a GitHub id is held to the id stored for that name (src/people.js).
-  if (service && !(await ownsName(env, service))) return apiError(403, { code: 'other_account', error: 'this GitHub name belongs to another account here', hint: 'Write to hello@flisk.sh.' });
+  if (service && !(await ownsName(env, service))) return apiError(403, { code: 'other_account', error: 'this GitHub name belongs to another account here', hint: 'Write to hello@flisk.si.' });
   // Agents send `Authorization: Bearer fa_...` to /mcp and /api/*; people use the GitHub session cookie.
   const isApi = path.startsWith('/api/');
   if (path === '/mcp') {
@@ -255,7 +255,7 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   }
   // The name in this session may now mean another account's data. API keys are not affected.
   if (!bearer && !(await ownsName(env, session))) {
-    const res = isApi ? apiError(403, { code: 'other_account', error: 'this GitHub name belongs to another account here', hint: 'Write to hello@flisk.sh.' }) : html(messagePage('Another account', OTHER_ACCOUNT), 403);
+    const res = isApi ? apiError(403, { code: 'other_account', error: 'this GitHub name belongs to another account here', hint: 'Write to hello@flisk.si.' }) : html(messagePage('Another account', OTHER_ACCOUNT), 403);
     res.headers.append('set-cookie', auth.signOut(siteOf(env, request)));
     return res;
   }
