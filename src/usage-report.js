@@ -12,8 +12,13 @@ const dayOf = (now) => new Date(now).toISOString().slice(0, 10);
 
 let finished = ''; // the day on which this copy of the Worker found nothing left to send
 
-// Where a click landed, without its words: the data-cta name, or the section and tag, and the link's target.
-const place = (e) => `${e.cta || [e.section, e.tag].filter(Boolean).join(' ') || 'element'}${e.href ? ` > ${e.href}` : ''} x${e.clicks}`;
+// Where a click landed, without its words: the data-cta name, or the section and tag, and where the link goes. Of the link only the
+// first two parts of the path: a longer one can name a person. Each place is short, so that three fit in one field.
+const where = (href) => {
+  const path = href.split('#')[0].split('/').filter((p) => !p.startsWith('@') && !p.startsWith('~'));
+  return path.slice(0, 3).join('/') || '/';
+};
+const place = (e) => `${(e.cta || [e.section, e.tag].filter(Boolean).join(' ') || 'element').slice(0, 30)}${e.href ? ` > ${where(e.href).slice(0, 25)}` : ''} x${e.clicks}`;
 
 export function visitLine(stats) {
   const now = stats.current, change = stats.bounceChange;
@@ -21,11 +26,11 @@ export function visitLine(stats) {
     `before=${stats.previous.bounceRate ?? '-'}%`, `change=${change ? change.verdict : 'not-known'}`].join(' ').slice(0, MOST);
 }
 
-export function clickLine(map) {
-  const top = (dead) => map.elements.filter((e) => e.dead === dead).slice(0, dead ? 2 : 3).map(place).join('; ') || 'none';
-  return [`days=${DAYS}`, `clicks=${map.totals.clicks}`, `dead=${Math.round(map.totals.dead_share * 100)}%`,
-    `depth=${map.scroll.median_depth === null ? '-' : `${Math.round(map.scroll.median_depth * 100)}%`}`,
-    `top: ${top(false)}`, `dead on: ${top(true)}`].join(' | ').slice(0, MOST);
+export function clickLines(map) {
+  const list = (dead) => map.elements.filter((e) => e.dead === dead).slice(0, 3).map(place).join('; ') || 'none';
+  const head = [`days=${DAYS}`, `clicks=${map.totals.clicks}`, `dead=${Math.round(map.totals.dead_share * 100)}%`,
+    `depth=${map.scroll.median_depth === null ? '-' : `${Math.round(map.scroll.median_depth * 100)}%`}`].join(' | ');
+  return { clicked: `${head} | top: ${list(false)}`.slice(0, MOST), dead: `dead on: ${list(true)}`.slice(0, MOST) };
 }
 
 async function send(env, site, now, stats) {
@@ -34,7 +39,10 @@ async function send(env, site, now, stats) {
   if (visits) await report(`/usage/${site}`, 'visitor summary', visitLine(visits));
   for (const [dev, name] of DEVICES) {
     const map = await heatmap(env, site, { page: '/', dev, days: DAYS, limit: 0 }, now);
-    if (map.totals.clicks || map.scroll.views) await report(`/usage/${site}/${name}`, 'home page clicks', clickLine(map));
+    if (!map.totals.clicks && !map.scroll.views) continue;
+    const lines = clickLines(map);
+    await report(`/usage/${site}/${name}`, 'home page clicks', lines.clicked);
+    if (map.totals.dead) await report(`/usage/${site}/${name}/dead`, 'home page clicks on nothing', lines.dead);
   }
 }
 
@@ -50,6 +58,7 @@ export async function reportUsage(env, now = Date.now(), { stats = siteStats } =
   if (!site) { finished = day; return null; }
   const claim = await env.DB.prepare('INSERT OR IGNORE INTO usage_sent (day, site) VALUES (?, ?)').bind(day, site).run();
   if (!claim.meta.changes) return null;
+  await env.DB.prepare('DELETE FROM usage_sent WHERE day < ?').bind(dayOf(now - DAYS * 86400_000)).run();
   await send(env, site, now, stats);
   return site;
 }

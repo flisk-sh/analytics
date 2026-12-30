@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'bun:test';
-import { clickLine, forget, reportUsage, visitLine } from '../src/usage-report.js';
+import { clickLines, forget, reportUsage, visitLine } from '../src/usage-report.js';
 import { fakeEnv, sqliteD1 } from './helpers.js';
 
 const NOW = Date.parse('2026-12-30T12:00:00Z');
@@ -46,8 +46,12 @@ test('without Traces nothing is read or written', async () => {
   expect(env.DB.db.query('SELECT COUNT(*) AS n FROM usage_sent').get().n).toBe(0);
 });
 
-test('a line fits in what Traces keeps of a field', () => {
-  const e = { dead: false, section: 'x'.repeat(60), tag: 'a', href: '/'.repeat(100), clicks: 9 };
-  expect(clickLine({ elements: [e, e, e], totals: { clicks: 27, dead_share: 0 }, scroll: { median_depth: null } }).length).toBeLessThanOrEqual(200);
+test('a line fits in what Traces keeps of a field, and a long path or a name in it is cut', () => {
+  const e = { dead: false, section: 'x'.repeat(60), tag: 'a', href: '/@someone/notes/abc/def', clicks: 9 };
+  const d = { dead: true, section: 'y'.repeat(60), tag: 'div', clicks: 2 };
+  const lines = clickLines({ elements: [e, e, e, d], totals: { clicks: 29, dead_share: 0.07 }, scroll: { median_depth: null } });
+  expect(lines.clicked.length).toBeLessThanOrEqual(200);
+  expect(lines.clicked).not.toContain('someone');
+  expect(lines.dead).toContain(' div x2');
   expect(visitLine({ current: { visitors: 0, visits: 0, bounceRate: null }, previous: { bounceRate: null }, bounceChange: null })).toContain('bounce=-%');
 });
