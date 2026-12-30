@@ -173,6 +173,6 @@ Sign-in goes through login.flisk.si, which uses github.com (GitHub). The service
 
 ## Contact
 
-Questions, or a request about your data that the button above does not cover: write to hello@flisk.sh, or open an issue at https://github.com/flisk-sh/analytics/issues. An issue is public.
+Questions, or a request about your data that the button above does not cover: write to hello@flisk.si, or open an issue at https://github.com/flisk-sh/analytics/issues. An issue is public.
 
 Last updated: 2026-12-30
