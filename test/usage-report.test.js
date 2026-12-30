@@ -3,7 +3,7 @@ import { clickLines, forget, reportUsage, visitLine } from '../src/usage-report.
 import { fakeEnv, sqliteD1 } from './helpers.js';
 
 const NOW = Date.parse('2026-12-30T12:00:00Z');
-const stats = async () => ({ current: { visitors: 40, visits: 50, bounceRate: 84 }, previous: { bounceRate: 90 }, bounceChange: { verdict: 'unclear' } });
+const stats = async () => ({ current: { visitors: 40, visits: 50, bounceRate: 84 }, previous: { visitors: 30, visits: 45, bounceRate: 90 }, bounceChange: { verdict: 'unclear' } });
 function setup() {
   const sent = [];
   const DB = sqliteD1({ 'flisk.sh': 'odykyi', 'games.flisk.si': 'odykyi', 'theirs.example': 'someone' });
@@ -53,5 +53,17 @@ test('a line fits in what Traces keeps of a field, and a long path or a name in 
   expect(lines.clicked.length).toBeLessThanOrEqual(200);
   expect(lines.clicked).not.toContain('someone');
   expect(lines.dead).toContain(' div x2');
-  expect(visitLine({ current: { visitors: 0, visits: 0, bounceRate: null }, previous: { bounceRate: null }, bounceChange: null })).toContain('bounce=-%');
+  expect(visitLine({ current: { visitors: 0, visits: 0, bounceRate: null }, previous: { visitors: 0, visits: 0, bounceRate: null }, bounceChange: null })).toContain('bounce=-%');
+});
+
+test('a website whose send fails is tried again, and its line has the period before', async () => {
+  const { env, sent } = setup();
+  const report = env.TRACES.report;
+  env.TRACES.report = async () => { throw new Error('Traces is away'); };
+  await expect(reportUsage(env, NOW, { stats })).rejects.toThrow('away');
+  env.TRACES.report = report;
+  await reportUsage(env, NOW, { stats });
+  await reportUsage(env, NOW, { stats });
+  expect(sent.filter((e) => e.why === 'visitor summary')).toHaveLength(2);
+  expect(sent[0].actual).toContain('visits-before=45');
 });

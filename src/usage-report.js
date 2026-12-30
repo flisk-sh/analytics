@@ -22,7 +22,7 @@ const place = (e) => `${(e.cta || [e.section?.slice(0, 22), e.tag].filter(Boolea
 
 export function visitLine(stats) {
   const now = stats.current, change = stats.bounceChange;
-  return [`days=${DAYS}`, `visitors=${now.visitors}`, `visits=${now.visits}`, `bounce=${now.bounceRate ?? '-'}%`,
+  return [`days=${DAYS}`, `visitors=${now.visitors}`, `visitors-before=${stats.previous.visitors}`, `visits=${now.visits}`, `visits-before=${stats.previous.visits}`, `bounce=${now.bounceRate ?? '-'}%`,
     `before=${stats.previous.bounceRate ?? '-'}%`, `change=${change ? change.verdict : 'not-known'}`].join(' ').slice(0, MOST);
 }
 
@@ -48,7 +48,7 @@ async function send(env, site, now, stats) {
 
 /**
  * Sends one website that has not been sent today, and says which. One for each call, so that a request never does the reads of all
- * websites at once. The row is written first: a website that cannot be read is tried again tomorrow, not on every request.
+ * websites at once. The row is written first, so that two requests do not send the same website, and taken back when the send fails.
  */
 export async function reportUsage(env, now = Date.now(), { stats = siteStats } = {}) {
   const day = dayOf(now);
@@ -59,7 +59,12 @@ export async function reportUsage(env, now = Date.now(), { stats = siteStats } =
   const claim = await env.DB.prepare('INSERT OR IGNORE INTO usage_sent (day, site) VALUES (?, ?)').bind(day, site).run();
   if (!claim.meta.changes) return null;
   await env.DB.prepare('DELETE FROM usage_sent WHERE day < ?').bind(dayOf(now - DAYS * 86400_000)).run();
-  await send(env, site, now, stats);
+  try {
+    await send(env, site, now, stats);
+  } catch (e) {
+    await env.DB.prepare('DELETE FROM usage_sent WHERE day = ? AND site = ?').bind(day, site).run();
+    throw e;
+  }
   return site;
 }
 
