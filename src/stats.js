@@ -2,6 +2,7 @@
 // Free plan: 10,000 SQL reads a day, so every answer is cached (Cache API, free) and one page load asks for everything at once.
 
 import { isTeam, teamCopy } from './teams.js';
+import { crawlerCount, crawlerSql, findCrawlers, MOST_SQL, notCrawlers } from './crawlers.js';
 import { bounceChange } from './bounce-change.js';
 import { deadByDevice } from './clicks.js';
 import { botsSpoil, insights } from './insights.js';
@@ -120,19 +121,26 @@ export const FLOODS = [
 export const notFlood = (sql) => FLOODS.filter((f) => sql.includes(`'${f.site}'`)).map((f) => ` AND NOT (index1 = ${lit(f.site)} AND ${NOWHERE} AND blob7 = 'Desktop'${f.os ? ` AND blob6 = ${lit(f.os)}` : ''} AND timestamp >= toDateTime('${f.from}') AND timestamp < toDateTime('${f.to}'))`).join('');
 
 export async function runSql(env, sql, fetchImpl = fetch) {
+  const post = async (q) => {
+    const res = await fetchImpl(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/analytics_engine/sql`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.CF_API_TOKEN}`, 'content-type': 'text/plain' },
+      body: q,
+    });
+    // Keep the first part of the answer: Analytics Engine says what is wrong with a query there.
+    if (!res.ok) throw new Error(`sql ${res.status}: ${(await res.text().catch(() => '')).slice(0, 300)}`);
+    return (await res.json()).data || [];
+  };
+  const listed = `${NOT_FAKE} AND ${NOT_PROXY}`;
+  const crawlers = sql.includes(`FROM ${DATASET} WHERE `) ? await findCrawlers(crawlerSql(DATASET, listed), post) : [];
+  const hidden = await hiddenFilter(env, Date.now(), sql);
+  const all = (skip) => withHidden(withHidden(sql, `${listed}${notFlood(sql)}${skip}`), hidden);
+  // The crawlers get the room that the query leaves, shared by each part of it that reads the dataset.
+  const parts = sql.split(`FROM ${DATASET} WHERE `).length - 1;
   // The owner's rule goes on last, so it reads first after WHERE.
-  sql = withHidden(withHidden(sql, `${NOT_FAKE} AND ${NOT_PROXY}${notFlood(sql)}`), await hiddenFilter(env, Date.now(), sql));
+  sql = all(parts ? notCrawlers(crawlers, NOWHERE, Math.floor((MOST_SQL - all('').length) / parts)) : '');
   env.onRead?.(); // one of the day's SQL reads (src/limits.js)
-  const post = (q) => fetchImpl(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/analytics_engine/sql`, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${env.CF_API_TOKEN}`, 'content-type': 'text/plain' },
-    body: q,
-  });
-  const res = await post(sql);
-  // Keep the first part of the answer: Analytics Engine says what is wrong with a query there.
-  if (!res.ok) throw new Error(`sql ${res.status}: ${(await res.text().catch(() => '')).slice(0, 300)}`);
-  const j = await res.json();
-  return j.data || [];
+  return post(sql);
 }
 
 // A window is a preset ({ n } days back from now) or a custom { from, to } in epoch ms, already rounded to whole hours.
@@ -320,7 +328,7 @@ export async function searchVisits(env, domains, q, { sql = (x) => runSql(env, x
   return cached(cache, `search/${encodeURIComponent(words.join(' '))}/${list.join(',')}`, 60, async () => {
     const rows = await sql(`SELECT index1 AS site, timestamp AS t, blob14 AS kind, blob1 AS path, blob15 AS target, blob2 AS source, blob4 AS country, blob12 AS city, blob5 AS browser, blob6 AS os, blob19 AS network FROM ${DATASET} WHERE index1 IN (${list.map((d) => `'${d}'`).join(', ')}) AND ${found} AND timestamp > NOW() - INTERVAL '30' DAY ORDER BY t DESC LIMIT ${SEARCH_ROWS}`);
     const text = (r, keys) => Object.fromEntries(keys.map((k) => [k, String(r[k] || '')]));
-    return { words, truncated: rows.length >= SEARCH_ROWS, events: rows.map((r) => ({ t: `${String(r.t).slice(0, 19).replace(' ', 'T')}Z`, kind: r.kind === 'click' || r.kind === 'event' ? r.kind : 'pageview', ...text(r, ['site', 'path', 'target', 'source', 'country', 'city', 'browser', 'os', 'network']), source: sourceOf(r) })) };
+    return { words, truncated: rows.length >= SEARCH_ROWS, crawlers: crawlerCount(), events: rows.map((r) => ({ t: `${String(r.t).slice(0, 19).replace(' ', 'T')}Z`, kind: r.kind === 'click' || r.kind === 'event' ? r.kind : 'pageview', ...text(r, ['site', 'path', 'target', 'source', 'country', 'city', 'browser', 'os', 'network']), source: sourceOf(r) })) };
   });
 }
 
