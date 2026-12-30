@@ -4,7 +4,7 @@ import { addReads, checkReads, limit, LimitError } from './limits.js';
 import { isOrg } from './org.js';
 import { CORS, handleBeacon, markOwner, resetSitesCache } from './ingest.js';
 import { DEFAULT_PANELS, searchVisits, siteLogs, siteStats, sitesOverview, validDomain, stuckVisitors } from './stats.js';
-import { snippets, dashboardPage, dataPage, deletedPage, installPage, loginPage, messagePage, ignorePage, ignoredPage, newSitePage, removePage, sitesPage, startPage, tokensPage, visitorsPage } from './ui.js';
+import { snippets, dashboardPage, dataPage, deletedPage, installPage, loginPage, messagePage, ignorePage, ignoredPage, newSitePage, removePage, sitesPage, startPage, teamPage, tokensPage, visitorsPage } from './ui.js';
 import { handleCliCount } from './cli-count.js';
 import { cliWeeks, cliWeeksPage } from './cli-weeks.js';
 import { keepStages, stageMoves } from './stage-days.js';
@@ -15,7 +15,8 @@ import { publicIssues } from './issues.js';
 import { KEY, activeVisitors } from './visitors.js';
 import { hidePast, ignoreCookie, isIgnored } from './ignore.js';
 import { fillSoon, keepId, ownsName, saveSignIn } from './people.js';
-import { addSite, cleanDomain, deletePerson, hostOfSite, listDomains, ownerOf, projectIds, removeSite, setProjectId } from './sites.js';
+import { addSite, cleanDomain, deletePerson, fliskSites, hostOfSite, listDomains, may, moveSites, ownerOf, projectIds, removeSite, setProjectId, sitesOf } from './sites.js';
+import { isTeam, teamsOf } from './teams.js';
 import { isProjectId, platformClient } from './platform.js';
 import { bearerLogin, createToken, isProbeKey, listTokens, revokeToken } from './tokens.js';
 import { clickMap } from './clicks.js';
@@ -73,7 +74,7 @@ async function landingPage(request, open) {
 }
 
 const FRESH = 'fa_fresh';
-const PAGES = /^\/(new|ignore|tokens|data|sites|cli-weeks|stages|site\/[^/]+(\/(install|remove))?)?$/;
+const PAGES = /^\/(new|ignore|tokens|data|team|sites|cli-weeks|stages|site\/[^/]+(\/(install|remove))?)?$/;
 // Where to go after a sign-in: a cabinet page, without its query. Only the domain that /new?domain= fills in comes along, cleaned.
 export function pageAfter(want) {
   const [path, query] = String(want || '').split('?');
@@ -113,7 +114,7 @@ const READS = new Set(['/api/stats', '/api/clicks', '/api/heatmap', '/api/endowm
 
 // The stages of today and what moved before. Without the saved days there is still a stage.
 async function withMoves(env, login) {
-  const [now, past] = await Promise.all([listDomains(env, login).then((domains) => productStages(env, domains)), stageMoves(env).catch((e) => { console.error('moves failed', String(e?.message ?? e).slice(0, 200)); return { since: null, moves: [] }; })]);
+  const [now, past] = await Promise.all([sitesOf(env, { login }).then((domains) => productStages(env, domains)), stageMoves(env).catch((e) => { console.error('moves failed', String(e?.message ?? e).slice(0, 200)); return { since: null, moves: [] }; })]);
   return { ...now, ...past };
 }
 
@@ -164,7 +165,7 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   if (path === '/api/issues' && method === 'GET') {
     try {
       // GEL asks this several times a day, so the first time each day also saves the stages: no cron trigger (docs/adr/0026).
-      const own = [...new Set((await Promise.all(String(env.ALLOWED_LOGINS || '').split(',').map((s) => s.trim()).filter(Boolean).map((l) => listDomains(env, l)))).flat())];
+      const own = await fliskSites(env);
       waitUntil?.(keepStages(env, () => productStages(env, own)).catch((e) => console.error('stages not saved', String(e?.message ?? e).slice(0, 200))));
       const { days, lastStored, quietHours, issues } = await issueList(env, own, { forGel: true }, { ttl: 3600 });
       return json(200, { at: new Date().toISOString(), days, lastStored, quietHours, issues: publicIssues(issues) });
@@ -214,7 +215,7 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
     if (!(await saveSignIn(env, { ...user, created: Date.parse(user.createdAt) }))) return refuse(403, OTHER_ACCOUNT);
     // Someone with no website yet goes to the first steps on the home page, not to the key page (ADR 0031).
     const to = pageAfter(next);
-    const first = to === '/tokens' && !onList(env, user.login) && !(await listDomains(env, user.login)).length;
+    const first = to === '/tokens' && !onList(env, user.login) && !(await sitesOf(env, user)).length;
     return auth.finish(siteOf(env, request), user, first ? '/' : to);
   }
   if (path === '/logout' && method === 'POST') {
@@ -257,6 +258,8 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   }
   const login = bearer || session.login;
   const free = onList(env, login); // Flisk's own people have no personal limits
+  // Who this is for the teams (src/teams.js). A key gives only the name; the id stored for it is looked up there.
+  const who = { login, id: bearer ? service?.id : session.id };
   reads.login = login;
   if (READS.has(path) && method === 'GET') {
     const asked = Date.now();
@@ -269,7 +272,7 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   }
 
   if (path === '/' && (method === 'GET' || method === 'HEAD')) {
-    const first = method === 'GET' && !free && !(await listDomains(env, login)).length;
+    const first = method === 'GET' && !free && !(await sitesOf(env, who)).length;
     const response = html(method === 'HEAD' ? null : first ? startPage(login, (await listTokens(env, login)).length) : sitesPage(login, free));
     response.headers.append('vary', 'Cookie');
     return response;
@@ -313,7 +316,7 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
     // this domain. A save never asks the platform and never waits for it: no list, no pointer.
     const picked = String(form?.get('project_id') ?? '');
     const known = session && !bearer && isProjectId(picked) ? fliskOf(env, session).known() : null;
-    if (r.created && known?.some((p) => p.id === picked && hostOfSite(p.site) === domain)) await setProjectId(env, login, domain, picked);
+    if (r.created && known?.some((p) => p.id === picked && hostOfSite(p.site) === domain)) await setProjectId(env, { login }, domain, picked);
     return redirect(`/site/${domain}/install`);
   }
 
@@ -339,12 +342,33 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   const gone = /^\/site\/([^/]+)\/remove$/.exec(path);
   if (gone && (method === 'GET' || method === 'POST')) {
     const domain = decodeURIComponent(gone[1]);
-    if (!validDomain(domain) || isOrg(domain) || (await ownerOf(env, domain)) !== login) return html(messagePage('Site not found', 'It is not in your list.', login), 404);
+    if (!validDomain(domain) || isOrg(domain) || !(await may(env, who, 'change', domain))) return html(messagePage('Site not found', 'It is not in your list.', login), 404);
     if (method === 'GET') return html(removePage(login, domain));
     if (!auth.fromOurPages(request, siteOf(env, request))) return html(messagePage('Not allowed', 'Use the button in the cabinet.', login), 403);
-    await removeSite(env, login, domain);
+    await removeSite(env, who, domain);
     resetSitesCache();
     return redirect('/');
+  }
+
+  // Websites of a team (src/teams.js): give one of yours to a team you are an admin of, or take one back. Only a press in a browser:
+  // it changes who can see the numbers, so no key and no service can do it.
+  if (path === '/team' && (method === 'GET' || method === 'POST')) {
+    if (bearer || !session) return html(messagePage('Not allowed', 'Sign in with GitHub in the cabinet.', login), 403);
+    const page = async (note = '', status = 200) => {
+      const all = await teamsOf(env, who, { change: true });
+      const teams = (all ?? []).filter((t) => t.role === 'admin');
+      return html(teamPage(login, { down: !all, teams: await Promise.all(teams.map(async (t) => ({ ...t, sites: await listDomains(env, t.id) }))), own: await listDomains(env, login) }, note), status);
+    };
+    if (method === 'GET') return page();
+    if (!auth.fromOurPages(request, siteOf(env, request))) return html(messagePage('Not allowed', 'Use the button in the cabinet.', login), 403);
+    const form = await request.formData().catch(() => new FormData());
+    const to = String(form.get('to') ?? '');
+    const picked = form.getAll('domain').map(String).filter(validDomain);
+    if (to && !isTeam(to)) return page('Choose a team.', 400);
+    const { moved = 0, error } = await moveSites(env, who, picked, to);
+    resetSitesCache();
+    if (error) return page(error, 409);
+    return page(moved === picked.length && moved ? `Moved ${moved} website${moved === 1 ? '' : 's'}.` : `Moved ${moved} of ${picked.length} websites.`, moved ? 200 : 400);
   }
 
   // "Your data": what is kept, the limits, and "Delete my data" (flisk-sh/connectors ADR 0136 asks for a sign-in within the hour and
@@ -367,9 +391,9 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   const m = /^\/site\/([^/]+)(\/install)?$/.exec(path);
   if (m && method === 'GET') {
     const domain = decodeURIComponent(m[1]);
-    if (!validDomain(domain) || (await ownerOf(env, domain)) !== login) return html(messagePage('Site not found', 'It is not in your list.', login), 404);
+    if (!validDomain(domain) || !(await may(env, who, 'read', domain))) return html(messagePage('Site not found', 'It is not in your list.', login), 404);
     if (m[2] && isOrg(domain)) return redirect(`/site/${domain}`); // nothing to install on GitHub
-    return html(m[2] ? installPage(login, domain) : dashboardPage(login, domain, free, await listDomains(env, login)));
+    return html(m[2] ? installPage(login, domain) : dashboardPage(login, domain, free, await sitesOf(env, who), await may(env, who, 'change', domain)));
   }
 
   // The person's Flisk projects with a website, for the "Link" line on the sites page. `available` is false whenever the platform could not be asked.
@@ -386,14 +410,18 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
     const id = (await request.json().catch(() => ({})))?.id ?? null;
     if (id !== null && !isProjectId(id)) return apiError(400, { code: 'bad_project', error: 'not a Flisk project', hint: 'Send {"id": "<project id>"} or {"id": null}.' });
     if (id !== null && !(await fliskOf(env, session).list())?.some((p) => p.id === id)) return apiError(409, { code: 'project_not_shown', error: 'Flisk Platform does not show that project now. Try again later.', hint: 'Try again later.' });
-    if (!validDomain(domain) || !(await setProjectId(env, login, domain, id))) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites.' });
+    if (!validDomain(domain) || !(await setProjectId(env, who, domain, id))) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites.' });
     return json(200, { id });
   }
   if (path === '/api/sites' && method === 'GET') {
-    const domains = await listDomains(env, login);
+    const domains = await sitesOf(env, who);
     // Which Flisk project each site points to, for people. A caller with limits (`only`) gets counts and nothing else.
-    const ids = service?.only ? new Map() : await projectIds(env, login);
-    const pointed = (list) => (service?.only ? list : list.map((s) => ({ ...s, projectId: ids.get(s.domain) ?? null })));
+    const ids = service?.only ? new Map() : await projectIds(env, who);
+    // readOnly: a team website of which the person is a member and no admin, so the page offers no change.
+    const own = new Set(await listDomains(env, login));
+    const adminOf = new Set();
+    for (const t of await teamsOf(env, who)) if (t.role === 'admin') for (const d of await listDomains(env, t.id)) adminOf.add(d);
+    const pointed = (list) => (service?.only ? list : list.map((s) => ({ ...s, projectId: ids.get(s.domain) ?? null, ...(own.has(s.domain) || adminOf.has(s.domain) ? {} : { readOnly: true }) })));
     try {
       await checkReads(env, login);
       const sites = await sitesOverview(env, domains);
@@ -415,13 +443,13 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   }
   if (path === '/api/install' && method === 'GET') {
     const site = url.searchParams.get('site') || '';
-    if (!validDomain(site) || (await ownerOf(env, site)) !== login) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites, or add it first (POST /api/sites).' });
+    if (!validDomain(site) || !(await may(env, who, 'read', site))) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites, or add it first (POST /api/sites).' });
     return json(200, snippets(site));
   }
   if (path === '/api/stats' && method === 'GET') {
     if (service?.only && !withinLimits(url.searchParams, service.only, DEFAULT_PANELS)) return apiError(403, { code: 'outside_caller_limits', error: 'this caller may not ask for that', hint: 'Use range=7d or 30d and parts=pages,channels, with no from, to or by.' });
     const site = url.searchParams.get('site') || '';
-    if (!validDomain(site) || (await ownerOf(env, site)) !== login) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites, or add it first (MCP tool add_site).' });
+    if (!validDomain(site) || !(await may(env, who, 'read', site))) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites, or add it first (MCP tool add_site).' });
     const parts = (url.searchParams.get('parts') ?? DEFAULT_PANELS.join(',')).split(',').filter(Boolean);
     try {
       const q = url.searchParams;
@@ -434,7 +462,7 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   }
   if (path === '/api/clicks' && method === 'GET') {
     const site = url.searchParams.get('site') || '';
-    if (!validDomain(site) || (await ownerOf(env, site)) !== login) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites, or add it first (MCP tool add_site).' });
+    if (!validDomain(site) || !(await may(env, who, 'read', site))) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites, or add it first (MCP tool add_site).' });
     try {
       return json(200, await clickMap(env, site, url.searchParams));
     } catch {
@@ -444,7 +472,7 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   // The heatmap as data for agents: every click, sums by section and element, scroll depth. Docs: docs/heatmap-api.md.
   if (path === '/api/heatmap' && method === 'GET') {
     const site = url.searchParams.get('site') || '';
-    if (!validDomain(site) || (await ownerOf(env, site)) !== login) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites, or add it first (MCP tool add_site).' });
+    if (!validDomain(site) || !(await may(env, who, 'read', site))) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites, or add it first (MCP tool add_site).' });
     try {
       return json(200, await heatmap(env, site, url.searchParams));
     } catch (e) {
@@ -457,7 +485,7 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   // The endowment effect as counts, for `gel endowment`: how many daily visitors there were and how many of them sent one event (such as `owned`). Counts only.
   if (path === '/api/endowment' && method === 'GET') {
     const site = url.searchParams.get('site') || '';
-    if (!validDomain(site) || (await ownerOf(env, site)) !== login) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites, or add it first (MCP tool add_site).' });
+    if (!validDomain(site) || !(await may(env, who, 'read', site))) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites, or add it first (MCP tool add_site).' });
     const p = endowmentParams((k) => url.searchParams.get(k));
     if (!p) return apiError(400, { code: 'bad_event', error: 'bad event name', hint: 'Use the event name as sent by window.flisk: lowercase a-z 0-9 . _ - and at most 40 characters, like owned.' });
     try {
@@ -470,9 +498,9 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   // Visitors who may be stuck, for one site or all of the signed-in login's sites (src/journeys.js).
   if (path === '/api/stuck' && method === 'GET') {
     const site = url.searchParams.get('site') || '';
-    if (site && (!validDomain(site) || (await ownerOf(env, site)) !== login)) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites, or add it first (MCP tool add_site).' });
+    if (site && (!validDomain(site) || !(await may(env, who, 'read', site)))) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites, or add it first (MCP tool add_site).' });
     try {
-      const sites = site ? [site] : await listDomains(env, login);
+      const sites = site ? [site] : await sitesOf(env, who);
       // The Issues card: the problems of 30 days, without the visitors (src/issue-list.js).
       if (url.searchParams.get('view') === 'issues') return json(200, await issueList(env, sites));
       return json(200, await stuckVisitors(env, sites, { days: url.searchParams.get('days') || 7 }));
@@ -483,7 +511,7 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   }
   if (path === '/api/logs' && method === 'GET') {
     const site = url.searchParams.get('site') || '';
-    if (!validDomain(site) || (await ownerOf(env, site)) !== login) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites, or add it first (MCP tool add_site).' });
+    if (!validDomain(site) || !(await may(env, who, 'read', site))) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites, or add it first (MCP tool add_site).' });
     try {
       return json(200, { site, events: await siteLogs(env, site, { limit: url.searchParams.get('limit') || 50, kind: url.searchParams.get('kind') || '' }) });
     } catch (e) {
@@ -508,7 +536,7 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   if (path === '/api/visitors' && method === 'GET') {
     if (!free || !session) return apiError(403, { code: 'not_open', error: 'this view is not open to you', hint: 'It is only for the people who run Flisk, signed in with a browser.' });
     try {
-      return json(200, await activeVisitors(env, await listDomains(env, login), Object.fromEntries(Object.keys(KEY).map((k) => [k, url.searchParams.get(k)]))));
+      return json(200, await activeVisitors(env, await sitesOf(env, who), Object.fromEntries(Object.keys(KEY).map((k) => [k, url.searchParams.get(k)]))));
     } catch (e) {
       console.error('visitors failed', e?.message);
       return apiError(502, { code: 'visitors_unavailable', error: 'visitors unavailable', hint: 'Analytics Engine did not answer. Try again in a minute.' });
@@ -517,9 +545,9 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   // The search box: visits by network, place, page or source, in one site or in all sites of the signed-in login.
   if (path === '/api/search' && method === 'GET') {
     const site = url.searchParams.get('site') || '';
-    if (site && (!validDomain(site) || (await ownerOf(env, site)) !== login)) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites, or leave site out to search all of them.' });
+    if (site && (!validDomain(site) || !(await may(env, who, 'read', site)))) return apiError(404, { code: 'site_not_found', error: 'site not found', hint: 'Use a domain from GET /api/sites, or leave site out to search all of them.' });
     try {
-      return json(200, await searchVisits(env, site ? [site] : await listDomains(env, login), url.searchParams.get('q')));
+      return json(200, await searchVisits(env, site ? [site] : await sitesOf(env, who), url.searchParams.get('q')));
     } catch (e) {
       console.error('search failed', e?.message);
       return apiError(502, { code: 'search_unavailable', error: 'search unavailable', hint: 'Analytics Engine did not answer. Try again in a minute.' });

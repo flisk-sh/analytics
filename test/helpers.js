@@ -56,5 +56,5 @@ export function sqliteD1(sites = D1_SITES) {
     all: async () => ({ results: db.query(sql).all(...args) }),
     run: async () => { const r = db.query(sql).run(...args); return { meta: { changes: r.changes } }; },
   });
-  return { db, prepare: (sql) => stmt(sql), batch: async (list) => db.transaction(() => list.map((s) => db.query(s.sql).run(...s.args)))() };
+  return { db, prepare: (sql) => stmt(sql), batch: async (list) => db.transaction(() => list.map((s) => ({ meta: { changes: db.query(s.sql).run(...s.args).changes } })))() };
 }

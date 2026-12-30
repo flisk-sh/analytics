@@ -2,7 +2,7 @@
 // Flisk's own people (ALLOWED_LOGINS) have no personal limits. Every number can be changed in wrangler.toml; "0" is a real limit.
 // The daily counts are approximate: they live in the free Cache API, one count per data centre. Two requests at the same moment
 // can count as one there, so each isolate also remembers the totals that it wrote.
-import { onList } from './auth.js';
+import { listedOwner, listedReader } from './teams.js';
 
 const DEFAULTS = {
   PERSON_SITES: 3,
@@ -56,7 +56,7 @@ const who = (login) => encodeURIComponent(String(login).toLowerCase());
 // One counted beacon (kind "events") or n clicks and scrolls (kind "clicks") on a site of this owner.
 const PER_DAY = { events: 'PERSON_EVENTS_PER_DAY', clicks: 'PERSON_CLICKS_PER_DAY' };
 export async function ownerMayCount(env, owner, kind, n = 1, now = Date.now()) {
-  return onList(env, owner) || spend(`${kind}/${who(owner)}`, limit(env, PER_DAY[kind]), n, now);
+  return (await listedOwner(env, owner, now)) || spend(`${kind}/${who(owner)}`, limit(env, PER_DAY[kind]), n, now);
 }
 
 // Reads of the numbers. One read is one query that no cache answered: src/stats.js, src/clicks.js and src/heatmap.js report each
@@ -68,7 +68,7 @@ export const rowReads = (answers, least = 0) => Math.floor(Math.max(least, answe
 export class LimitError extends Error {}
 
 export async function checkReads(env, login, now = Date.now()) {
-  if (onList(env, login)) return;
+  if (await listedReader(env, login, now)) return;
   const cap = limit(env, 'PERSON_READS_PER_DAY');
   if ((await used(`reads/${who(login)}`, now, cacheOf())) >= cap) {
     throw new LimitError(`You reached the daily limit of ${fmt(cap)} reads of your numbers. ${RESETS} Your visitors are still counted.`);
@@ -79,7 +79,7 @@ export async function checkReads(env, login, now = Date.now()) {
 }
 
 export async function addReads(env, login, n, now = Date.now()) {
-  if (!n || !login || onList(env, login)) return;
+  if (!n || !login || (await listedReader(env, login, now))) return;
   await spend(`reads/${who(login)}`, Infinity, n, now);
   await spend('reads', Infinity, n, now);
 }
