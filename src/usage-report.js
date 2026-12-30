@@ -11,6 +11,7 @@ const MOST = 200; // what Traces keeps of one field
 const dayOf = (now) => new Date(now).toISOString().slice(0, 10);
 
 let finished = ''; // the day on which this copy of the Worker found nothing left to send
+const failed = new Set(); // "day site" that this copy could not send: the others go first, so that one website cannot hold them all back
 
 // Where a click landed, without its words: the data-cta name, or the section and tag, and where the link goes. Of the link only the
 // first two parts of the path: a longer one can name a person. Each place is short, so that three fit in one field.
@@ -54,7 +55,8 @@ export async function reportUsage(env, now = Date.now(), { stats = siteStats } =
   const day = dayOf(now);
   if (!env.TRACES || finished === day) return null;
   const sent = new Set((await env.DB.prepare('SELECT site FROM usage_sent WHERE day = ?').bind(day).all()).results.map((r) => r.site));
-  const site = (await fliskSites(env)).filter((s) => !isOrg(s)).find((s) => !sent.has(s));
+  const left = (await fliskSites(env)).filter((s) => !isOrg(s) && !sent.has(s));
+  const site = left.find((s) => !failed.has(`${day} ${s}`)) ?? left[0];
   if (!site) { finished = day; return null; }
   const claim = await env.DB.prepare('INSERT OR IGNORE INTO usage_sent (day, site) VALUES (?, ?)').bind(day, site).run();
   if (!claim.meta.changes) return null;
@@ -63,10 +65,11 @@ export async function reportUsage(env, now = Date.now(), { stats = siteStats } =
     await send(env, site, now, stats);
   } catch (e) {
     await env.DB.prepare('DELETE FROM usage_sent WHERE day = ? AND site = ?').bind(day, site).run();
+    failed.add(`${day} ${site}`);
     throw e;
   }
   return site;
 }
 
 /** For tests: as in a new copy of the Worker. */
-export const forget = () => { finished = ''; };
+export const forget = () => { finished = ''; failed.clear(); };

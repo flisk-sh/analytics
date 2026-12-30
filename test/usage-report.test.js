@@ -67,3 +67,11 @@ test('a website whose send fails is tried again, and its line has the period bef
   expect(sent.filter((e) => e.why === 'visitor summary')).toHaveLength(2);
   expect(sent[0].actual).toContain('visits-before=45');
 });
+
+test('a website that cannot be sent does not hold the others back', async () => {
+  const { env, sent } = setup();
+  const broken = async (e, site) => { if (site === 'flisk.sh') throw new Error('too much to read'); return stats(); };
+  await expect(reportUsage(env, NOW, { stats: broken })).rejects.toThrow('too much');
+  expect(await reportUsage(env, NOW, { stats: broken })).toBe('games.flisk.si');
+  expect(sent.map((e) => e.route)).toEqual(['/usage/games.flisk.si']);
+});
