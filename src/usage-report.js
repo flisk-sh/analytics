@@ -18,7 +18,7 @@ const where = (href) => {
   const path = href.split('#')[0].split('/').filter((p) => !p.startsWith('@') && !p.startsWith('~'));
   return path.slice(0, 3).join('/') || '/';
 };
-const place = (e) => `${(e.cta || [e.section, e.tag].filter(Boolean).join(' ') || 'element').slice(0, 30)}${e.href ? ` > ${where(e.href).slice(0, 25)}` : ''} x${e.clicks}`;
+const place = (e) => `${(e.cta || [e.section?.slice(0, 22), e.tag].filter(Boolean).join(' ') || 'element').slice(0, 32)}${e.href ? ` > ${where(e.href).slice(0, 25)}` : ''} x${e.clicks}`;
 
 export function visitLine(stats) {
   const now = stats.current, change = stats.bounceChange;
