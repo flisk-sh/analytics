@@ -4,8 +4,8 @@ import { Database } from 'bun:sqlite';
 import { classifySource, handleBeacon, referrerPage, resetSitesCache } from '../src/ingest.js';
 import { groupVisitors } from '../src/visitors.js';
 import { insights } from '../src/insights.js';
-import { DATASET, NOT_PROXY, searchVisits, siteLogs, siteStats } from '../src/stats.js';
-import { beacon, fakeCache, fakeEnv } from './helpers.js';
+import { DATASET, NOT_PROXY, isProxyBrowser, searchVisits, siteLogs, siteStats } from '../src/stats.js';
+import { beacon, fakeCache, fakeEnv, sqliteD1 } from './helpers.js';
 import { read } from './tracker-src.js';
 
 beforeEach(() => resetSitesCache());
@@ -100,4 +100,27 @@ test('a scraper is left out on its second page too', () => {
   db.exec(`CREATE TABLE ${DATASET} (blob2, blob6, blob7, blob19)`);
   for (const s of ['Direct / None', 'Same site', 'GitHub']) db.query(`INSERT INTO ${DATASET} VALUES (?, 'Linux', 'Desktop', 'AS1 Code200')`).run(s);
   expect(db.query(`SELECT blob2 AS s FROM ${DATASET} WHERE ${NOT_PROXY}`).all()).toEqual([{ s: 'GitHub' }]);
+});
+
+test('a crawler on HostRoyale addresses is left out by network number, whatever name Cloudflare gives it', () => {
+  const linux = { os: 'Linux', device: 'Desktop' };
+  expect(isProxyBrowser({ ...linux, network: 'AS203020 Private Customer' })).toBe(true);
+  expect(isProxyBrowser({ ...linux, network: 'AS2030201 Private Customer' })).toBe(false);
+  expect(isProxyBrowser({ ...linux, network: 'AS5603 Telekom Slovenije' })).toBe(false);
+  expect(isProxyBrowser({ os: 'Windows', device: 'Desktop', network: 'AS203020 Private Customer' })).toBe(false);
+  expect(NOT_PROXY).toContain("lower(blob19) LIKE 'as203020 %'");
+});
+
+test('the click map and scroll depth of such a crawler are not stored', async () => {
+  resetSitesCache();
+  const env = fakeEnv({ DB: sqliteD1() });
+  const ua = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/140 Safari/537.36';
+  const send = async (cf) => {
+    const req = beacon({ e: 'scroll', d: 'flisk.sh', p: '/', v: 'desktop', m: 0.5 }, { 'user-agent': ua });
+    Object.defineProperty(req, 'cf', { value: cf });
+    await handleBeacon(req, env);
+    return env.DB.db.query('SELECT COUNT(*) AS n FROM scrolls').get().n;
+  };
+  expect(await send({ asn: 203020, asOrganization: 'Private Customer' })).toBe(0);
+  expect(await send({ asn: 5603, asOrganization: 'Telekom Slovenije' })).toBeGreaterThan(0);
 });

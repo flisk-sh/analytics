@@ -93,12 +93,16 @@ const NOT_FAKE = `NOT (blob2 IN (${FAKE_SOURCES.map(lit).join(', ')}))`;
 // Networks that scrapers rent addresses from, so that a script looks like a person at home (docs/adr/0007). The names are
 // parts of what Cloudflare calls the network, in lower case.
 // RCN is an internet provider with customers at home on its own AS6079; its name on the numbers of other carriers is not.
+// AS203020 is HostRoyale, which rents servers and VPN exits, so it goes by number: its name there can read "Private Customer" (docs/adr/0036).
 // People use some of these too, so a name is not enough: only a desktop Linux browser that came from nowhere is left out.
 // The records stay, so removing a name brings its visits back.
-export const PROXY_NETWORKS = ['%code200%', '%bright data%', '%egihosting%', '%cloudfanatic%', '%core ip solutions%', '%aviationai%', '%aviation re %', '%subnet digital%', '%wookra%', '%ace data centers%', 'as3257 rcn', 'as4637 rcn'];
+export const PROXY_NETWORKS = ['%code200%', '%bright data%', '%egihosting%', '%cloudfanatic%', '%core ip solutions%', '%aviationai%', '%aviation re %', '%subnet digital%', '%wookra%', '%ace data centers%', 'as3257 rcn', 'as4637 rcn', 'as203020 %'];
 // A second page of such a visit is "Same site" (docs/adr/0019), so both are left out. That also drops the later pages of a person
 // on one of these networks who did follow a link: one query cannot look at the page before, and the first page still counts.
 const NOWHERE = `blob2 IN (${[NO_SOURCE.source, SAME_SITE.source].map((s) => `'${s}'`).join(', ')})`;
+const PROXY_NAMES = new RegExp(`^(?:${PROXY_NETWORKS.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replaceAll('%', '.*')).join('|')})$`);
+/** Says the same as the first and last part of NOT_PROXY, for what is stored without a network and cannot be left out when read. */
+export const isProxyBrowser = ({ os, device, network }) => os === 'Linux' && device === 'Desktop' && PROXY_NAMES.test(String(network).toLowerCase());
 export const NOT_PROXY = `NOT (blob6 = 'Linux' AND blob7 = 'Desktop' AND ${NOWHERE} AND (${PROXY_NETWORKS.map((n) => `lower(blob19) LIKE '${n}'`).join(' OR ')}))`;
 
 // Bot floods from before network names were stored: a site, and the hours of the flood (UTC). Only desktop visits that came

@@ -15,6 +15,7 @@ import { auth, onList, siteOf } from './auth.js';
 import { ownerMayCount, spend } from './limits.js';
 import { isTeam, sideOf, teamCopy } from './teams.js';
 import { isIgnored } from './ignore.js';
+import { isProxyBrowser } from './stats.js';
 import { CHECK_HEADER, CHECK_SITE, checkBody } from './store-check.js';
 import { isKnown, NO_SOURCE, SAME_SITE } from './source.js';
 import { cleanTopics, recordTopics, topicCheck } from './topics.js';
@@ -217,6 +218,8 @@ export async function handleBeacon(request, env, now = Date.now()) {
   // Click-map batches: D1 with its own daily cap, not Analytics Engine. Do Not Track and Global Privacy Control are honoured here too.
   // Scroll depth ({ e: 'scroll' }) goes to D1 the same way, under the same cap.
   if (b.e === 'clicks' || b.e === 'scroll') {
+    // D1 keeps no network, so a scraper on a rented address is left out here and not when the numbers are read (docs/adr/0036).
+    if (isProxyBrowser({ ...parseUa(request.headers.get('user-agent') || ''), network: networkName(request.cf) })) return done();
     if (request.headers.get('dnt') === '1' || request.headers.get('sec-gpc') === '1') return done();
     if (!(await ownerMayCount(env, siteOwners.get(site), 'clicks', b.e === 'clicks' ? cleanClicks(b).length : 1, now))) return done();
     await (b.e === 'clicks' ? recordClicks : recordScroll)(env, site, b, now).catch(() => 0);
