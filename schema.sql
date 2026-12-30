@@ -46,3 +46,5 @@ CREATE TABLE IF NOT EXISTS cli_weeks (week TEXT PRIMARY KEY, stacks INTEGER NOT 
 -- The stage of every product (src/stage-days.js, docs/adr/0026): one row for a product and a day, kept. Sums only, nothing about a visitor.
 CREATE TABLE IF NOT EXISTS stage_days (day TEXT NOT NULL, site TEXT NOT NULL, stage TEXT NOT NULL, people INTEGER, days INTEGER, holds INTEGER NOT NULL, PRIMARY KEY (day, site)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS team_people (login TEXT NOT NULL, team_id TEXT NOT NULL, team_name TEXT NOT NULL, role TEXT NOT NULL, PRIMARY KEY (login, team_id));
+-- Which websites were sent to Flisk Traces on a day (src/usage-report.js).
+CREATE TABLE IF NOT EXISTS usage_sent (day TEXT NOT NULL, site TEXT NOT NULL, PRIMARY KEY (day, site)) WITHOUT ROWID;

@@ -22,6 +22,7 @@ import { bearerLogin, createToken, isProbeKey, listTokens, revokeToken } from '.
 import { clickMap } from './clicks.js';
 import { heatmap } from './heatmap.js';
 import { endowment, endowmentParams } from './endowment.js';
+import { reportUsage } from './usage-report.js';
 import { mcpResponse } from './mcp.js';
 import { callersOf, CHECK_PATH, checkJwt, limitedSites, limitedStats, tokenLogin, withinLimits } from './service-callers.js';
 import { addCall, CallCounter, totalCalls } from './counter.js';
@@ -558,4 +559,12 @@ async function route(request, env, { waitUntil = null, reads = {} } = {}) {
   return html(notFoundPage(), 404);
 }
 
-export default { fetch: (request, env, ctx) => handle(request, env, { waitUntil: ctx?.waitUntil ? (p) => ctx.waitUntil(p) : null }) };
+export default {
+  fetch: (request, env, ctx) => {
+    const waitUntil = ctx?.waitUntil ? (p) => ctx.waitUntil(p) : null;
+    // Once a day for each Flisk website, what its visitors did goes to Flisk Traces, one website a request (docs/adr/0035).
+    // Only after a beacon: it reads little itself, so the two together stay under what one request may read.
+    if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/e')) waitUntil?.(reportUsage(env).catch((e) => console.error('usage not sent', String(e?.message ?? e).slice(0, 200))));
+    return handle(request, env, { waitUntil });
+  },
+};

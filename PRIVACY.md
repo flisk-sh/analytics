@@ -58,6 +58,7 @@ In our database, with no visitor code, tab id or IP address. Nothing is recorded
 - `clicks`: the site, day, page and place of a click, mobile or desktop, page height and window width, and what was clicked: its kind, label, tag, section, link and event name, or the first 60 characters of plain text. What is typed in a field is never stored. For chat.flisk.si no text, label or link is stored
 - `scrolls`: how many views reached each tenth of a page, per site, page, day, and mobile or desktop
 - `click_days`: how many of these were stored each day
+- `usage_sent`: the day and the domain of each of Flisk's own websites whose summary was sent to Flisk Traces that day
 
 Rows more than 90 days old are deleted when the first click or scroll of a day is stored. When an owner removes a website, up to 5,000 clicks and 5,000 scroll counts are deleted at once, and the rest in the same daily step.
 
@@ -117,6 +118,10 @@ The same numbers are added up in our database, and these sums are kept:
 ### The stage of Flisk's own products
 
 - `stage_days`: for each of Flisk's own websites and each day, its stage, how many people came in the 30 days before and on how many days, and if the site works. These are sums, with nothing about any visitor. They are kept, and only the people who run Flisk see them ([ADR 0026](docs/adr/0026-the-stage-of-each-day-is-kept.md))
+
+### The daily summary in Flisk Traces
+
+For Flisk's own websites only, once a day: the visitors, visits and bounce rate of the last 7 days, and for the home page the number of clicks, how far people scrolled, and the places clicked most (the section, tag, event name and link, never the words). It goes to Flisk Traces, which keeps it for 14 days. Nothing in it is about one visitor ([ADR 0035](docs/adr/0035-visitor-summaries-go-to-traces.md)).
 
 ## Cookies
 
