@@ -10,7 +10,7 @@ Anyone with a GitHub account can sign in and count visits to a website of their 
 - **Owners**: people who sign in here.
 - **People who use the Flisk CLI** and said yes to sharing one number a week (below).
 
-What an owner can see about visitors: the numbers, and a list of the newest visits, each with its time, page or event, source, the page on another site that it came from, network name, country, city, browser, system and kind of device, and the first six characters of the visitor code (below). For a visitor who looks stuck, the owner sees the pages and buttons of that visitor on one day, in order. Never an IP address or a name. An owner sees only websites they added. Flisk runs the service and can read everything that is stored.
+What an owner can see about visitors: the numbers, and a list of the newest visits, each with its time, page or event, source, the page on another site that it came from, network name, country, city, browser, system and kind of device, and the first six characters of the visitor code (below). For a visitor who looks stuck, the owner sees the pages and buttons of that visitor on one day, in order. Never an IP address or a name. An owner sees only websites they added, and those of a team they are in. Everyone in a team sees the numbers of the team's websites. Flisk runs the service and can read everything that is stored.
 
 The people who run Flisk also see, for Flisk's own sites, the visits of the last 30 days put together by network, city and kind of browser: which pages were opened, what was pressed and for how long. It is probably one person, but it has no name, and we do not try to find out who it is. We use it to find faults and to see what interests people ([ADR 0009](docs/adr/0009-active-visitors-show-bugs-and-leads.md)). It uses only the records listed below. From these visits we also make a public list of faults on Flisk's own sites: the page, the button and how many people, with nothing about any of them ([ADR 0012](docs/adr/0012-issues-are-shown-first-and-go-to-gel.md)).
 
@@ -73,10 +73,11 @@ The counts are public in the list for trends.flisk.si ([ADR 0015](docs/adr/0015-
 ### People who sign in
 
 - `people`: a GitHub login with the number GitHub gives that account, so that a name that passes to someone else does not pass your data with it. For logins stored before this, the service asks GitHub once which account has the name
-- `sites`: each site's domain, the GitHub login of its owner, when it was added, and the id of the Flisk project it was linked to, if any
+- `sites`: each site's domain, the GitHub login or team id of its owner, when it was added, and the id of the Flisk project it was linked to, if any
 - `removed_sites`: the domain of a removed site, the time, and a code made from a secret and the number GitHub gives the owner's account, not their name. Because the visit records stay for three months, nobody else can add that domain for 95 days. The row is deleted by the first click or scroll of a day after 100 days
 - `tokens`: for each API key, a hash of it (never the key), its label, the GitHub login of its owner, and when it was made. Removing a key deletes the row
 - `owner_marks`: a hash of a secret, the day, the IP address and the browser, with the day and the GitHub login, so that owners are not counted on their own sites. At most 20 a day for one person. Rows from before yesterday are deleted the next time an owner is marked
+- `team_people`: for a member of a team, their GitHub login, the team's id and name, and their role, as Flisk Login last said. It is used to leave members' visits to the team's own sites out, and for the team's limits
 - `hidden_visits`: a GitHub login with a country, city, operating system and time, to leave an owner's older visits out of the numbers. Only when the owner pressed "Don't count me"; the newest 10 are kept
 
 Daily limits are counted in Cloudflare's cache, under the GitHub login, and that count is gone after a day.
@@ -85,7 +86,7 @@ What this section lists stays until you delete it, except where it says somethin
 
 ### Delete my data
 
-Press **Your data and limits** in the cabinet, then **Delete my data**. It deletes your sites, their clicks and scrolls (as above), your API keys, and every row with your GitHub login, and it signs you out.
+Press **Your data and limits** in the cabinet, then **Delete my data**. It deletes your sites, their clicks and scrolls (as above), your API keys, and every row with your GitHub login, and it signs you out. A website that you moved to a team stays with the team.
 
 What stays:
 
@@ -145,6 +146,7 @@ The code calls or loads these hosts:
 
 - analytics.flisk.si (a script: analytics.flisk.si/a.js)
 - flisk.sh
+- login.flisk.si, which the server asks which teams a signed-in person is in. It gets their GitHub number and name
 - flisk.si (a script: flisk.si/assets/bar.js, and the stylesheet of the typeface Flisk Sans: flisk.si/assets/fonts/flisk-sans.css)
 - raw.githubusercontent.com (GitHub), the font files of Flisk Sans
 
@@ -168,4 +170,4 @@ Sign-in goes through login.flisk.si, which uses github.com (GitHub). The service
 
 Questions, or a request about your data that the button above does not cover: write to hello@flisk.sh, or open an issue at https://github.com/flisk-sh/analytics/issues. An issue is public.
 
-Last updated: 2026-12-28
+Last updated: 2026-12-30

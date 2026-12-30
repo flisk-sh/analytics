@@ -2,7 +2,7 @@
 // visits stay keyed by login; `people` says which GitHub account that login means. Visit counting never reads it.
 
 // Every row that names an owner, with the time it speaks of, in epoch ms.
-const ROWS = `SELECT owner AS login, created AS t FROM sites
+const ROWS = `SELECT owner AS login, created AS t FROM sites WHERE owner NOT GLOB 'team_*'
   UNION ALL SELECT owner, created FROM tokens
   UNION ALL SELECT owner, CAST(strftime('%s', day) AS INTEGER) * 1000 FROM owner_marks
   UNION ALL SELECT owner, before FROM hidden_visits`;

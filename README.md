@@ -72,6 +72,10 @@ claude mcp add --transport http flisk-analytics https://analytics.flisk.si/mcp -
 
 Tools: `list_sites`, `add_site`, `install_snippet`, `site_stats`, `stuck_visitors`, `click_heatmap`. Tool calls are counted: a tool name and a total in a Durable Object (`src/counter.js`), nothing about the call, the key or the site; `GET /api/count` answers `{"made": N}`. Past a daily limit the API answers 429 with the code `daily_limit`. The same key works as `Authorization: Bearer` on `/api/sites`, `/api/stats`, `/api/stuck`, `/api/clicks`, `/api/heatmap` and `/api/endowment`. Only a SHA-256 of a key is stored. A ready skill is in `skills/flisk-analytics/`.
 
+## Team websites
+
+A website can belong to a team of [Flisk Login](https://github.com/flisk-sh/login) ([ADR 0034](docs/adr/0034-a-team-can-own-a-website.md)). Members see its numbers; admins also remove it. An admin moves websites on `/team`. It needs the `LOGIN` binding and a key from flisk-sh/secrets that Login accepts.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).

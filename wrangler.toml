@@ -79,6 +79,12 @@ CLI_PER_DAY = "5000"
 binding = "PLATFORM"
 service = "flisk-platform"
 
+# Login says who is in a team, and a team can own a site (src/teams.js). It is asked only with a key from flisk-sh/secrets that
+# Login knows; without one there are no teams here.
+[[services]]
+binding = "LOGIN"
+service = "flisk-login"
+
 # The count of MCP tool calls (src/counter.js), numbers only. Deploy creates the object.
 [[durable_objects.bindings]]
 name = "COUNTER"

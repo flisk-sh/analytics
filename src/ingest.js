@@ -13,6 +13,7 @@ import { bump, cleanClicks, recordClicks, recordScroll, underClickCap } from './
 import { cleanEvent } from './events.js';
 import { auth, onList, siteOf } from './auth.js';
 import { ownerMayCount, spend } from './limits.js';
+import { isTeam, sideOf, teamCopy } from './teams.js';
 import { isIgnored } from './ignore.js';
 import { CHECK_HEADER, CHECK_SITE, checkBody } from './store-check.js';
 import { isKnown, NO_SOURCE, SAME_SITE } from './source.js';
@@ -184,8 +185,11 @@ export async function isOwnVisit(env, request, site, now = Date.now()) {
   if (!owner) return false;
   // Signed in as somebody else: not the owner, also when both share one address and kind of browser, as in a classroom.
   const signedIn = (await auth.read(request, siteOf(env, request), now))?.login;
-  if (signedIn) return signedIn === owner;
-  return (await todaysMarks(env, now)).get(await ownKey(env, request, now)) === owner;
+  // A team's site: each of its members is an owner here.
+  const members = isTeam(owner) ? (await teamCopy(env, now)).get(owner)?.members : null;
+  const isOwner = (login) => (members ? members.has(login) : login === owner);
+  if (signedIn) return isOwner(signedIn);
+  return isOwner((await todaysMarks(env, now)).get(await ownKey(env, request, now)));
 }
 
 // An approximate daily cap per data centre, kept in the free Cache API: a read and a write, no billed storage.
@@ -255,7 +259,9 @@ async function record(request, env, site, b, now) {
   // Only the same owner's sites: anybody can add a subdomain that nobody claimed, and that must not change somebody else's numbers.
   // A page can also count for the site above it, and then its own address is no other site.
   const here = originHostOf(request);
-  const isOther = (host) => host !== here && siteOwners.has(host) && siteOwners.get(host) === siteOwners.get(site);
+  const side = sideOf(env, isTeam(siteOwners.get(site)) || [...siteOwners.values()].some(isTeam) ? await teamCopy(env, now) : new Map());
+  const sameSide = (a, b) => siteOwners.has(a) && side(siteOwners.get(a)) === side(siteOwners.get(b));
+  const isOther = (host) => host !== here && sameSide(host, site);
   const { source, channel, us, um } = classifyVisit(b, site, isOther);
   const { browser, os, device } = parseUa(ua);
   const cf = request.cf || {};
@@ -267,7 +273,7 @@ async function record(request, env, site, b, now) {
   env.EVENTS.writeDataPoint({ indexes: [site], blobs, doubles });
   // A visit that came through a link on a GitHub org page, and an event later in that visit (h.js sends the page as `om`, the link as `o`).
   const org = click ? null : event ? orgVisit(cleanUtm(b.om), cleanUtm(b.o)) : orgVisit(um, cleanUtm(b.u));
-  if (org && siteOwners.has(org.site) && siteOwners.get(org.site) === siteOwners.get(site)) {
+  if (org && sameSide(org.site, site)) {
     env.EVENTS.writeDataPoint({ indexes: [org.site], blobs: orgBlobs(blobs, { site, link: org.link, visitor: await visitorHash(env, org.site, ip, ua, new Date(now)) }), doubles: [1] });
   }
 }

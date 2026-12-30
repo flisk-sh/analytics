@@ -1,6 +1,7 @@
 // Reads the dashboard numbers from Analytics Engine through its SQL API.
 // Free plan: 10,000 SQL reads a day, so every answer is cached (Cache API, free) and one page load asks for everything at once.
 
+import { isTeam, teamCopy } from './teams.js';
 import { bounceChange } from './bounce-change.js';
 import { deadByDevice } from './clicks.js';
 import { botsSpoil, insights } from './insights.js';
@@ -64,8 +65,9 @@ export async function hiddenFilter(env, now = Date.now(), sql = null) {
     try {
       const { results: rules = [] } = await env.DB.prepare('SELECT owner, country, city, os, before FROM hidden_visits').all();
       const { results: sites = [] } = rules.length ? await env.DB.prepare('SELECT domain, owner FROM sites').all() : { results: [] };
+      const teams = sites.some((x) => isTeam(x.owner)) ? await teamCopy(env, now) : null;
       hiddenRules = rules.map((r) => {
-        const own = sites.filter((x) => x.owner === r.owner).map((x) => lit(x.domain));
+        const own = sites.filter((x) => x.owner === r.owner || teams?.get(x.owner)?.members.has(r.owner)).map((x) => lit(x.domain));
         return { owner: r.owner, own, cond: `blob4 = ${lit(r.country)} AND blob12 = ${lit(r.city)} AND blob6 = ${lit(r.os)} AND timestamp < toDateTime('${new Date(Number(r.before)).toISOString().slice(0, 19).replace('T', ' ')}')` };
       }).filter((r) => r.own.length);
       hiddenAt = now;
@@ -75,7 +77,9 @@ export async function hiddenFilter(env, now = Date.now(), sql = null) {
   const byOwner = new Map();
   for (const r of hiddenRules) {
     const own = sql === null ? r.own : r.own.filter((d) => sql.includes(d));
-    if (own.length) (byOwner.get(r.owner) ?? byOwner.set(r.owner, { own, conds: [] }).get(r.owner)).conds.push(r.cond);
+    // Members of one team have the same sites, so their rules share one list.
+    const key = own.join();
+    if (own.length) (byOwner.get(key) ?? byOwner.set(key, { own, conds: [] }).get(key)).conds.push(r.cond);
   }
   return [...byOwner.values()].map(({ own, conds }) => `NOT (index1 IN (${own.join(', ')}) AND ${conds.length > 1 ? `(${conds.map((c) => `(${c})`).join(' OR ')})` : conds[0]})`).join(' AND ');
 }

@@ -1,6 +1,6 @@
 // A small MCP server (JSON-RPC over HTTP POST, no sessions) so an agent can add a site, get the install steps and read the numbers.
 import { DEFAULT_PANELS, PANELS, RANGES, siteStats, sitesOverview, stuckVisitors, validDomain } from './stats.js';
-import { addSite, listDomains, ownerOf } from './sites.js';
+import { addSite, may, sitesOf } from './sites.js';
 import { snippets } from './ui.js';
 import { checkReads, LimitError } from './limits.js';
 import { heatmap } from './heatmap.js';
@@ -26,7 +26,7 @@ export const TOOLS = [
 const text = (value, isError = false) => ({ content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }], ...(isError ? { isError: true } : {}) });
 
 async function mine(env, login, site) {
-  if (!validDomain(site) || (await ownerOf(env, site)) !== login) throw new Error(`${site} is not in your list. Call add_site first.`);
+  if (!validDomain(site) || !(await may(env, { login }, 'read', site))) throw new Error(`${site} is not in your list. Call add_site first.`);
 }
 
 const READS = new Set(['site_stats', 'stuck_visitors', 'click_heatmap']);
@@ -34,7 +34,7 @@ const READS = new Set(['site_stats', 'stuck_visitors', 'click_heatmap']);
 async function call(env, login, name, args = {}) {
   if (READS.has(name)) await checkReads(env, login);
   if (name === 'list_sites') {
-    const domains = await listDomains(env, login);
+    const domains = await sitesOf(env, { login });
     try {
       await checkReads(env, login);
       return text({ sites: await sitesOverview(env, domains) });
@@ -54,7 +54,7 @@ async function call(env, login, name, args = {}) {
   }
   if (name === 'stuck_visitors') {
     if (args.site) await mine(env, login, args.site);
-    return text(await stuckVisitors(env, args.site ? [args.site] : await listDomains(env, login), { days: args.days }));
+    return text(await stuckVisitors(env, args.site ? [args.site] : await sitesOf(env, { login }), { days: args.days }));
   }
   if (name === 'click_heatmap') {
     await mine(env, login, args.site);
