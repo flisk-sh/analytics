@@ -35,7 +35,7 @@ export async function findCrawlers(query, ask, { cache = globalThis.caches?.defa
     }
     worked = true;
   } catch (e) {
-    console.error('crawlers not looked for:', e?.message || e);
+    console.error('crawlers not looked for:', String(e?.message || e).replace(/[\r\n]+/g, ' ').slice(0, 300));
   }
   return known;
 }

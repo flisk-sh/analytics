@@ -1,11 +1,13 @@
 // A crawler is also found by what it does (docs/adr/0037).
-import { beforeEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { crawlerCount, crawlerSql, findCrawlers, notCrawlers, resetCrawlers } from '../src/crawlers.js';
 import { DATASET, runSql } from '../src/stats.js';
 import { fakeCache } from './helpers.js';
 
 beforeEach(() => resetCrawlers());
+// What this file finds must not stay for the next test file.
+afterEach(() => resetCrawlers());
 
 const table = () => {
   const db = new Database(':memory:');
