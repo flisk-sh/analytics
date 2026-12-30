@@ -85,6 +85,13 @@ service = "flisk-platform"
 binding = "LOGIN"
 service = "flisk-login"
 
+# What visitors did on Flisk's own websites goes to Flisk Traces, one summary a day (docs/adr/0035, connectors ADR 0149).
+[[services]]
+binding = "TRACES"
+service = "flisk-traces"
+entrypoint = "Intake"
+props = { app = "analytics" }
+
 # The count of MCP tool calls (src/counter.js), numbers only. Deploy creates the object.
 [[durable_objects.bindings]]
 name = "COUNTER"
